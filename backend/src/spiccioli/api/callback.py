@@ -40,7 +40,16 @@ def bank_callback(
             now=now,
             initial_history_days=settings.initial_history_days,
         )
-    except NotFoundError, AuthorizationFailedError:
+    except NotFoundError:
+        # Most often the browser reloaded this page after a successful connection: the state is
+        # single-use, so a reload cannot be told apart from a stale link. Say both, calmly.
+        return _page(
+            "Link già usato",
+            "Se hai appena collegato la banca è tutto a posto: torna nell'app. "
+            "Altrimenti ricomincia il collegamento da lì.",
+            status_code=400,
+        )
+    except AuthorizationFailedError:
         return _page("Collegamento non riuscito", "Torna nell'app e riprova.", status_code=400)
 
     synced = run is not None and run.outcome is SyncOutcome.SUCCESS

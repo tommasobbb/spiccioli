@@ -58,11 +58,26 @@ def test_movements_are_paginated(client: TestClient, provider: FakeProvider) -> 
     assert second["next_cursor"] is None
 
 
-def test_unknown_state_shows_a_failure_page(client: TestClient) -> None:
+def test_unknown_state_says_the_link_was_already_used(client: TestClient) -> None:
     response = client.get("/connections/callback", params={"state": "nope", "code": "x"})
 
     assert response.status_code == 400
-    assert "non riuscito" in response.text
+    assert "già usato" in response.text
+
+
+def test_reloading_the_page_after_connecting_does_not_say_it_failed(client: TestClient) -> None:
+    client.app.dependency_overrides[get_now] = lambda: NOW  # type: ignore[attr-defined]
+    url = client.post("/v1/connections", json={"institution": "Fake Bank"}).json()[
+        "authorization_url"
+    ]
+    params = parse_qs(urlparse(url).query)
+    callback = {"state": params["state"][0], "code": "ok"}
+    assert "collegata" in client.get("/connections/callback", params=callback).text
+
+    reload = client.get("/connections/callback", params=callback)
+
+    assert "non riuscito" not in reload.text
+    assert "tutto a posto" in reload.text
 
 
 def test_bank_refusal_shows_a_failure_page(client: TestClient) -> None:
