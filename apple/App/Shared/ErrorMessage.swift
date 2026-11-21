@@ -1,4 +1,5 @@
 import SpiccioliAPI
+import SpiccioliStore
 
 extension APIError {
     /// A short Italian sentence for the development screens.
@@ -13,5 +14,14 @@ extension APIError {
         case .invalidResponse(let detail):
             "Risposta non valida: \(detail)."
         }
+    }
+}
+
+/// Why a device sync failed, as a short Italian sentence.
+func syncMessage(for error: any Error) -> String {
+    switch error {
+    case let error as APIError: error.message
+    case SyncError.serverDidNotAdvance: "Sincronizzazione interrotta: il server non va avanti."
+    default: "Sincronizzazione non riuscita."
     }
 }

@@ -1,58 +1,62 @@
+import Foundation
 import Observation
 import SpiccioliAPI
 import SpiccioliCore
+import SpiccioliStore
 
-/// State of the movements list: pages from the server, pull to refresh, errors.
+/// State of the movements screens: the movements as the local store has them (with this
+/// device's pending edits on top), editing them offline, and syncing with the server.
 @Observable @MainActor
 final class MovementsModel {
-    private(set) var movements: [RemoteMovement] = []
-    private(set) var isLoading = false
+    private(set) var blocks: [MovementBlock] = []
+    /// Edits made on this device that the server does not have yet.
+    private(set) var pendingEdits = 0
     private(set) var hasLoaded = false
     var message: String?
-    private var nextCursor: String?
+    private let store: LocalStore
+    private let engine: SyncEngine
     private let client: SpiccioliClient
 
-    init(client: SpiccioliClient) {
+    init(store: LocalStore, engine: SyncEngine, client: SpiccioliClient, message: String? = nil) {
+        self.store = store
+        self.engine = engine
         self.client = client
+        self.message = message
     }
 
-    /// Movements grouped by payment day, newest day first.
-    var days: [(day: CalendarDay, movements: [RemoteMovement])] {
-        Dictionary(grouping: movements, by: \.date)
+    /// Movements grouped by payment day, newest day first (the store keeps them in that order).
+    var days: [(day: CalendarDay, blocks: [MovementBlock])] {
+        Dictionary(grouping: blocks, by: \.movement.date)
             .sorted { $0.key > $1.key }
-            .map { (day: $0.key, movements: $0.value) }
+            .map { (day: $0.key, blocks: $0.value) }
     }
 
-    var canLoadMore: Bool { nextCursor != nil }
-
-    func load() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            let page = try await client.movements()
-            movements = page.items
-            nextCursor = page.nextCursor
-            message = nil
-        } catch {
-            message = error.message
-        }
-        hasLoaded = true
+    func block(id: UUID) -> MovementBlock? {
+        blocks.first { $0.id == id }
     }
 
-    func loadMore() async {
-        guard let cursor = nextCursor, !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
+    /// Follows the store: every pull and every edit shows at once. Runs while the view is on
+    /// screen (SwiftUI cancels it when the view goes away).
+    func observe() async {
         do {
-            let page = try await client.movements(cursor: cursor)
-            movements += page.items
-            nextCursor = page.nextCursor
+            for try await blocks in store.movementBlockUpdates() {
+                self.blocks = blocks
+                pendingEdits = (try? store.pendingEditCount()) ?? 0
+                hasLoaded = true
+            }
+        } catch is CancellationError {
+            return
         } catch {
-            message = error.message
+            message = "Lettura dell'archivio locale non riuscita."
         }
     }
 
-    /// Pull to refresh: ask the server to sync every active bank, then reload.
+    /// Sends this device's edits and downloads what changed on the server.
+    func syncNow() async {
+        if let note = await syncNote() { message = note }
+    }
+
+    /// Pull to refresh: ask the server to sync every active bank, then sync this device.
     func refresh() async {
         var notes: [String] = []
         do {
@@ -63,8 +67,51 @@ final class MovementsModel {
         } catch {
             notes.append(error.message)
         }
-        await load()
-        if !notes.isEmpty { message = notes.joined(separator: "\n") }
+        if let note = await syncNote(), !notes.contains(note) { notes.append(note) }
+        message = notes.isEmpty ? nil : notes.joined(separator: "\n")
+    }
+
+    /// Empty or blank = no title (the counterparty shows instead).
+    func setTitle(_ title: String, for id: UUID) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newTitle = trimmed.isEmpty ? nil : trimmed
+        guard let current = block(id: id), newTitle != current.movement.title else { return }
+        edit { try store.setTitle(newTitle, movementID: id) }
+    }
+
+    func markSeen(_ id: UUID) {
+        edit { try store.setReview(.seen, movementID: id) }
+    }
+
+    /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
+    /// simply waits: the next sync sends it.
+    private func edit(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            message = "Modifica non salvata."
+            return
+        }
+        Task {
+            if let note = await syncNote(reportingUnreachable: false) { message = note }
+        }
+    }
+
+    /// Nil when the sync went fine and nothing was dropped.
+    private func syncNote(reportingUnreachable: Bool = true) async -> String? {
+        do {
+            let report = try await engine.sync()
+            return switch report.dropped {
+            case 0: nil
+            case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
+            case let dropped:
+                "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
+            }
+        } catch APIError.unreachable where !reportingUnreachable {
+            return nil
+        } catch {
+            return syncMessage(for: error)
+        }
     }
 }
 

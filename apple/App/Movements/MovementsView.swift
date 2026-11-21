@@ -1,4 +1,3 @@
-import SpiccioliAPI
 import SpiccioliCore
 import SwiftUI
 
@@ -13,37 +12,57 @@ struct MovementsView: View {
                 }
                 ForEach(model.days, id: \.day) { group in
                     Section(group.day.startOfDay().formatted(date: .complete, time: .omitted)) {
-                        ForEach(group.movements) { MovementRow(movement: $0) }
+                        ForEach(group.blocks) { block in
+                            NavigationLink(value: block.id) {
+                                MovementRow(movement: block.movement)
+                            }
+                        }
                     }
                 }
-                if model.canLoadMore {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .task { await model.loadMore() }
+                if model.pendingEdits > 0 {
+                    Text(
+                        model.pendingEdits == 1
+                            ? "1 modifica da inviare" : "\(model.pendingEdits) modifiche da inviare"
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .overlay {
-                if model.hasLoaded && model.movements.isEmpty && model.message == nil {
+                if model.hasLoaded && model.blocks.isEmpty && model.message == nil {
                     ContentUnavailableView(
                         "Nessun movimento", systemImage: "tray",
                         description: Text("Collega una banca dalla scheda Banche."))
                 }
             }
             .navigationTitle("Movimenti")
+            .navigationDestination(for: UUID.self) { id in
+                MovementDetailView(model: model, id: id)
+            }
             .refreshable { await model.refresh() }
-            .task { await model.load() }
+            .toolbar {
+                // The Mac has no pull to refresh.
+                Button("Aggiorna", systemImage: "arrow.clockwise") {
+                    Task { await model.refresh() }
+                }
+                .keyboardShortcut("r")
+            }
         }
+        // On the stack, not on the list: the list counts as gone while a detail is open, and
+        // SwiftUI cancels a view's tasks when it goes.
+        .task { await model.observe() }
+        .task { await model.syncNow() }
     }
 }
 
 private struct MovementRow: View {
-    let movement: RemoteMovement
+    let movement: Movement
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(movement.title ?? movement.counterparty ?? movement.description)
+                Text(movement.displayTitle)
                     .lineLimit(1)
+                    .fontWeight(movement.review == .seen ? .regular : .semibold)
                 if movement.status == .pending {
                     Text("In attesa").font(.caption).foregroundStyle(.secondary)
                 }
@@ -54,4 +73,9 @@ private struct MovementRow: View {
                 .foregroundStyle(movement.amount.isNegative ? Color.primary : Color.green)
         }
     }
+}
+
+extension Movement {
+    /// The user's title, else who was paid, else the bank's description.
+    var displayTitle: String { title ?? counterparty ?? description }
 }
