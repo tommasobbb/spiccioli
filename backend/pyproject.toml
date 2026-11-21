@@ -1,0 +1,88 @@
+[project]
+name = "spiccioli"
+version = "0.1.0"
+description = "Spiccioli backend: bank sync, import and API for the Spiccioli app"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi[standard]>=0.165.0",
+    "httpx>=0.28.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy>=2.1.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.14,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+# --- Ruff: linter + formatter -------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import sorting
+    "B",       # bugbear: likely bugs
+    "UP",      # pyupgrade: modern syntax
+    "SIM",     # simplifications
+    "N",       # naming
+    "DTZ",     # no naive datetimes (dates rule: timestamptz everywhere)
+    "PT",      # pytest style
+    "RUF",     # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*.py" = ["N999"]
+
+# --- mypy: static types -------------------------------------------------------
+[tool.mypy]
+strict = true
+files = ["src", "tests", "migrations"]
+plugins = ["pydantic.mypy"]
+
+# --- pytest -------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+# --- import-linter: architecture rules, enforced in tests and CI -------------
+[tool.importlinter]
+root_package = "spiccioli"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "domain is pure: no frameworks, no database, no network, no other layers"
+type = "forbidden"
+source_modules = ["spiccioli.domain"]
+forbidden_modules = [
+    "spiccioli.api",
+    "spiccioli.db",
+    "spiccioli.config",
+    "spiccioli.main",
+    "fastapi",
+    "pydantic",
+    "pydantic_settings",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "httpx",
+]
+
+[[tool.importlinter.contracts]]
+name = "database layer does not know about the HTTP layer"
+type = "forbidden"
+source_modules = ["spiccioli.db"]
+forbidden_modules = ["spiccioli.api", "spiccioli.main", "fastapi"]
