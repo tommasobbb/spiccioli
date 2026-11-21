@@ -83,12 +83,14 @@ extension Components.Schemas.ChangesOut {
         for row in balances { parsedBalances.append(try row.model()) }
         var parsedCategories: [Synced<Category>] = []
         for row in categories { parsedCategories.append(try row.model()) }
+        var parsedRules: [Synced<Rule>] = []
+        for row in rules { parsedRules.append(try row.model()) }
         var parsedMovements: [Synced<MovementBlock>] = []
         for row in movements { parsedMovements.append(try row.model()) }
         return ChangePage(
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
             accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
-            movements: parsedMovements)
+            rules: parsedRules, movements: parsedMovements)
     }
 }
 
@@ -133,6 +135,24 @@ extension Components.Schemas.SyncedCategory {
                 parentID: try parentId.map { (value) throws(APIError) in try parseID(value) },
                 kind: try mirror(kind), key: key, name: name, position: position,
                 archivedAt: archivedAt),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedRule {
+    func model() throws(APIError) -> Synced<Rule> {
+        Synced(
+            Rule(
+                id: try parseID(id), position: position, text: text,
+                accountID: try accountId.map { (value) throws(APIError) in try parseID(value) },
+                direction: try mirror(direction),
+                amountMin: try amountMin.map { (value) throws(APIError) in try parseDecimal(value)
+                },
+                amountMax: try amountMax.map { (value) throws(APIError) in try parseDecimal(value)
+                },
+                kind: try mirror(kind),
+                categoryID: try categoryId.map { (value) throws(APIError) in try parseID(value) },
+                sure: sure),
             version: Int64(version), deletedAt: deletedAt)
     }
 }
@@ -220,6 +240,17 @@ extension Mutation {
                     parentId: category.parentID.map(apiID), kind: mirrorKnown(category.kind),
                     name: category.name, position: category.position,
                     archived: category.isArchived))
+        case .upsertRule(let id, let rule):
+            .upsertRule(
+                .init(
+                    _type: .upsertRule, id: apiID(id), ruleId: apiID(rule.id),
+                    position: rule.position, text: rule.text, accountId: rule.accountID.map(apiID),
+                    direction: mirrorKnown(rule.direction),
+                    amountMin: rule.amountMin.map(apiDecimal),
+                    amountMax: rule.amountMax.map(apiDecimal), kind: mirrorKnown(rule.kind),
+                    categoryId: rule.categoryID.map(apiID), sure: rule.sure))
+        case .deleteRule(let id, let ruleID):
+            .deleteRule(.init(_type: .deleteRule, id: apiID(id), ruleId: apiID(ruleID)))
         }
     }
 }
@@ -229,6 +260,20 @@ private func apiID(_ id: UUID) -> String { id.uuidString.lowercased() }
 private func parseID(_ value: String) throws(APIError) -> UUID {
     guard let id = UUID(uuidString: value) else { throw .invalidResponse("bad id: \(value)") }
     return id
+}
+
+/// Decimals travel as plain strings with a dot, whatever the device's locale.
+private let apiLocale = Locale(identifier: "en_US_POSIX")
+
+private func apiDecimal(_ value: Decimal) -> String {
+    NSDecimalNumber(decimal: value).description(withLocale: apiLocale)
+}
+
+private func parseDecimal(_ value: String) throws(APIError) -> Decimal {
+    guard let decimal = Decimal(string: value, locale: apiLocale) else {
+        throw .invalidResponse("bad amount")  // never log amounts
+    }
+    return decimal
 }
 
 private func parseDay(_ value: String) throws(APIError) -> CalendarDay {

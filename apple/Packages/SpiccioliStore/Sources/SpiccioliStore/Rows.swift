@@ -16,6 +16,8 @@ enum StoreError: Error, Equatable, Sendable {
     case categoryNotFound
     case invalidCategory(CategoryError)
     case invalidClassification(ClassificationError)
+    case ruleNotFound
+    case invalidRule(RuleError)
 }
 
 extension Row {
@@ -35,6 +37,12 @@ extension Row {
     func optionalMoney(_ amountColumn: String, _ currencyColumn: String) throws -> Money? {
         guard self[amountColumn] as String? != nil else { return nil }
         return try money(amountColumn, currencyColumn)
+    }
+
+    func optionalDecimal(_ column: String) throws -> Decimal? {
+        guard let raw: String = self[column] else { return nil }
+        guard let decimal = decimal(raw) else { throw StoreError.corrupt(column: column) }
+        return decimal
     }
 
     func day(_ column: String) throws -> CalendarDay {
@@ -66,6 +74,11 @@ extension Row {
 
 /// The exact decimal string ("-32.1"): never through Double.
 func text(_ amount: Decimal) -> String { amount.description }
+
+/// The inverse of `text(_:)`: a dot as separator, whatever the device's locale.
+func decimal(_ text: String) -> Decimal? {
+    Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
+}
 
 extension Connection {
     init(row: Row) throws {
@@ -146,6 +159,36 @@ extension Category {
 
     static func fetchAll(_ db: Database) throws -> [Category] {
         try Row.fetchAll(db, sql: "SELECT * FROM categories").map(Category.init(row:))
+    }
+}
+
+extension Rule {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), position: try row.value("position"), text: row["text"],
+            accountID: row["account_id"], direction: try row.mirror("direction"),
+            amountMin: try row.optionalDecimal("amount_min"),
+            amountMax: try row.optionalDecimal("amount_max"), kind: try row.mirror("kind"),
+            categoryID: row["category_id"], sure: try row.value("sure"))
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO rules
+                (id, position, text, account_id, direction, amount_min, amount_max, kind,
+                 category_id, sure)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                id, position, text, accountID, direction.rawValue,
+                amountMin.map(SpiccioliStore.text),
+                amountMax.map(SpiccioliStore.text), kind.rawValue, categoryID, sure,
+            ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [Rule] {
+        try Row.fetchAll(db, sql: "SELECT * FROM rules").map(Rule.init(row:))
     }
 }
 

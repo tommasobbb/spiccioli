@@ -53,6 +53,16 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleCategories).values(in: writer)
     }
 
+    /// The rules in the order they are tried, with this device's pending edits on top.
+    public func rules() throws -> [Rule] {
+        try writer.read(Self.visibleRules)
+    }
+
+    /// The rules now, then again after every change. For SwiftUI.
+    public func ruleUpdates() -> some AsyncSequence<[Rule], any Error> {
+        ValueObservation.tracking(Self.visibleRules).values(in: writer)
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
@@ -80,6 +90,22 @@ public final class LocalStore: Sendable {
             }
         }
         return categories
+    }
+
+    static func visibleRules(_ db: Database) throws -> [Rule] {
+        var rules = try Rule.fetchAll(db)
+        for mutation in try Outbox.all(db) {
+            switch mutation {
+            case .upsertRule(_, let rule):
+                rules.removeAll { $0.id == rule.id }
+                rules.append(rule)
+            case .deleteRule(_, let ruleID):
+                rules.removeAll { $0.id == ruleID }
+            default:
+                continue
+            }
+        }
+        return rules.sorted { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }
     }
 
     // MARK: Editing: works offline, reaches the server at the next sync
@@ -164,6 +190,57 @@ public final class LocalStore: Sendable {
         try Outbox.enqueue(.upsertCategory(id: UUID.v7(), category: category), db)
     }
 
+    /// A new rule or the new value of one. Checked like the server does, plus the category
+    /// fitting the kind.
+    public func saveRule(_ rule: Rule) throws {
+        try writer.write { db in
+            var rule = rule
+            rule.text = Rule.cleanText(rule.text)
+            let category = try rule.categoryID.map { id in
+                guard let category = CategoryTree(try Self.visibleCategories(db))[id] else {
+                    throw StoreError.categoryNotFound
+                }
+                return category
+            }
+            do throws(RuleError) {
+                try rule.check(category: category)
+            } catch {
+                throw StoreError.invalidRule(error)
+            }
+            try Outbox.enqueue(.upsertRule(id: UUID.v7(), rule: rule), db)
+        }
+    }
+
+    public func deleteRule(id: UUID) throws {
+        try writer.write { db in
+            guard try Self.visibleRules(db).contains(where: { $0.id == id }) else {
+                throw StoreError.ruleNotFound
+            }
+            try Outbox.enqueue(.deleteRule(id: UUID.v7(), ruleID: id), db)
+        }
+    }
+
+    /// Where a new rule goes: after the others, so it does not take over older ones.
+    public func nextRulePosition() throws -> Int {
+        try (rules().map(\.position).max() ?? -1) + 1
+    }
+
+    /// Runs the rules over the movements as this device sees them and queues what changes.
+    /// Safe to call any time: when everything already follows the rules it queues nothing.
+    /// Returns how many edits it queued.
+    @discardableResult
+    public func applyRules() throws -> Int {
+        try writer.write { db in
+            let engine = RuleEngine(
+                rules: try Self.visibleRules(db), categories: try Self.visibleCategories(db))
+            guard !engine.rules.isEmpty else { return 0 }
+            let mutations = engine.mutations(
+                for: try Self.visibleBlocks(db), newID: { UUID.v7() })
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+            return mutations.count
+        }
+    }
+
     private func enqueue(_ mutation: Mutation) throws {
         try writer.write { db in
             guard let movementID = mutation.movementID,
@@ -200,6 +277,9 @@ public final class LocalStore: Sendable {
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("categories", row.value.id, db)
             }
+            for row in page.rules {
+                try row.deletedAt == nil ? row.value.save(db) : delete("rules", row.value.id, db)
+            }
             for row in page.movements {  // a deleted movement takes its splits with it
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("movements", row.value.id, db)
@@ -223,9 +303,18 @@ public final class LocalStore: Sendable {
                 guard let mutation = byID[result.id] else { continue }
                 try Outbox.remove(id: mutation.id, db)
                 guard result.outcome == .applied else { continue }
-                if case .upsertCategory(_, let category) = mutation {
+                switch mutation {
+                case .upsertCategory(_, let category):
                     try category.save(db)  // the next pull brings the server's archive time
                     continue
+                case .upsertRule(_, let rule):
+                    try rule.save(db)
+                    continue
+                case .deleteRule(_, let ruleID):
+                    try delete("rules", ruleID, db)
+                    continue
+                default:
+                    break
                 }
                 guard let movementID = mutation.movementID,
                     var block = try MovementBlock.fetchOne(db, id: movementID)

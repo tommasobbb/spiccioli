@@ -3,7 +3,7 @@ import GRDB
 import SpiccioliCore
 
 // Edits waiting for the server, oldest first. A newer edit of the same kind on the same target
-// (a movement, a category) replaces the older one (each mutation sets a value: only the last
+// (a movement, a category, a rule) replaces the older one (each mutation sets a value: only the last
 // one matters). A new split block keeps the base of the one it replaces: it was built on top of
 // that edit, not on a newer server block.
 enum Outbox {
@@ -71,6 +71,8 @@ enum Outbox {
         case setReview = "set_review"
         case replaceSplits = "replace_splits"
         case upsertCategory = "upsert_category"
+        case upsertRule = "upsert_rule"
+        case deleteRule = "delete_rule"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -78,6 +80,8 @@ enum Outbox {
             case .setReview: self = .setReview
             case .replaceSplits: self = .replaceSplits
             case .upsertCategory: self = .upsertCategory
+            case .upsertRule: self = .upsertRule
+            case .deleteRule: self = .deleteRule
             }
         }
     }
@@ -86,12 +90,14 @@ enum Outbox {
     private enum TargetKind {
         static let movement = "movement"
         static let category = "category"
+        static let rule = "rule"
     }
 
     private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
         switch mutation.target {
         case .movement(let id): (TargetKind.movement, id)
         case .category(let id): (TargetKind.category, id)
+        case .rule(let id): (TargetKind.rule, id)
         }
     }
 
@@ -103,6 +109,19 @@ enum Outbox {
         var baseSplitsVersion: Int64?
         var splits: [SplitPayload]?
         var category: CategoryPayload?
+        var rule: RulePayload?
+    }
+
+    private struct RulePayload: Codable {
+        var position: Int
+        var text: String?
+        var accountID: UUID?
+        var direction: String
+        var amountMin: String?
+        var amountMax: String?
+        var kind: String
+        var categoryID: UUID?
+        var sure: Bool
     }
 
     private struct SplitPayload: Codable {
@@ -142,6 +161,14 @@ enum Outbox {
             payload.category = CategoryPayload(
                 parentID: category.parentID, kind: category.kind.rawValue, key: category.key,
                 name: category.name, position: category.position, archivedAt: category.archivedAt)
+        case .upsertRule(_, let rule):
+            payload.rule = RulePayload(
+                position: rule.position, text: rule.text, accountID: rule.accountID,
+                direction: rule.direction.rawValue, amountMin: rule.amountMin.map(text),
+                amountMax: rule.amountMax.map(text), kind: rule.kind.rawValue,
+                categoryID: rule.categoryID, sure: rule.sure)
+        case .deleteRule:
+            break
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
@@ -178,6 +205,23 @@ enum Outbox {
                     id: targetID, parentID: category.parentID, kind: categoryKind,
                     key: category.key, name: category.name, position: category.position,
                     archivedAt: category.archivedAt))
+        case .upsertRule:
+            guard let rule = payload.rule,
+                let direction = RuleDirection(rawValue: rule.direction),
+                let kind = SplitKind(rawValue: rule.kind)
+            else { throw StoreError.corrupt(column: "payload") }
+            let bounds = [rule.amountMin, rule.amountMax].map { $0.flatMap(decimal) }
+            guard bounds[0] != nil || rule.amountMin == nil,
+                bounds[1] != nil || rule.amountMax == nil
+            else { throw StoreError.corrupt(column: "payload") }
+            return .upsertRule(
+                id: id,
+                rule: Rule(
+                    id: targetID, position: rule.position, text: rule.text,
+                    accountID: rule.accountID, direction: direction, amountMin: bounds[0],
+                    amountMax: bounds[1], kind: kind, categoryID: rule.categoryID, sure: rule.sure))
+        case .deleteRule:
+            return .deleteRule(id: id, ruleID: targetID)
         }
     }
 

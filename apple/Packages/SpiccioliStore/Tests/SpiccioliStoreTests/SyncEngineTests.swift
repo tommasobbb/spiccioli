@@ -14,6 +14,7 @@ actor FakeServer: ChangesRemote {
     private let accounts = [cash()]  // version 1
     private var blocks: [UUID: Synced<MovementBlock>] = [:]
     private var categories: [UUID: Synced<Category>] = [:]
+    private var rules: [UUID: Synced<Rule>] = [:]
     private(set) var pushes: [[Mutation]] = []
     private(set) var pulls = 0
     private var offline = false
@@ -45,6 +46,7 @@ actor FakeServer: ChangesRemote {
 
     func block(_ id: UUID) -> MovementBlock? { blocks[id]?.value }
     func category(_ id: UUID) -> Category? { categories[id]?.value }
+    func rule(_ id: UUID) -> Synced<Rule>? { rules[id] }
 
     /// Another device changes the movement.
     func editElsewhere(_ id: UUID, _ edit: @Sendable (inout MovementBlock) -> Void) {
@@ -62,7 +64,7 @@ actor FakeServer: ChangesRemote {
         if offline { throw URLError(.notConnectedToInternet) }
         let versions = Set(
             accounts.map(\.version) + blocks.values.map(\.version)
-                + categories.values.map(\.version)
+                + categories.values.map(\.version) + rules.values.map(\.version)
         )
         .filter { $0 > since }.sorted()
         var taken: [Int64] = []
@@ -72,6 +74,7 @@ actor FakeServer: ChangesRemote {
                 accounts.count { $0.version == version }
                 + blocks.values.count { $0.version == version }
                 + categories.values.count { $0.version == version }
+                + rules.values.count { $0.version == version }
             if !taken.isEmpty && rows + count > limit { break }
             taken.append(version)
             rows += count
@@ -81,6 +84,7 @@ actor FakeServer: ChangesRemote {
             until: taken.last ?? since, hasMore: taken.count < versions.count,
             accounts: accounts.filter { included.contains($0.version) },
             categories: categories.values.filter { included.contains($0.version) },
+            rules: rules.values.filter { included.contains($0.version) },
             movements: blocks.values.filter { included.contains($0.version) }
                 .sorted { $0.version < $1.version })
     }
@@ -110,6 +114,18 @@ actor FakeServer: ChangesRemote {
             category.archivedAt = category.isArchived ? Date(timeIntervalSince1970: 0) : nil
             categories[category.id] = Synced(category, version: stamp, deletedAt: nil)
             return MutationResult(id: mutation.id, outcome: .applied)
+        }
+        switch mutation {
+        case .upsertRule(_, let rule):
+            rules[rule.id] = Synced(rule, version: stamp, deletedAt: nil)
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .deleteRule(_, let ruleID):
+            if let rule = rules[ruleID] {
+                rules[ruleID] = Synced(rule.value, version: stamp, deletedAt: Date())
+            }
+            return MutationResult(id: mutation.id, outcome: .applied)
+        default:
+            break
         }
         guard let movementID = mutation.movementID, var block = blocks[movementID]?.value else {
             return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")

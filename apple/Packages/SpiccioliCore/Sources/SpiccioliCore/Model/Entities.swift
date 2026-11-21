@@ -168,3 +168,41 @@ public struct Category: Identifiable, Hashable, Sendable {
         self.archivedAt = archivedAt
     }
 }
+
+/// "If a movement looks like this, it means that" (regola). Rules are data: they sync between
+/// devices and run only on the device (`RuleEngine`). Conditions are optional, but at least one
+/// is set: they must all hold for the rule to match.
+public struct Rule: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    /// Priority: the first matching rule wins (then the smaller id, so every device agrees).
+    public var position: Int
+    /// Found in the counterparty or the description, ignoring case and accents.
+    public var text: String?
+    public var accountID: UUID?
+    public var direction: RuleDirection
+    /// Bounds on the absolute base amount, both included. Not negative.
+    public var amountMin: Decimal?
+    public var amountMax: Decimal?
+    /// What the movement's split becomes.
+    public var kind: SplitKind
+    public var categoryID: UUID?
+    /// A sure rule also marks a new movement as seen (it leaves the inbox).
+    public var sure: Bool
+
+    public init(
+        id: UUID, position: Int, text: String?, accountID: UUID? = nil,
+        direction: RuleDirection = .any, amountMin: Decimal? = nil, amountMax: Decimal? = nil,
+        kind: SplitKind, categoryID: UUID? = nil, sure: Bool = false
+    ) {
+        self.id = id
+        self.position = position
+        self.text = text
+        self.accountID = accountID
+        self.direction = direction
+        self.amountMin = amountMin
+        self.amountMax = amountMax
+        self.kind = kind
+        self.categoryID = categoryID
+        self.sure = sure
+    }
+}

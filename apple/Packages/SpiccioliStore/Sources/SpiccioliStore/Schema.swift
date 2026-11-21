@@ -104,6 +104,21 @@ enum Schema {
                 t.add(column: "target_kind", .text).notNull().defaults(to: "movement")
             }
         }
+        // Classification rules: synced, run on the device only. Amounts are decimal TEXT.
+        migrator.registerMigration("v3") { db in
+            try db.create(table: "rules") { t in
+                t.primaryKey("id", .blob)
+                t.column("position", .integer).notNull()
+                t.column("text", .text)
+                t.column("account_id", .blob)
+                t.column("direction", .text).notNull()
+                t.column("amount_min", .text)
+                t.column("amount_max", .text)
+                t.column("kind", .text).notNull()
+                t.column("category_id", .blob)
+                t.column("sure", .boolean).notNull()
+            }
+        }
         return migrator
     }
 }

@@ -43,12 +43,14 @@ public struct ChangePage: Hashable, Sendable {
     public let accounts: [Synced<Account>]
     public let balances: [Synced<BalanceSnapshot>]
     public let categories: [Synced<Category>]
+    public let rules: [Synced<Rule>]
     public let movements: [Synced<MovementBlock>]
 
     public init(
         until: Int64, hasMore: Bool, connections: [Synced<Connection>] = [],
         accounts: [Synced<Account>] = [], balances: [Synced<BalanceSnapshot>] = [],
-        categories: [Synced<Category>] = [], movements: [Synced<MovementBlock>] = []
+        categories: [Synced<Category>] = [], rules: [Synced<Rule>] = [],
+        movements: [Synced<MovementBlock>] = []
     ) {
         self.until = until
         self.hasMore = hasMore
@@ -56,6 +58,7 @@ public struct ChangePage: Hashable, Sendable {
         self.accounts = accounts
         self.balances = balances
         self.categories = categories
+        self.rules = rules
         self.movements = movements
     }
 }
@@ -69,17 +72,21 @@ public enum Mutation: Hashable, Sendable {
     /// The whole category, new or changed. Last writer wins. The server keeps `key` and sets
     /// its own archive time: only whether it is archived counts.
     case upsertCategory(id: UUID, category: Category)
+    /// The whole rule, new or changed. Last writer wins.
+    case upsertRule(id: UUID, rule: Rule)
+    case deleteRule(id: UUID, ruleID: UUID)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
         case movement(UUID)
         case category(UUID)
+        case rule(UUID)
     }
 
     public var id: UUID {
         switch self {
         case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
-            .upsertCategory(let id, _):
+            .upsertCategory(let id, _), .upsertRule(let id, _), .deleteRule(let id, _):
             id
         }
     }
@@ -91,10 +98,14 @@ public enum Mutation: Hashable, Sendable {
             .movement(movementID)
         case .upsertCategory(_, let category):
             .category(category.id)
+        case .upsertRule(_, let rule):
+            .rule(rule.id)
+        case .deleteRule(_, let ruleID):
+            .rule(ruleID)
         }
     }
 
-    /// The movement it changes; nil for a category.
+    /// The movement it changes; nil for a category or a rule.
     public var movementID: UUID? {
         if case .movement(let id) = target { id } else { nil }
     }
