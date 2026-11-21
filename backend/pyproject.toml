@@ -14,6 +14,9 @@ dependencies = [
     "sqlalchemy>=2.1.9",
 ]
 
+[project.scripts]
+spiccioli = "spiccioli.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.12.14,<0.13.0"]
 build-backend = "uv_build"
@@ -72,6 +75,9 @@ source_modules = ["spiccioli.domain"]
 forbidden_modules = [
     "spiccioli.api",
     "spiccioli.db",
+    "spiccioli.services",
+    "spiccioli.providers",
+    "spiccioli.importers",
     "spiccioli.config",
     "spiccioli.main",
     "fastapi",
@@ -94,6 +100,33 @@ forbidden_modules = [
     "fastapi",
     "sqlalchemy",
     "httpx",
+]
+
+[[tool.importlinter.contracts]]
+name = "providers talk to banks; they know nothing about storage or HTTP"
+type = "forbidden"
+source_modules = ["spiccioli.providers"]
+forbidden_modules = ["spiccioli.api", "spiccioli.db", "spiccioli.services", "fastapi", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "services do not depend on the HTTP layer or on concrete providers"
+type = "forbidden"
+source_modules = ["spiccioli.services"]
+forbidden_modules = [
+    "spiccioli.api",
+    "spiccioli.providers.enable_banking",
+    "spiccioli.providers.fake",
+    "fastapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "the HTTP layer reaches banks only through services and the provider protocol"
+type = "forbidden"
+source_modules = ["spiccioli.api"]
+forbidden_modules = [
+    "spiccioli.providers.enable_banking",
+    "spiccioli.providers.fake",
+    "spiccioli.importers",
 ]
 
 [[tool.importlinter.contracts]]

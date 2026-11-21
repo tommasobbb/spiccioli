@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
+from spiccioli.app import create_app
 from spiccioli.config import Settings
-from spiccioli.main import create_app
 
 
 def test_health_reports_ok_when_database_is_reachable(client: TestClient) -> None:

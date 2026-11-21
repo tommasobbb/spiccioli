@@ -19,11 +19,11 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
+from spiccioli.app import create_app
 from spiccioli.config import Settings
 from spiccioli.crypto import Cipher
 from spiccioli.db.base import Base
 from spiccioli.db.models import User
-from spiccioli.main import create_app
 from spiccioli.providers.fake import FakeProvider
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]

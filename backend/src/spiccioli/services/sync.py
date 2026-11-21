@@ -8,7 +8,7 @@ import datetime as dt
 import logging
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from spiccioli.crypto import Cipher
 from spiccioli.db.models import BalanceSnapshot, Connection, SyncRun, User
@@ -105,31 +105,38 @@ def sync_connection(
 
 
 def sync_due_connections(
-    session: Session,
+    session_factory: sessionmaker[Session],
     provider: BankProvider,
     cipher: Cipher,
     *,
     now: dt.datetime,
     initial_history_days: int,
 ) -> list[SyncRun]:
-    """The background job: try every active connection; the policy decides who runs."""
-    connections = session.scalars(
-        select(Connection).where(
-            Connection.status == ConnectionStatus.ACTIVE, Connection.deleted_at.is_(None)
+    """The background job: try every active connection, each in its own transaction,
+    so one failing bank does not undo the others. The policy decides who actually runs."""
+    with session_factory() as session:
+        ids = list(
+            session.scalars(
+                select(Connection.id).where(
+                    Connection.status == ConnectionStatus.ACTIVE, Connection.deleted_at.is_(None)
+                )
+            )
         )
-    )
-    return [
-        sync_connection(
-            session,
-            provider,
-            cipher,
-            connection,
-            SyncTrigger.SCHEDULED,
-            now=now,
-            initial_history_days=initial_history_days,
-        )
-        for connection in connections
-    ]
+    runs = []
+    for connection_id in ids:
+        with session_factory.begin() as session:
+            runs.append(
+                sync_connection(
+                    session,
+                    provider,
+                    cipher,
+                    session.get_one(Connection, connection_id),
+                    SyncTrigger.SCHEDULED,
+                    now=now,
+                    initial_history_days=initial_history_days,
+                )
+            )
+    return runs
 
 
 def _recent_fetches(
