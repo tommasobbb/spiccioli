@@ -52,7 +52,12 @@ def get_changes(
         accounts=[_account(a) for a in changes.accounts],
         balances=[_balance(b) for b in changes.balances],
         movements=[
-            _movement(m, changes.splits.get(m.id, []), changes.splits_version.get(m.id, 0))
+            _movement(
+                m,
+                changes.splits.get(m.id, []),
+                changes.splits_version.get(m.id, 0),
+                user.base_currency,
+            )
             for m in changes.movements
         ],
     )
@@ -130,7 +135,9 @@ def _balance(b: BalanceSnapshot) -> SyncedBalance:
     )
 
 
-def _movement(m: Movement, splits: list[Split], splits_version: int) -> SyncedMovement:
+def _movement(
+    m: Movement, splits: list[Split], splits_version: int, base_currency: str
+) -> SyncedMovement:
     return SyncedMovement(
         id=m.id,
         account_id=m.account_id,
@@ -142,6 +149,7 @@ def _movement(m: Movement, splits: list[Split], splits_version: int) -> SyncedMo
         original_amount=amount_str(m.original_amount) if m.original_amount is not None else None,
         original_currency=m.original_currency,
         base_amount=amount_str(m.base_amount),
+        base_currency=base_currency,
         counterparty=m.counterparty,
         description=m.description,
         title=m.title,

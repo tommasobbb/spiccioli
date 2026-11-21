@@ -31,6 +31,8 @@ def test_a_new_device_downloads_everything_from_zero(
     [movement] = changes["movements"]
     assert movement["account_id"] == account["id"]
     assert movement["amount"] == "-32.10"
+    assert movement["base_amount"] == "-32.10"
+    assert movement["base_currency"] == "EUR"
     [split] = movement["splits"]
     assert split["amount"] == "-32.10"
     assert split["kind"] is None
@@ -99,6 +101,33 @@ def test_a_device_edits_and_the_next_pull_brings_it_back(
     assert edited["title"] == "Spesa"
     assert sorted(s["amount"] for s in edited["splits"]) == ["-2.10", "-30.00"]
     assert edited["splits_version"] == pushed["results"][1]["splits_version"]
+
+
+def test_a_left_out_title_or_kind_means_none(client: TestClient, provider: FakeProvider) -> None:
+    """The Swift client leaves out keys whose value is nil."""
+    provider.transactions[FAKE_ACCOUNT.uid] = [sample_row("r1", "32.10", NOW.date(), "Esselunga")]
+    connect(client)
+    [movement] = client.get("/v1/changes").json()["movements"]
+    split = {"id": str(uuid7()), "amount": "-32.10", "classified_by": "user"}
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {"type": "set_title", "id": str(uuid7()), "movement_id": movement["id"]},
+                {
+                    "type": "replace_splits",
+                    "id": str(uuid7()),
+                    "movement_id": movement["id"],
+                    "base_splits_version": movement["splits_version"],
+                    "splits": [split],
+                },
+            ]
+        },
+    )
+
+    assert pushed.status_code == 200
+    assert [r["outcome"] for r in pushed.json()["results"]] == ["applied", "applied"]
 
 
 def test_a_numeric_amount_is_refused(client: TestClient) -> None:

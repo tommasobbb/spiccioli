@@ -164,6 +164,7 @@ class SyncedMovement(BaseModel):
     original_amount: str | None
     original_currency: str | None
     base_amount: str
+    base_currency: str = Field(description="The user's base currency, for `base_amount`.")
     counterparty: str | None
     description: str
     title: str | None
@@ -190,6 +191,7 @@ class ChangesOut(BaseModel):
 
 # --- device sync: POST /v1/changes -----------------------------------------------------------
 # Every mutation sets a value, so a batch sent twice does no harm. Results come in the same order.
+# Nullable fields default to None: the Swift client leaves out keys whose value is nil.
 
 AmountIn = Annotated[str, Field(pattern=r"^-?\d{1,15}(\.\d{1,4})?$", examples=["-32.10"])]
 
@@ -198,7 +200,7 @@ class SetTitleIn(BaseModel):
     type: Literal["set_title"]
     id: UUID
     movement_id: UUID
-    title: str | None = Field(max_length=200)
+    title: str | None = Field(default=None, max_length=200)  # left out = no title
 
 
 class SetReviewIn(BaseModel):
@@ -211,7 +213,7 @@ class SetReviewIn(BaseModel):
 class SplitIn(BaseModel):
     id: UUID
     amount: AmountIn
-    kind: SplitKind | None
+    kind: SplitKind | None = None  # left out = not classified yet
     classified_by: ClassifiedBy
 
 

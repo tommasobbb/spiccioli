@@ -1037,6 +1037,10 @@ extension Components {
             internal var originalCurrency: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/base_amount`.
             internal var baseAmount: Swift.String
+            /// The user's base currency, for `base_amount`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/base_currency`.
+            internal var baseCurrency: Swift.String
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/counterparty`.
             internal var counterparty: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/description`.
@@ -1078,6 +1082,7 @@ extension Components {
             ///   - originalAmount:
             ///   - originalCurrency:
             ///   - baseAmount:
+            ///   - baseCurrency: The user's base currency, for `base_amount`.
             ///   - counterparty:
             ///   - description:
             ///   - title:
@@ -1102,6 +1107,7 @@ extension Components {
                 originalAmount: Swift.String? = nil,
                 originalCurrency: Swift.String? = nil,
                 baseAmount: Swift.String,
+                baseCurrency: Swift.String,
                 counterparty: Swift.String? = nil,
                 description: Swift.String,
                 title: Swift.String? = nil,
@@ -1126,6 +1132,7 @@ extension Components {
                 self.originalAmount = originalAmount
                 self.originalCurrency = originalCurrency
                 self.baseAmount = baseAmount
+                self.baseCurrency = baseCurrency
                 self.counterparty = counterparty
                 self.description = description
                 self.title = title
@@ -1151,6 +1158,7 @@ extension Components {
                 case originalAmount = "original_amount"
                 case originalCurrency = "original_currency"
                 case baseAmount = "base_amount"
+                case baseCurrency = "base_currency"
                 case counterparty
                 case description
                 case title

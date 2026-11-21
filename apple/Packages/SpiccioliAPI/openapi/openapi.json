@@ -1390,6 +1390,11 @@
             "type": "string",
             "title": "Base Amount"
           },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency",
+            "description": "The user's base currency, for `base_amount`."
+          },
           "counterparty": {
             "type": "string",
             "title": "Counterparty"
@@ -1456,6 +1461,7 @@
           "amount",
           "currency",
           "base_amount",
+          "base_currency",
           "description",
           "status",
           "origin",
