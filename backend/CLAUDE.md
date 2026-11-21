@@ -13,6 +13,10 @@ providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_b
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
             queries. Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
+            versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's
+            next `version` (one per transaction, taken under a lock on the user row, so versions
+            commit in order). Devices pull "changes after version X". Synced rows are never
+            hard-deleted: set `deleted_at`.
 api/        thin routers under /v1 (+ /connections/callback, outside /v1 because it is registered
             with the bank). deps.py = Depends (session, user, provider, cipher, now); schemas.py =
             the contract with the app; errors.py = service errors → HTTP status.
