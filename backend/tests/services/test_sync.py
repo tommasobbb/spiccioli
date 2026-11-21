@@ -1,6 +1,7 @@
 """Bank sync end to end on Postgres, with the fake provider replaying what banks do."""
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -242,6 +243,19 @@ def test_renewing_consent_keeps_the_same_accounts(
     connect(db, provider, cipher, user)
 
     assert len(list(db.scalars(select(Account)))) == 1
+
+
+def test_bank_ids_have_no_length_limit(db: Session, cipher: Cipher, user: User) -> None:
+    # Enable Banking's identification_hash is base64 JSON + "." + a hash: 133 characters for
+    # the first real bank. Provider ids are opaque, with no documented maximum length.
+    account = replace(FAKE_ACCOUNT, identification_hash="h" * 300)
+    provider = FakeProvider(accounts=[account], now=lambda: NOW)
+    provider.transactions[account.uid] = [sample_row("r" * 300, "3.20", TODAY, "Bar")]
+
+    connect(db, provider, cipher, user)
+
+    assert [a.identification_hash for a in db.scalars(select(Account))] == ["h" * 300]
+    assert [r.entry_reference for r in db.scalars(select(SourceRecord))] == ["r" * 300]
 
 
 @pytest.mark.parametrize("hours_later", [1, 5])

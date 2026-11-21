@@ -62,7 +62,8 @@ class Account(OwnedMixin, Base):
     )
 
     connection_id: Mapped[UUID | None] = mapped_column(ForeignKey("connections.id"), index=True)
-    identification_hash: Mapped[str | None] = mapped_column(String(128))  # stable across renewals
+    # Stable across renewals. Provider ids are opaque, with no documented length: always Text.
+    identification_hash: Mapped[str | None] = mapped_column(Text)
     provider_uid: Mapped[str | None] = mapped_column(String(128))  # changes at every renewal
     name: Mapped[str] = mapped_column(String(200))
     type: Mapped[AccountType] = mapped_column(enum_column(AccountType, "account_type"))
@@ -99,7 +100,7 @@ class SourceRecord(OwnedMixin, Base):
 
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    entry_reference: Mapped[str | None] = mapped_column(String(128))
+    entry_reference: Mapped[str | None] = mapped_column(Text)
     fingerprint: Mapped[str] = mapped_column(String(64))
     status: Mapped[RowStatus] = mapped_column(enum_column(RowStatus, "source_record_status"))
     first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
