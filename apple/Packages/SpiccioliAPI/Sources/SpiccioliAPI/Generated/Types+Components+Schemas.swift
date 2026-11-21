@@ -10,8 +10,10 @@ extension Components {
             internal var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/AccountOut/connection_id`.
             internal var connectionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AccountOut/key`.
+            internal var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AccountOut/name`.
-            internal var name: Swift.String
+            internal var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AccountOut/type`.
             internal var _type: Components.Schemas.AccountType
             /// - Remark: Generated from `#/components/schemas/AccountOut/currency`.
@@ -23,6 +25,7 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - connectionId:
+            ///   - key:
             ///   - name:
             ///   - _type:
             ///   - currency:
@@ -30,13 +33,15 @@ extension Components {
             internal init(
                 id: Swift.String,
                 connectionId: Swift.String? = nil,
-                name: Swift.String,
+                key: Swift.String? = nil,
+                name: Swift.String? = nil,
                 _type: Components.Schemas.AccountType,
                 currency: Swift.String,
                 balances: [Components.Schemas.BalanceOut]
             ) {
                 self.id = id
                 self.connectionId = connectionId
+                self.key = key
                 self.name = name
                 self._type = _type
                 self.currency = currency
@@ -45,6 +50,7 @@ extension Components {
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case connectionId = "connection_id"
+                case key
                 case name
                 case _type = "type"
                 case currency
@@ -63,6 +69,59 @@ extension Components {
             case deposit = "deposit"
             case investments = "investments"
             case other = "other"
+        }
+        /// A balance counted on a manual account.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn`.
+        internal struct AddBalanceSnapshotIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case addBalanceSnapshot = "add_balance_snapshot"
+            }
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/type`.
+            internal var _type: Components.Schemas.AddBalanceSnapshotIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/snapshot_id`.
+            internal var snapshotId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn/observed_at`.
+            internal var observedAt: Foundation.Date
+            /// Creates a new `AddBalanceSnapshotIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - snapshotId:
+            ///   - accountId:
+            ///   - amount:
+            ///   - observedAt:
+            internal init(
+                _type: Components.Schemas.AddBalanceSnapshotIn._TypePayload,
+                id: Swift.String,
+                snapshotId: Swift.String,
+                accountId: Swift.String,
+                amount: Swift.String,
+                observedAt: Foundation.Date
+            ) {
+                self._type = _type
+                self.id = id
+                self.snapshotId = snapshotId
+                self.accountId = accountId
+                self.amount = amount
+                self.observedAt = observedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case snapshotId = "snapshot_id"
+                case accountId = "account_id"
+                case amount
+                case observedAt = "observed_at"
+            }
         }
         /// - Remark: Generated from `#/components/schemas/AuthorizationOut`.
         internal struct AuthorizationOut: Codable, Hashable, Sendable {
@@ -289,6 +348,41 @@ extension Components {
             case expiringSoon = "expiring_soon"
             case expired = "expired"
         }
+        /// Only a movement I typed and not reconciled yet.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DeleteMovementIn`.
+        internal struct DeleteMovementIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DeleteMovementIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case deleteMovement = "delete_movement"
+            }
+            /// - Remark: Generated from `#/components/schemas/DeleteMovementIn/type`.
+            internal var _type: Components.Schemas.DeleteMovementIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/DeleteMovementIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DeleteMovementIn/movement_id`.
+            internal var movementId: Swift.String
+            /// Creates a new `DeleteMovementIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            internal init(
+                _type: Components.Schemas.DeleteMovementIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/DeleteRuleIn`.
         internal struct DeleteRuleIn: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/DeleteRuleIn/type`.
@@ -405,6 +499,48 @@ extension Components {
                 case logoUrl = "logo_url"
             }
         }
+        /// The same payment in two movements: a typed one and one from a source, same account.
+        /// The survivor is the one with the smaller id.
+        ///
+        /// - Remark: Generated from `#/components/schemas/MergeMovementsIn`.
+        internal struct MergeMovementsIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MergeMovementsIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case mergeMovements = "merge_movements"
+            }
+            /// - Remark: Generated from `#/components/schemas/MergeMovementsIn/type`.
+            internal var _type: Components.Schemas.MergeMovementsIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/MergeMovementsIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MergeMovementsIn/survivor_id`.
+            internal var survivorId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MergeMovementsIn/merged_id`.
+            internal var mergedId: Swift.String
+            /// Creates a new `MergeMovementsIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - survivorId:
+            ///   - mergedId:
+            internal init(
+                _type: Components.Schemas.MergeMovementsIn._TypePayload,
+                id: Swift.String,
+                survivorId: Swift.String,
+                mergedId: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.survivorId = survivorId
+                self.mergedId = mergedId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case survivorId = "survivor_id"
+                case mergedId = "merged_id"
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/MovementStatus`.
         internal enum MovementStatus: String, Codable, Hashable, Sendable, CaseIterable {
             case pending = "pending"
@@ -463,16 +599,26 @@ extension Components {
         internal struct PushIn: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload`.
             internal enum MutationsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/AddBalanceSnapshotIn`.
+                case addBalanceSnapshot(Components.Schemas.AddBalanceSnapshotIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteMovementIn`.
+                case deleteMovement(Components.Schemas.DeleteMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteRuleIn`.
                 case deleteRule(Components.Schemas.DeleteRuleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/MergeMovementsIn`.
+                case mergeMovements(Components.Schemas.MergeMovementsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
                 case replaceSplits(Components.Schemas.ReplaceSplitsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetReviewIn`.
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
                 case setTitle(Components.Schemas.SetTitleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertAccountIn`.
+                case upsertAccount(Components.Schemas.UpsertAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
                 case upsertCategory(Components.Schemas.UpsertCategoryIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertManualMovementIn`.
+                case upsertManualMovement(Components.Schemas.UpsertManualMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertRuleIn`.
                 case upsertRule(Components.Schemas.UpsertRuleIn)
                 internal enum CodingKeys: String, CodingKey {
@@ -485,16 +631,26 @@ extension Components {
                         forKey: ._type
                     )
                     switch discriminator {
+                    case "add_balance_snapshot":
+                        self = .addBalanceSnapshot(try .init(from: decoder))
+                    case "delete_movement":
+                        self = .deleteMovement(try .init(from: decoder))
                     case "delete_rule":
                         self = .deleteRule(try .init(from: decoder))
+                    case "merge_movements":
+                        self = .mergeMovements(try .init(from: decoder))
                     case "replace_splits":
                         self = .replaceSplits(try .init(from: decoder))
                     case "set_review":
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
                         self = .setTitle(try .init(from: decoder))
+                    case "upsert_account":
+                        self = .upsertAccount(try .init(from: decoder))
                     case "upsert_category":
                         self = .upsertCategory(try .init(from: decoder))
+                    case "upsert_manual_movement":
+                        self = .upsertManualMovement(try .init(from: decoder))
                     case "upsert_rule":
                         self = .upsertRule(try .init(from: decoder))
                     default:
@@ -507,7 +663,13 @@ extension Components {
                 }
                 internal func encode(to encoder: any Swift.Encoder) throws {
                     switch self {
+                    case let .addBalanceSnapshot(value):
+                        try value.encode(to: encoder)
+                    case let .deleteMovement(value):
+                        try value.encode(to: encoder)
                     case let .deleteRule(value):
+                        try value.encode(to: encoder)
+                    case let .mergeMovements(value):
                         try value.encode(to: encoder)
                     case let .replaceSplits(value):
                         try value.encode(to: encoder)
@@ -515,7 +677,11 @@ extension Components {
                         try value.encode(to: encoder)
                     case let .setTitle(value):
                         try value.encode(to: encoder)
+                    case let .upsertAccount(value):
+                        try value.encode(to: encoder)
                     case let .upsertCategory(value):
+                        try value.encode(to: encoder)
+                    case let .upsertManualMovement(value):
                         try value.encode(to: encoder)
                     case let .upsertRule(value):
                         try value.encode(to: encoder)
@@ -560,6 +726,11 @@ extension Components {
             case categoryNotFound = "category_not_found"
             case parentNotFound = "parent_not_found"
             case accountNotFound = "account_not_found"
+            case notManual = "not_manual"
+            case typeChanged = "type_changed"
+            case typeNotManual = "type_not_manual"
+            case unsupportedCurrency = "unsupported_currency"
+            case notMergeable = "not_mergeable"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
             case kindMismatchParent = "kind_mismatch_parent"
@@ -825,20 +996,27 @@ extension Components {
                 case error
             }
         }
+        /// An account the server created on its own (cash) has a `key` and, until renamed, no
+        /// `name`: the device translates the name from the key.
+        ///
         /// - Remark: Generated from `#/components/schemas/SyncedAccount`.
         internal struct SyncedAccount: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/id`.
             internal var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/connection_id`.
             internal var connectionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/key`.
+            internal var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/name`.
-            internal var name: Swift.String
+            internal var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/type`.
             internal var _type: Components.Schemas.AccountType
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/feed`.
             internal var feed: Components.Schemas.Feed
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/currency`.
             internal var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/archived_at`.
+            internal var archivedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/version`.
             internal var version: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/deleted_at`.
@@ -848,38 +1026,46 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - connectionId:
+            ///   - key:
             ///   - name:
             ///   - _type:
             ///   - feed:
             ///   - currency:
+            ///   - archivedAt:
             ///   - version:
             ///   - deletedAt:
             internal init(
                 id: Swift.String,
                 connectionId: Swift.String? = nil,
-                name: Swift.String,
+                key: Swift.String? = nil,
+                name: Swift.String? = nil,
                 _type: Components.Schemas.AccountType,
                 feed: Components.Schemas.Feed,
                 currency: Swift.String,
+                archivedAt: Foundation.Date? = nil,
                 version: Swift.Int,
                 deletedAt: Foundation.Date? = nil
             ) {
                 self.id = id
                 self.connectionId = connectionId
+                self.key = key
                 self.name = name
                 self._type = _type
                 self.feed = feed
                 self.currency = currency
+                self.archivedAt = archivedAt
                 self.version = version
                 self.deletedAt = deletedAt
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case connectionId = "connection_id"
+                case key
                 case name
                 case _type = "type"
                 case feed
                 case currency
+                case archivedAt = "archived_at"
                 case version
                 case deletedAt = "deleted_at"
             }
@@ -1373,6 +1559,59 @@ extension Components {
                 case categoryId = "category_id"
             }
         }
+        /// A manual account, new or changed. Last writer wins; the type is fixed once created.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertAccountIn`.
+        internal struct UpsertAccountIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertAccount = "upsert_account"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/type`.
+            internal var _type: Components.Schemas.UpsertAccountIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/name`.
+            internal var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/account_type`.
+            internal var accountType: Components.Schemas.AccountType
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/archived`.
+            internal var archived: Swift.Bool
+            /// Creates a new `UpsertAccountIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - accountId:
+            ///   - name:
+            ///   - accountType:
+            ///   - archived:
+            internal init(
+                _type: Components.Schemas.UpsertAccountIn._TypePayload,
+                id: Swift.String,
+                accountId: Swift.String,
+                name: Swift.String? = nil,
+                accountType: Components.Schemas.AccountType,
+                archived: Swift.Bool
+            ) {
+                self._type = _type
+                self.id = id
+                self.accountId = accountId
+                self.name = name
+                self.accountType = accountType
+                self.archived = archived
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case accountId = "account_id"
+                case name
+                case accountType = "account_type"
+                case archived
+            }
+        }
         /// The whole category, new or changed. Last writer wins.
         ///
         /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn`.
@@ -1436,6 +1675,86 @@ extension Components {
                 case name
                 case position
                 case archived
+            }
+        }
+        /// A movement I typed, new or changed, with its whole split block (in the account's
+        /// currency). Refused once a source row has replaced its facts.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn`.
+        internal struct UpsertManualMovementIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertManualMovement = "upsert_manual_movement"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/type`.
+            internal var _type: Components.Schemas.UpsertManualMovementIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/movement_id`.
+            internal var movementId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/date`.
+            internal var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/counterparty`.
+            internal var counterparty: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/description`.
+            internal var description: Swift.String?
+            /// 0 for a new movement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/base_splits_version`.
+            internal var baseSplitsVersion: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/UpsertManualMovementIn/splits`.
+            internal var splits: [Components.Schemas.SplitIn]
+            /// Creates a new `UpsertManualMovementIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            ///   - accountId:
+            ///   - date:
+            ///   - amount:
+            ///   - counterparty:
+            ///   - description:
+            ///   - baseSplitsVersion: 0 for a new movement.
+            ///   - splits:
+            internal init(
+                _type: Components.Schemas.UpsertManualMovementIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String,
+                accountId: Swift.String,
+                date: Swift.String,
+                amount: Swift.String,
+                counterparty: Swift.String? = nil,
+                description: Swift.String? = nil,
+                baseSplitsVersion: Swift.Int,
+                splits: [Components.Schemas.SplitIn]
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+                self.accountId = accountId
+                self.date = date
+                self.amount = amount
+                self.counterparty = counterparty
+                self.description = description
+                self.baseSplitsVersion = baseSplitsVersion
+                self.splits = splits
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+                case accountId = "account_id"
+                case date
+                case amount
+                case counterparty
+                case description
+                case baseSplitsVersion = "base_splits_version"
+                case splits
             }
         }
         /// The whole rule, new or changed. Last writer wins. At least one condition.

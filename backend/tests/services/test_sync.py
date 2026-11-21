@@ -278,7 +278,10 @@ def test_account_without_a_product_is_named_after_bank_and_currency(
 
     connect(db, FakeProvider(accounts=pockets, now=lambda: NOW), cipher, user)
 
-    assert sorted(a.name for a in db.scalars(select(Account))) == ["Fake Bank CHF", "Fake Bank EUR"]
+    assert sorted(a.name or "" for a in db.scalars(select(Account))) == [
+        "Fake Bank CHF",
+        "Fake Bank EUR",
+    ]
 
 
 def test_starting_again_replaces_an_abandoned_attempt(

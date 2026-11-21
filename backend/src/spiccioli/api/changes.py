@@ -7,14 +7,18 @@ from fastapi import APIRouter, Query
 
 from spiccioli.api.deps import NowDep, SessionDep, UserDep
 from spiccioli.api.schemas import (
+    AddBalanceSnapshotIn,
     ChangesOut,
+    DeleteMovementIn,
     DeleteRuleIn,
+    MergeMovementsIn,
     MutationIn,
     MutationResultOut,
     PushIn,
     PushOut,
     SetReviewIn,
     SetTitleIn,
+    SplitIn,
     SyncedAccount,
     SyncedBalance,
     SyncedCategory,
@@ -22,7 +26,9 @@ from spiccioli.api.schemas import (
     SyncedMovement,
     SyncedRule,
     SyncedSplit,
+    UpsertAccountIn,
     UpsertCategoryIn,
+    UpsertManualMovementIn,
     UpsertRuleIn,
     amount_str,
 )
@@ -37,13 +43,19 @@ from spiccioli.db.models import (
 )
 from spiccioli.services.changes import pull_changes
 from spiccioli.services.mutations import (
+    AddBalanceSnapshot,
+    DeleteMovement,
     DeleteRule,
+    ManualFacts,
+    MergeMovements,
     Mutation,
     ReplaceSplits,
     SetReview,
     SetTitle,
     SplitDraft,
+    UpsertAccount,
     UpsertCategory,
+    UpsertManualMovement,
     UpsertRule,
 )
 from spiccioli.services.push import apply_mutations
@@ -123,16 +135,32 @@ def _mutation(m: MutationIn) -> Mutation:
             )
         case DeleteRuleIn():
             return DeleteRule(m.id, m.rule_id)
-        case _:
-            return ReplaceSplits(
+        case UpsertAccountIn():
+            return UpsertAccount(m.id, m.account_id, m.name, m.account_type, m.archived)
+        case UpsertManualMovementIn():
+            return UpsertManualMovement(
                 m.id,
                 m.movement_id,
+                ManualFacts(m.account_id, m.date, Decimal(m.amount), m.counterparty, m.description),
                 m.base_splits_version,
-                tuple(
-                    SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id)
-                    for s in m.splits
-                ),
+                _drafts(m.splits),
             )
+        case DeleteMovementIn():
+            return DeleteMovement(m.id, m.movement_id)
+        case AddBalanceSnapshotIn():
+            return AddBalanceSnapshot(
+                m.id, m.snapshot_id, m.account_id, Decimal(m.amount), m.observed_at
+            )
+        case MergeMovementsIn():
+            return MergeMovements(m.id, m.survivor_id, m.merged_id)
+        case _:
+            return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
+
+
+def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
+    return tuple(
+        SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id) for s in splits
+    )
 
 
 def _decimal(value: str | None) -> Decimal | None:
@@ -177,10 +205,12 @@ def _account(a: Account) -> SyncedAccount:
     return SyncedAccount(
         id=a.id,
         connection_id=a.connection_id,
+        key=a.key,
         name=a.name,
         type=a.type,
         feed=a.feed,
         currency=a.currency,
+        archived_at=a.archived_at,
         version=a.version,
         deleted_at=a.deleted_at,
     )

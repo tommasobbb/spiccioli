@@ -77,16 +77,27 @@ class Account(SyncedMixin, Base):
             unique=True,
             postgresql_where=text("identification_hash IS NOT NULL"),
         ),
+        Index(
+            "uq_accounts_user_id_key",
+            "user_id",
+            "key",
+            unique=True,
+            postgresql_where=text("key IS NOT NULL"),
+        ),
     )
 
     connection_id: Mapped[UUID | None] = mapped_column(ForeignKey("connections.id"), index=True)
     # Stable across renewals. Provider ids are opaque, with no documented length: always Text.
     identification_hash: Mapped[str | None] = mapped_column(Text)
     provider_uid: Mapped[str | None] = mapped_column(String(128))  # changes at every renewal
-    name: Mapped[str] = mapped_column(String(200))
+    # Accounts the server creates (cash, Satispay...) have a fixed key and no name until the
+    # user renames them: devices translate the name from the key, like default categories.
+    key: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(200))
     type: Mapped[AccountType] = mapped_column(enum_column(AccountType, "account_type"))
     feed: Mapped[Feed] = mapped_column(enum_column(Feed, "account_feed"))
     currency: Mapped[str] = mapped_column(CURRENCY)
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     connection: Mapped[Connection | None] = relationship(back_populates="accounts")
 
@@ -155,6 +166,8 @@ class Movement(SyncedMixin, Base):
     review: Mapped[Review] = mapped_column(enum_column(Review, "movement_review"))
     merged_into: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
     transfer_with: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
+    # The facts I typed, kept when a source row replaced them (reconciliation), to split again.
+    manual_facts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     splits: Mapped[list[Split]] = relationship(back_populates="movement")
 

@@ -28,7 +28,8 @@ def test_a_new_device_downloads_everything_from_zero(
     [connection] = changes["connections"]
     assert "encrypted_session" not in connection
     assert "auth_state" not in connection
-    [account] = changes["accounts"]
+    [cash, account] = sorted(changes["accounts"], key=lambda a: a["connection_id"] is not None)
+    assert (cash["key"], cash["name"], cash["feed"]) == ("cash", None, "manual")
     [movement] = changes["movements"]
     assert movement["account_id"] == account["id"]
     assert movement["amount"] == "-32.10"
@@ -280,3 +281,54 @@ def test_a_negative_rule_amount_is_refused(client: TestClient) -> None:
     response = client.post("/v1/changes", json={"mutations": [mutation]})
 
     assert response.status_code == 422
+
+
+def test_a_device_types_a_cash_expense_and_pulls_it_back(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    movement_id = str(uuid7())
+
+    push = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_manual_movement",
+                    "id": str(uuid7()),
+                    "movement_id": movement_id,
+                    "account_id": cash["id"],
+                    "date": "2026-11-20",
+                    "amount": "-2.40",
+                    "counterparty": "Edicola",
+                    "base_splits_version": 0,
+                    "splits": [
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-2.40",
+                            "kind": "expense",
+                            "classified_by": "user",
+                        }
+                    ],
+                },
+                {
+                    "type": "add_balance_snapshot",
+                    "id": str(uuid7()),
+                    "snapshot_id": str(uuid7()),
+                    "account_id": cash["id"],
+                    "amount": "37.60",
+                    "observed_at": "2026-11-20T18:00:00Z",
+                },
+            ]
+        },
+    )
+
+    assert [r["outcome"] for r in push.json()["results"]] == ["applied", "applied"]
+    changes = client.get("/v1/changes").json()
+    [movement] = changes["movements"]
+    assert (movement["id"], movement["origin"], movement["review"]) == (
+        movement_id,
+        "manual",
+        "seen",
+    )
+    assert movement["booking_date"] == "2026-11-20"
+    [balance] = changes["balances"]
+    assert balance["amount"] == "37.60"

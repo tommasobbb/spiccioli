@@ -14,14 +14,20 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Category, Movement, Split, User
+from spiccioli.db.models import Account, Category, Movement, Split, User
 from spiccioli.domain.categories import CategoryNode, check_category, clean_name
 from spiccioli.domain.errors import CurrencyMismatchError, SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
-from spiccioli.domain.movement import check_splits_add_up
+from spiccioli.domain.movement import MovementStatus, Origin, Review, check_splits_add_up
+from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
+from spiccioli.services.merge import merge_movements
 from spiccioli.services.mutations import (
+    AddBalanceSnapshot,
+    DeleteMovement,
     DeleteRule,
+    ManualFacts,
+    MergeMovements,
     Mutation,
     MutationResult,
     Outcome,
@@ -30,7 +36,9 @@ from spiccioli.services.mutations import (
     SetReview,
     SetTitle,
     SplitDraft,
+    UpsertAccount,
     UpsertCategory,
+    UpsertManualMovement,
     UpsertRule,
 )
 from spiccioli.services.rules import delete_rule, upsert_rule
@@ -61,6 +69,14 @@ class _Batch:
                 return upsert_rule(self.session, self.user, mutation, now=self.now)
             case DeleteRule():
                 return delete_rule(self.session, self.user, mutation, now=self.now)
+            case UpsertAccount():
+                return upsert_account(self.session, self.user, mutation, now=self.now)
+            case AddBalanceSnapshot():
+                return add_balance_snapshot(self.session, self.user, mutation, now=self.now)
+            case UpsertManualMovement():
+                return self._upsert_manual_movement(mutation)
+            case MergeMovements():
+                return merge_movements(self.session, self.user, mutation, now=self.now)
         movement = self._live_movement(mutation.movement_id)
         if movement is None:
             return MutationResult(mutation.id, Outcome.REJECTED, Rejection.NOT_FOUND)
@@ -71,40 +87,65 @@ class _Batch:
                 movement.review = review
             case ReplaceSplits():
                 return self._replace_splits(movement, mutation)
+            case DeleteMovement():
+                return self._delete_movement(movement, mutation)
         return MutationResult(mutation.id, Outcome.APPLIED)
 
     def _replace_splits(self, movement: Movement, mutation: ReplaceSplits) -> MutationResult:
         current = {split.id: split for split in self._live_splits(movement.id)}
         if _same_block(current.values(), mutation.splits):  # e.g. a batch sent twice
-            return self._applied(mutation, movement.id)
-        if movement.id not in self.base_versions:
-            self.base_versions[movement.id] = splits_versions(self.session, [movement.id]).get(
-                movement.id, 0
-            )
-        if self.base_versions[movement.id] != mutation.base_splits_version:
-            return MutationResult(mutation.id, Outcome.CONFLICT)
-        try:
-            check_splits_add_up(
-                Money(movement.amount, movement.currency),
-                [Money(draft.amount, movement.currency) for draft in mutation.splits],
-            )
-        except SplitsDoNotAddUpError, CurrencyMismatchError:
-            return MutationResult(mutation.id, Outcome.REJECTED, Rejection.SPLITS_DO_NOT_ADD_UP)
-        if self._belong_elsewhere({d.id for d in mutation.splits} - current.keys()):
-            return MutationResult(
-                mutation.id, Outcome.REJECTED, Rejection.SPLIT_OF_ANOTHER_MOVEMENT
-            )
-        category_ids = {d.category_id for d in mutation.splits if d.category_id is not None}
-        if any(self._live_category(c) is None for c in category_ids):
-            return MutationResult(mutation.id, Outcome.REJECTED, Rejection.CATEGORY_NOT_FOUND)
+            return self._applied(mutation.id, movement.id)
+        problem = self._check_block(
+            movement.id,
+            Money(movement.amount, movement.currency),
+            mutation.base_splits_version,
+            mutation.splits,
+            current.keys(),
+        )
+        if problem is not None:
+            return MutationResult(mutation.id, problem[0], problem[1])
+        self._write_splits(movement, mutation.splits, current)
+        return self._applied(mutation.id, movement.id)
 
-        for draft in mutation.splits:
+    def _check_block(
+        self,
+        movement_id: UUID,
+        amount: Money,
+        base_splits_version: int,
+        drafts: Sequence[SplitDraft],
+        current_ids: Iterable[UUID],
+    ) -> tuple[Outcome, Rejection | None] | None:
+        """Why this block cannot replace the current one, if it cannot: built on a block that
+        changed since (conflict), or not adding up to `amount`, or pointing to splits of another
+        movement or to categories that are gone (rejected)."""
+        if movement_id not in self.base_versions:
+            self.base_versions[movement_id] = splits_versions(self.session, [movement_id]).get(
+                movement_id, 0
+            )
+        if self.base_versions[movement_id] != base_splits_version:
+            return Outcome.CONFLICT, None
+        try:
+            check_splits_add_up(amount, [Money(d.amount, amount.currency) for d in drafts])
+        except SplitsDoNotAddUpError, CurrencyMismatchError:
+            return Outcome.REJECTED, Rejection.SPLITS_DO_NOT_ADD_UP
+        if self._belong_elsewhere({d.id for d in drafts} - set(current_ids)):
+            return Outcome.REJECTED, Rejection.SPLIT_OF_ANOTHER_MOVEMENT
+        category_ids = {d.category_id for d in drafts if d.category_id is not None}
+        if any(self._live_category(c) is None for c in category_ids):
+            return Outcome.REJECTED, Rejection.CATEGORY_NOT_FOUND
+        return None
+
+    def _write_splits(
+        self, movement: Movement, drafts: Sequence[SplitDraft], current: dict[UUID, Split]
+    ) -> None:
+        current = dict(current)
+        for draft in drafts:
             split = current.pop(draft.id, None)
             if split is None:
                 split = Split(
                     id=draft.id,
                     user_id=self.user.id,
-                    movement_id=movement.id,
+                    movement=movement,
                     currency=movement.currency,
                 )
                 self.session.add(split)
@@ -114,12 +155,71 @@ class _Batch:
             split.category_id = draft.category_id
         for removed in current.values():
             removed.deleted_at = self.now
-        return self._applied(mutation, movement.id)
 
-    def _applied(self, mutation: ReplaceSplits, movement_id: UUID) -> MutationResult:
+    def _applied(self, mutation_id: UUID, movement_id: UUID) -> MutationResult:
         self.session.flush()  # stamps the new block version
         version = splits_versions(self.session, [movement_id])[movement_id]
-        return MutationResult(mutation.id, Outcome.APPLIED, splits_version=version)
+        return MutationResult(mutation_id, Outcome.APPLIED, splits_version=version)
+
+    # --- movements I typed ------------------------------------------------------------------
+
+    def _upsert_manual_movement(self, mutation: UpsertManualMovement) -> MutationResult:
+        facts = mutation.facts
+        account = self.session.get(Account, facts.account_id)
+        if account is None or account.user_id != self.user.id or account.deleted_at is not None:
+            return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
+        if account.currency != self.user.base_currency:
+            return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
+        movement = self.session.get(Movement, mutation.movement_id)
+        if movement is not None:
+            if movement.user_id != self.user.id or movement.deleted_at is not None:
+                return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+            if movement.origin is not Origin.MANUAL or movement.source_record_id is not None:
+                return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
+        current = {split.id: split for split in self._live_splits(movement.id)} if movement else {}
+        if (
+            movement is not None
+            and _same_facts(movement, facts)
+            and _same_block(current.values(), mutation.splits)
+        ):
+            return self._applied(mutation.id, movement.id)  # e.g. a batch sent twice
+        problem = self._check_block(
+            mutation.movement_id,
+            Money(facts.amount, account.currency),
+            mutation.base_splits_version,
+            mutation.splits,
+            current.keys(),
+        )
+        if problem is not None:
+            return MutationResult(mutation.id, problem[0], problem[1])
+
+        if movement is None:
+            movement = Movement(
+                id=mutation.movement_id,
+                user_id=self.user.id,
+                origin=Origin.MANUAL,
+                review=Review.SEEN,  # I just typed it: nothing to look at
+                status=MovementStatus.BOOKED,
+            )
+            self.session.add(movement)
+        movement.account_id = account.id
+        movement.date = facts.date
+        movement.booking_date = facts.date  # cash is "booked" the moment it leaves my hand
+        movement.amount = facts.amount
+        movement.currency = account.currency
+        movement.base_amount = facts.amount  # base currency only, until foreign currencies
+        movement.counterparty = (facts.counterparty or "").strip() or None
+        movement.description = facts.description.strip()
+        self._write_splits(movement, mutation.splits, current)
+        return self._applied(mutation.id, movement.id)
+
+    def _delete_movement(self, movement: Movement, mutation: DeleteMovement) -> MutationResult:
+        if movement.origin is not Origin.MANUAL or movement.source_record_id is not None:
+            return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
+        movement.deleted_at = self.now
+        for split in self._live_splits(movement.id):
+            split.deleted_at = self.now
+        return MutationResult.applied(mutation.id)
 
     def _upsert_category(self, mutation: UpsertCategory) -> MutationResult:
         category = self.session.get(Category, mutation.category_id)
@@ -194,6 +294,22 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
         return (split.id, split.amount, split.kind, split.classified_by, split.category_id)
 
     return {key(s) for s in current} == {key(d) for d in drafts}
+
+
+def _same_facts(movement: Movement, facts: ManualFacts) -> bool:
+    return (
+        movement.account_id,
+        movement.date,
+        movement.amount,
+        movement.counterparty,
+        movement.description,
+    ) == (
+        facts.account_id,
+        facts.date,
+        facts.amount,
+        (facts.counterparty or "").strip() or None,
+        facts.description.strip(),
+    )
 
 
 def _node(category: Category) -> CategoryNode:

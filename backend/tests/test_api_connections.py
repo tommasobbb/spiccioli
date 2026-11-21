@@ -22,6 +22,11 @@ def connect(client: TestClient) -> str:
     return connection_id
 
 
+def bank_accounts(client: TestClient) -> list[dict[str, object]]:
+    """The cash account is always there: leave it out."""
+    return [a for a in client.get("/v1/accounts").json() if a["connection_id"] is not None]
+
+
 def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider) -> None:
     provider.transactions[FAKE_ACCOUNT.uid] = [
         sample_row("r1", "32.10", NOW.date(), "Esselunga"),
@@ -33,7 +38,7 @@ def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider)
     [connection] = client.get("/v1/connections").json()
     assert connection["status"] == "active"
     assert connection["consent"] == "active"
-    [account] = client.get("/v1/accounts").json()
+    [account] = bank_accounts(client)
     assert account["name"] == FAKE_ACCOUNT.product
     movements = client.get("/v1/changes").json()["movements"]
     assert sorted(m["amount"] for m in movements) == ["-32.10", "1500.00"]
@@ -96,7 +101,7 @@ def test_disconnect_with_purge_hides_accounts_and_movements(
 
     assert response.status_code == 204
     assert client.get("/v1/connections").json() == []
-    assert client.get("/v1/accounts").json() == []
+    assert bank_accounts(client) == []
     movements = client.get("/v1/changes").json()["movements"]
     [movement] = movements
     assert movement["deleted_at"] is not None

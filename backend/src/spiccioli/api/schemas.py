@@ -81,7 +81,8 @@ class BalanceOut(BaseModel):
 class AccountOut(BaseModel):
     id: UUID
     connection_id: UUID | None
-    name: str
+    key: str | None
+    name: str | None
     type: AccountType
     currency: str
     balances: list[BalanceOut]
@@ -105,12 +106,17 @@ class SyncedConnection(BaseModel):
 
 
 class SyncedAccount(BaseModel):
+    """An account the server created on its own (cash) has a `key` and, until renamed, no
+    `name`: the device translates the name from the key."""
+
     id: UUID
     connection_id: UUID | None
-    name: str
+    key: str | None
+    name: str | None
     type: AccountType
     feed: Feed
     currency: str
+    archived_at: dt.datetime | None
     version: int
     deleted_at: dt.datetime | None
 
@@ -285,8 +291,74 @@ class DeleteRuleIn(BaseModel):
     rule_id: UUID
 
 
+class UpsertAccountIn(BaseModel):
+    """A manual account, new or changed. Last writer wins; the type is fixed once created."""
+
+    type: Literal["upsert_account"]
+    id: UUID
+    account_id: UUID
+    name: str | None = Field(default=None, max_length=200)  # left out: only for default ones
+    account_type: AccountType
+    archived: bool
+
+
+class UpsertManualMovementIn(BaseModel):
+    """A movement I typed, new or changed, with its whole split block (in the account's
+    currency). Refused once a source row has replaced its facts."""
+
+    type: Literal["upsert_manual_movement"]
+    id: UUID
+    movement_id: UUID
+    account_id: UUID
+    date: dt.date
+    amount: AmountIn
+    counterparty: str | None = Field(default=None, max_length=200)
+    description: str = Field(default="", max_length=500)
+    base_splits_version: int = Field(ge=0, description="0 for a new movement.")
+    splits: list[SplitIn] = Field(min_length=1, max_length=100)
+
+
+class DeleteMovementIn(BaseModel):
+    """Only a movement I typed and not reconciled yet."""
+
+    type: Literal["delete_movement"]
+    id: UUID
+    movement_id: UUID
+
+
+class AddBalanceSnapshotIn(BaseModel):
+    """A balance counted on a manual account."""
+
+    type: Literal["add_balance_snapshot"]
+    id: UUID
+    snapshot_id: UUID
+    account_id: UUID
+    amount: AmountIn
+    observed_at: dt.datetime
+
+
+class MergeMovementsIn(BaseModel):
+    """The same payment in two movements: a typed one and one from a source, same account.
+    The survivor is the one with the smaller id."""
+
+    type: Literal["merge_movements"]
+    id: UUID
+    survivor_id: UUID
+    merged_id: UUID
+
+
 MutationIn = Annotated[
-    SetTitleIn | SetReviewIn | ReplaceSplitsIn | UpsertCategoryIn | UpsertRuleIn | DeleteRuleIn,
+    SetTitleIn
+    | SetReviewIn
+    | ReplaceSplitsIn
+    | UpsertCategoryIn
+    | UpsertRuleIn
+    | DeleteRuleIn
+    | UpsertAccountIn
+    | UpsertManualMovementIn
+    | DeleteMovementIn
+    | AddBalanceSnapshotIn
+    | MergeMovementsIn,
     Field(discriminator="type"),
 ]
 
