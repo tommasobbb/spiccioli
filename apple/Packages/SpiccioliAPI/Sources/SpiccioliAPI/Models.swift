@@ -29,15 +29,6 @@ public struct MovementPage: Hashable, Sendable {
     public let nextCursor: String?
 }
 
-public enum MovementStatus: String, Sendable {
-    case pending, booked
-}
-
-public enum Review: String, Sendable {
-    case new, seen
-    case needsReview = "needs_review"
-}
-
 /// The permission given to a bank (collegamento).
 public struct BankConnection: Identifiable, Hashable, Sendable {
     public let id: UUID
@@ -48,10 +39,6 @@ public struct BankConnection: Identifiable, Hashable, Sendable {
     public let consent: ConsentStatus?
     public let expiresAt: Date?
     public let lastSyncedAt: Date?
-}
-
-public enum ConnectionStatus: String, Sendable {
-    case pending, active, revoked, disconnected
 }
 
 public enum ConsentStatus: String, Sendable {
@@ -101,18 +88,9 @@ public struct RemoteAccount: Identifiable, Hashable, Sendable {
     public let balances: [Balance]
 }
 
-public enum AccountType: String, Sendable {
-    case current, card, savings, wallet, cash, satispay, deposit, investments, other
-    case mealVouchers = "meal_vouchers"
-}
-
 /// A balance the bank reported at a moment (rilevazione del saldo).
 public struct Balance: Hashable, Sendable {
     public let amount: Money
     public let type: BalanceType
     public let observedAt: Date
-}
-
-public enum BalanceType: String, Sendable {
-    case booked, available
 }
