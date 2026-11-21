@@ -26,3 +26,6 @@ xcuserdata/
 
 # Claude Code (local, per-user settings)
 .claude/settings.local.json
+
+# Local HTTPS certificate (make api-https)
+.certs/

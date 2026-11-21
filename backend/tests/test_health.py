@@ -13,7 +13,9 @@ def test_health_reports_ok_when_database_is_reachable(client: TestClient) -> Non
 
 def test_health_reports_unavailable_when_database_is_down() -> None:
     # Nothing listens on port 1: the connection fails immediately.
-    settings = Settings(database_url="postgresql+psycopg://nobody:nothing@localhost:1/none")
+    settings = Settings(
+        database_url="postgresql+psycopg://nobody:nothing@localhost:1/none", bank_provider="fake"
+    )
 
     with TestClient(create_app(settings)) as client:
         response = client.get("/v1/health")

@@ -26,6 +26,8 @@ compose.yaml                 local Postgres
 | --- | --- |
 | Start / stop local Postgres | `make db` / `make db-down` |
 | Run the API (reload) | `make api` → http://localhost:8000/docs |
+| Run the API over HTTPS (real bank redirect) | `make api-https` → https://localhost:8000/docs |
+| Run the background bank sync once | `make sync-due` |
 | Apply migrations | `make migrate` |
 | All tests | `make test` (backend needs `make db`) |
 | Lint + types + import contracts | `make lint` |

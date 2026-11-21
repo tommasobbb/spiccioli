@@ -5,30 +5,48 @@ Python 3.14 · uv · FastAPI · SQLAlchemy 2 (sync) + psycopg 3 · Alembic · Po
 ## Layers (`src/spiccioli/`)
 
 ```
-domain/     pure logic: Money, fingerprint, normalization. No fastapi/pydantic/sqlalchemy/httpx imports.
-services/   use cases (sync a connection, import a CSV): orchestrate domain + db + providers.   [first feature]
-providers/  bank adapters: `BankProvider` Protocol, enable_banking, fake.                    [first feature]
-importers/  raw source row → common normalized row, one module per source.                   [first feature]
-db/         engine/session, `Base` (with naming convention), ORM models in db/models.py.
-api/        thin routers: validate input, call a service, return a Pydantic schema. deps.py holds `Depends`.
-config.py   `Settings` (pydantic-settings, reads the repo-root .env).
-main.py     `create_app(settings)`: builds engine + session factory on `app.state`.
+domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, enums.
+            No fastapi/pydantic/sqlalchemy/httpx, no other layer.
+importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py).
+providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_banking/, fake.py.
+            Return domain objects; know nothing about the database or HTTP.
+services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
+            queries. Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
+db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
+api/        thin routers under /v1 (+ /connections/callback, outside /v1 because it is registered
+            with the bank). deps.py = Depends (session, user, provider, cipher, now); schemas.py =
+            the contract with the app; errors.py = service errors → HTTP status.
+wiring.py   composition root: the only place that picks a concrete provider.
+app.py      create_app(settings, provider=None). main.py = the served app. cli.py = `spiccioli sync-due`.
 ```
 
-Allowed direction: `api → services → domain`; `db` and `providers` are adapters used by services.
-When you add a layer, add its contract in `[tool.importlinter]` in pyproject.toml.
+The import-linter contracts in pyproject.toml enforce these boundaries (`uv run lint-imports`, also a test).
+When you add a layer or a provider, extend the contracts.
+
+## Bank sync, in one paragraph
+
+A connection is a consent at a bank (180 days, state derived from `expires_at`). `services/sync.py`
+gates every attempt with `domain/sync_policy.py` (max 4 fetches/24h counting manual ones, scheduled
+6h apart), fetches balances and transactions from `date_from` (first sync: `INITIAL_HISTORY_DAYS`;
+then last sync − 7 days), and `services/ingest.py` turns BankRows into SourceRecord → Movement +
+one neutral Split. A row is known by `entry_reference` (Enable Banking's stable id; never
+`transaction_id`) or else by fingerprint. Booked facts are never rewritten; pending rows update in
+place and settle into the same movement. Every attempt is a `SyncRun`.
 
 ## Commands (from `backend/`)
 
-- `uv run pytest` — tests (needs `make db` at the root). Tests use the `spiccioli_test` database, created and migrated automatically.
+- `uv run pytest` — tests (needs `make db` at the root). They use the `spiccioli_test` database, created, migrated and emptied automatically.
 - `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports`
 - `uv add <pkg>` / `uv add --dev <pkg>` — never pip. Commit `uv.lock`.
 - `uv run alembic revision --autogenerate -m "..."` then **read the generated migration** before applying; `uv run alembic upgrade head`.
+- `uv run spiccioli sync-due` — the background job (cron / Cloud Scheduler, hourly).
+- Real bank locally: `BANK_PROVIDER=enable_banking` in .env, then `make api-https` at the root and open https://localhost:8000/docs.
 
 ## Conventions
 
-- Money: `spiccioli.domain.money.Money`; Pydantic schemas expose amounts as `str`.
+- Money: `spiccioli.domain.money.Money`; DB `numeric(19,4)` + currency; API schemas expose amounts as `str` (`amount_str`).
 - Timestamps: `datetime.now(UTC)`; DB columns `DateTime(timezone=True)`. Calendar days are `date` / `Date`.
-- IDs: `uuid.uuid7()` (stdlib since 3.14).
-- Tests: domain tests need no database; API/service tests use the `client` fixture against real Postgres. Name tests after the behavior (`test_numeric_json_amount_is_rejected`).
+- IDs: `uuid.uuid7()` (stdlib since 3.14). Enums: `StrEnum` stored as VARCHAR + CHECK (`enum_column`).
+- Error messages from providers/importers never contain amounts, names, IBANs, session or account ids.
+- Tests: domain/importer tests need no database; service tests use `db`, `user`, `provider` (FakeProvider), `cipher`; API tests use `client`. Provider tests use `httpx.MockTransport`. Name tests after the behavior.
 - Docker: `docker build -t spiccioli-backend .` — the image serves on `$PORT` (default 8000) as a non-root user.

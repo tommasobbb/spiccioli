@@ -4,7 +4,7 @@ BACKEND := backend
 CORE    := apple/Packages/SpiccioliCore
 APPLE   := apple
 
-.PHONY: help db db-down api migrate test test-backend test-core lint fmt app app-ios app-mac
+.PHONY: help db db-down api api-https sync-due migrate test test-backend test-core lint fmt app app-ios app-mac
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -17,6 +17,19 @@ db-down: ## Stop local Postgres (data is kept in the volume)
 
 api: ## Run the API with auto-reload on http://localhost:8000
 	cd $(BACKEND) && uv run fastapi dev src/spiccioli/main.py
+
+api-https: .certs/localhost.pem ## Run the API on https://localhost:8000 (the bank redirect needs https)
+	cd $(BACKEND) && uv run uvicorn spiccioli.main:app --reload --port 8000 \
+		--ssl-keyfile ../.certs/localhost-key.pem --ssl-certfile ../.certs/localhost.pem
+
+.certs/localhost.pem:
+	mkdir -p .certs
+	openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=localhost" \
+		-addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+		-keyout .certs/localhost-key.pem -out .certs/localhost.pem 2>/dev/null
+
+sync-due: ## Run the background bank sync once (normally run by a scheduler)
+	cd $(BACKEND) && uv run spiccioli sync-due
 
 migrate: ## Apply database migrations
 	cd $(BACKEND) && uv run alembic upgrade head
