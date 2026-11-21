@@ -12,12 +12,18 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Money = TEXT amount + currency columns.
+                          SyncEngine (actor) pushes the outbox, then pulls /v1/changes page by page;
+                          the server sits behind the ChangesRemote protocol.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
                           Sources/SpiccioliAPI/Generated/ = client generated from it, committed, never
                           edited; SpiccioliClient = the only public API (Money, CalendarDay, UUID, APIError).
 Tools/                    dev-only package that runs swift-openapi-generator (no build plugin in the app).
 App/                      the SwiftUI app (one multiplatform target). Organized by feature as it grows:
                           App/Movements/, App/Banks/ ... each with views and an @Observable model.
+                          Movements are read from the LocalStore (observed) and edited there, never
+                          fetched from the server directly. App/Shared/ServerChanges hands the client
+                          to the SyncEngine as its ChangesRemote. The SQLite file is
+                          Application Support/Spiccioli/store.sqlite.
                           Current screens are development UI (system components only): the real
                           design comes later, so keep logic in the models and packages, not in views.
 project.yml               XcodeGen spec. Edit this, never the generated .xcodeproj (gitignored).
@@ -38,11 +44,13 @@ knows nothing about HTTP.
 - To see the app: `make api` (fake bank works without .env except ENCRYPTION_KEY), `make app`, then launch
   `Spiccioli.app` from DerivedData on a booted iPhone simulator. It talks to http://localhost:8000.
 - New source files under `App/` or a package are picked up automatically; rerun `xcodegen generate` after editing project.yml.
+- After resetting the server database, delete the app from the simulator (or its store.sqlite on the Mac):
+  the device would otherwise keep asking for changes after a version the new database never reached.
 
 ## Conventions
 
 - Swift 6 language mode, strict concurrency: types crossing actors are `Sendable`; UI state is `@MainActor`.
-- Prefer value types; protocols only at boundaries (e.g. a future `MovementStore`).
+- Prefer value types; protocols only at boundaries (e.g. `ChangesRemote`, so the store does not know HTTP).
 - Typed throws with small error enums (`throws(MoneyError)`).
 - Money: `SpiccioliCore.Money`; JSON amounts are strings, never `Decimal` decoded from a number.
 - Tests: Swift Testing (`@Test`, `#expect`, parameterized `arguments:`), one suite per type.
