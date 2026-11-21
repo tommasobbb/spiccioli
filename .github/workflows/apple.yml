@@ -1,0 +1,30 @@
+name: apple
+
+# macOS minutes cost 10x Linux minutes on private repos: run only when apple/ changes.
+on:
+  push:
+    branches: [main]
+    paths: ["apple/**", ".github/workflows/apple.yml"]
+  pull_request:
+    paths: ["apple/**", ".github/workflows/apple.yml"]
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Format
+        run: xcrun swift-format lint --strict -r apple/App apple/Packages/SpiccioliCore
+      - name: Core tests
+        run: swift test --package-path apple/Packages/SpiccioliCore
+      - name: Build app (iOS simulator + macOS)
+        run: make app
