@@ -82,6 +82,19 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "importers are pure translators: raw rows in, domain objects out"
+type = "forbidden"
+source_modules = ["spiccioli.importers"]
+forbidden_modules = [
+    "spiccioli.api",
+    "spiccioli.db",
+    "spiccioli.main",
+    "fastapi",
+    "sqlalchemy",
+    "httpx",
+]
+
+[[tool.importlinter.contracts]]
 name = "database layer does not know about the HTTP layer"
 type = "forbidden"
 source_modules = ["spiccioli.db"]
