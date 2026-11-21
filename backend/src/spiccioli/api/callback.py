@@ -17,7 +17,8 @@ from spiccioli.services.errors import AuthorizationFailedError, NotFoundError
 router = APIRouter(tags=["connections"])
 
 
-@router.get("/connections/callback", response_class=HTMLResponse)
+# Not in the OpenAPI contract: the browser calls it, never the app.
+@router.get("/connections/callback", response_class=HTMLResponse, include_in_schema=False)
 def bank_callback(
     session: SessionDep,
     provider: ProviderDep,

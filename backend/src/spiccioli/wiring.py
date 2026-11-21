@@ -11,11 +11,15 @@ from spiccioli.providers.base import BankProvider
 from spiccioli.providers.enable_banking import EnableBankingProvider
 from spiccioli.providers.fake import FakeProvider
 
+# The fake bank "gives consent" by sending the browser straight to our callback,
+# as served by `make api` (also reachable from the iOS simulator).
+FAKE_CONSENT_URL = "http://localhost:8000/connections/callback"
+
 
 def build_provider(settings: Settings) -> BankProvider:
     if settings.bank_provider == "enable_banking":
         return EnableBankingProvider.from_settings(settings)
-    return FakeProvider.with_sample_data()
+    return FakeProvider.with_sample_data(FAKE_CONSENT_URL)
 
 
 def build_cipher(settings: Settings) -> Cipher:

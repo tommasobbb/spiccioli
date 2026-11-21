@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 
 from spiccioli.api import api_router, callback
 from spiccioli.api.errors import register_error_handlers
@@ -27,7 +28,12 @@ def create_app(settings: Settings | None = None, provider: BankProvider | None =
         yield
         engine.dispose()
 
-    app = FastAPI(title="Spiccioli API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Spiccioli API",
+        version="0.1.0",
+        lifespan=lifespan,
+        generate_unique_id_function=_operation_id,
+    )
     app.state.settings = settings
     app.state.session_factory = make_session_factory(engine)
     app.state.cipher = build_cipher(settings)
@@ -36,3 +42,8 @@ def create_app(settings: Settings | None = None, provider: BankProvider | None =
     app.include_router(callback.router)
     register_error_handlers(app)
     return app
+
+
+def _operation_id(route: APIRoute) -> str:
+    """The endpoint function name ("get_movements"): the method name in the Swift client."""
+    return route.name
