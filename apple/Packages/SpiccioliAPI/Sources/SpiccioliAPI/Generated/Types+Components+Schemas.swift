@@ -127,6 +127,62 @@ extension Components {
             case booked = "booked"
             case available = "available"
         }
+        /// - Remark: Generated from `#/components/schemas/ChangesOut`.
+        internal struct ChangesOut: Codable, Hashable, Sendable {
+            /// Pass it back as `since` on the next call.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/until`.
+            internal var until: Swift.Int
+            /// Call again right away with `since=until`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/has_more`.
+            internal var hasMore: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/connections`.
+            internal var connections: [Components.Schemas.SyncedConnection]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/accounts`.
+            internal var accounts: [Components.Schemas.SyncedAccount]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/balances`.
+            internal var balances: [Components.Schemas.SyncedBalance]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/movements`.
+            internal var movements: [Components.Schemas.SyncedMovement]
+            /// Creates a new `ChangesOut`.
+            ///
+            /// - Parameters:
+            ///   - until: Pass it back as `since` on the next call.
+            ///   - hasMore: Call again right away with `since=until`.
+            ///   - connections:
+            ///   - accounts:
+            ///   - balances:
+            ///   - movements:
+            internal init(
+                until: Swift.Int,
+                hasMore: Swift.Bool,
+                connections: [Components.Schemas.SyncedConnection],
+                accounts: [Components.Schemas.SyncedAccount],
+                balances: [Components.Schemas.SyncedBalance],
+                movements: [Components.Schemas.SyncedMovement]
+            ) {
+                self.until = until
+                self.hasMore = hasMore
+                self.connections = connections
+                self.accounts = accounts
+                self.balances = balances
+                self.movements = movements
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case until
+                case hasMore = "has_more"
+                case connections
+                case accounts
+                case balances
+                case movements
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClassifiedBy`.
+        internal enum ClassifiedBy: String, Codable, Hashable, Sendable, CaseIterable {
+            case auto = "auto"
+            case user = "user"
+        }
         /// - Remark: Generated from `#/components/schemas/ConnectionCreate`.
         internal struct ConnectionCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ConnectionCreate/institution`.
@@ -215,6 +271,12 @@ extension Components {
             case active = "active"
             case expiringSoon = "expiring_soon"
             case expired = "expired"
+        }
+        /// - Remark: Generated from `#/components/schemas/Feed`.
+        internal enum Feed: String, Codable, Hashable, Sendable, CaseIterable {
+            case bank = "bank"
+            case csv = "csv"
+            case manual = "manual"
         }
         /// - Remark: Generated from `#/components/schemas/HTTPValidationError`.
         internal struct HTTPValidationError: Codable, Hashable, Sendable {
@@ -398,11 +460,26 @@ extension Components {
             case pending = "pending"
             case booked = "booked"
         }
+        /// How a movement was born. Never changes, not even after reconciliation.
+        ///
+        /// - Remark: Generated from `#/components/schemas/Origin`.
+        internal enum Origin: String, Codable, Hashable, Sendable, CaseIterable {
+            case source = "source"
+            case manual = "manual"
+            case generated = "generated"
+        }
         /// - Remark: Generated from `#/components/schemas/Review`.
         internal enum Review: String, Codable, Hashable, Sendable, CaseIterable {
             case new = "new"
             case seen = "seen"
             case needsReview = "needs_review"
+        }
+        /// - Remark: Generated from `#/components/schemas/SplitKind`.
+        internal enum SplitKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case expense = "expense"
+            case income = "income"
+            case transfer = "transfer"
+            case refund = "refund"
         }
         /// - Remark: Generated from `#/components/schemas/SyncBlock`.
         internal enum SyncBlock: String, Codable, Hashable, Sendable, CaseIterable {
@@ -473,6 +550,371 @@ extension Components {
                 case removedMovements = "removed_movements"
                 case skippedRows = "skipped_rows"
                 case error
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SyncedAccount`.
+        internal struct SyncedAccount: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/connection_id`.
+            internal var connectionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/type`.
+            internal var _type: Components.Schemas.AccountType
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/feed`.
+            internal var feed: Components.Schemas.Feed
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/currency`.
+            internal var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedAccount`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - connectionId:
+            ///   - name:
+            ///   - _type:
+            ///   - feed:
+            ///   - currency:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                connectionId: Swift.String? = nil,
+                name: Swift.String,
+                _type: Components.Schemas.AccountType,
+                feed: Components.Schemas.Feed,
+                currency: Swift.String,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.connectionId = connectionId
+                self.name = name
+                self._type = _type
+                self.feed = feed
+                self.currency = currency
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case connectionId = "connection_id"
+                case name
+                case _type = "type"
+                case feed
+                case currency
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SyncedBalance`.
+        internal struct SyncedBalance: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/currency`.
+            internal var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/balance_type`.
+            internal var balanceType: Components.Schemas.BalanceType
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/observed_at`.
+            internal var observedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedBalance/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedBalance`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - accountId:
+            ///   - amount:
+            ///   - currency:
+            ///   - balanceType:
+            ///   - observedAt:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                accountId: Swift.String,
+                amount: Swift.String,
+                currency: Swift.String,
+                balanceType: Components.Schemas.BalanceType,
+                observedAt: Foundation.Date,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.accountId = accountId
+                self.amount = amount
+                self.currency = currency
+                self.balanceType = balanceType
+                self.observedAt = observedAt
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case accountId = "account_id"
+                case amount
+                case currency
+                case balanceType = "balance_type"
+                case observedAt = "observed_at"
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// Public fields only: the bank session never leaves the server.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedConnection`.
+        internal struct SyncedConnection: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/institution`.
+            internal var institution: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/country`.
+            internal var country: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/status`.
+            internal var status: Components.Schemas.ConnectionStatus
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/expires_at`.
+            internal var expiresAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/last_synced_at`.
+            internal var lastSyncedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedConnection/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedConnection`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - institution:
+            ///   - country:
+            ///   - status:
+            ///   - expiresAt:
+            ///   - lastSyncedAt:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                institution: Swift.String,
+                country: Swift.String,
+                status: Components.Schemas.ConnectionStatus,
+                expiresAt: Foundation.Date? = nil,
+                lastSyncedAt: Foundation.Date? = nil,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.institution = institution
+                self.country = country
+                self.status = status
+                self.expiresAt = expiresAt
+                self.lastSyncedAt = lastSyncedAt
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case institution
+                case country
+                case status
+                case expiresAt = "expires_at"
+                case lastSyncedAt = "last_synced_at"
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// A movement with all its live splits: they sync as one block (data model, rule 1).
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedMovement`.
+        internal struct SyncedMovement: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/source_record_id`.
+            internal var sourceRecordId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/date`.
+            internal var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/booking_date`.
+            internal var bookingDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/currency`.
+            internal var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/original_amount`.
+            internal var originalAmount: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/original_currency`.
+            internal var originalCurrency: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/base_amount`.
+            internal var baseAmount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/counterparty`.
+            internal var counterparty: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/description`.
+            internal var description: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/title`.
+            internal var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/status`.
+            internal var status: Components.Schemas.MovementStatus
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/origin`.
+            internal var origin: Components.Schemas.Origin
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/review`.
+            internal var review: Components.Schemas.Review
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/merged_into`.
+            internal var mergedInto: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/transfer_with`.
+            internal var transferWith: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/created_at`.
+            internal var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/splits`.
+            internal var splits: [Components.Schemas.SyncedSplit]
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedMovement`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - accountId:
+            ///   - sourceRecordId:
+            ///   - date:
+            ///   - bookingDate:
+            ///   - amount:
+            ///   - currency:
+            ///   - originalAmount:
+            ///   - originalCurrency:
+            ///   - baseAmount:
+            ///   - counterparty:
+            ///   - description:
+            ///   - title:
+            ///   - status:
+            ///   - origin:
+            ///   - review:
+            ///   - mergedInto:
+            ///   - transferWith:
+            ///   - createdAt:
+            ///   - splits:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                accountId: Swift.String,
+                sourceRecordId: Swift.String? = nil,
+                date: Swift.String,
+                bookingDate: Swift.String? = nil,
+                amount: Swift.String,
+                currency: Swift.String,
+                originalAmount: Swift.String? = nil,
+                originalCurrency: Swift.String? = nil,
+                baseAmount: Swift.String,
+                counterparty: Swift.String? = nil,
+                description: Swift.String,
+                title: Swift.String? = nil,
+                status: Components.Schemas.MovementStatus,
+                origin: Components.Schemas.Origin,
+                review: Components.Schemas.Review,
+                mergedInto: Swift.String? = nil,
+                transferWith: Swift.String? = nil,
+                createdAt: Foundation.Date,
+                splits: [Components.Schemas.SyncedSplit],
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.accountId = accountId
+                self.sourceRecordId = sourceRecordId
+                self.date = date
+                self.bookingDate = bookingDate
+                self.amount = amount
+                self.currency = currency
+                self.originalAmount = originalAmount
+                self.originalCurrency = originalCurrency
+                self.baseAmount = baseAmount
+                self.counterparty = counterparty
+                self.description = description
+                self.title = title
+                self.status = status
+                self.origin = origin
+                self.review = review
+                self.mergedInto = mergedInto
+                self.transferWith = transferWith
+                self.createdAt = createdAt
+                self.splits = splits
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case accountId = "account_id"
+                case sourceRecordId = "source_record_id"
+                case date
+                case bookingDate = "booking_date"
+                case amount
+                case currency
+                case originalAmount = "original_amount"
+                case originalCurrency = "original_currency"
+                case baseAmount = "base_amount"
+                case counterparty
+                case description
+                case title
+                case status
+                case origin
+                case review
+                case mergedInto = "merged_into"
+                case transferWith = "transfer_with"
+                case createdAt = "created_at"
+                case splits
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SyncedSplit`.
+        internal struct SyncedSplit: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/currency`.
+            internal var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/kind`.
+            internal var kind: Components.Schemas.SplitKind?
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/classified_by`.
+            internal var classifiedBy: Components.Schemas.ClassifiedBy
+            /// Creates a new `SyncedSplit`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - amount:
+            ///   - currency:
+            ///   - kind:
+            ///   - classifiedBy:
+            internal init(
+                id: Swift.String,
+                amount: Swift.String,
+                currency: Swift.String,
+                kind: Components.Schemas.SplitKind? = nil,
+                classifiedBy: Components.Schemas.ClassifiedBy
+            ) {
+                self.id = id
+                self.amount = amount
+                self.currency = currency
+                self.kind = kind
+                self.classifiedBy = classifiedBy
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case amount
+                case currency
+                case kind
+                case classifiedBy = "classified_by"
             }
         }
         /// - Remark: Generated from `#/components/schemas/ValidationError`.

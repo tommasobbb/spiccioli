@@ -362,6 +362,63 @@
           }
         }
       }
+    },
+    "/v1/changes": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Get Changes",
+        "description": "Rows changed after version `since`, deleted ones included. Start from 0; keep calling\nwith `since=until` while `has_more`. A movement always arrives with all its splits.",
+        "operationId": "get_changes",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Since"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -478,6 +535,66 @@
         ],
         "title": "BalanceType"
       },
+      "ChangesOut": {
+        "properties": {
+          "until": {
+            "type": "integer",
+            "title": "Until",
+            "description": "Pass it back as `since` on the next call."
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "description": "Call again right away with `since=until`."
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedConnection"
+            },
+            "type": "array",
+            "title": "Connections"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedAccount"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "balances": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedBalance"
+            },
+            "type": "array",
+            "title": "Balances"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedMovement"
+            },
+            "type": "array",
+            "title": "Movements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "until",
+          "has_more",
+          "connections",
+          "accounts",
+          "balances",
+          "movements"
+        ],
+        "title": "ChangesOut"
+      },
+      "ClassifiedBy": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "user"
+        ],
+        "title": "ClassifiedBy"
+      },
       "ConnectionCreate": {
         "properties": {
           "institution": {
@@ -561,6 +678,15 @@
           "expired"
         ],
         "title": "ConsentStatus"
+      },
+      "Feed": {
+        "type": "string",
+        "enum": [
+          "bank",
+          "csv",
+          "manual"
+        ],
+        "title": "Feed"
       },
       "HTTPValidationError": {
         "properties": {
@@ -713,6 +839,16 @@
         ],
         "title": "MovementStatus"
       },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "source",
+          "manual",
+          "generated"
+        ],
+        "title": "Origin",
+        "description": "How a movement was born. Never changes, not even after reconciliation."
+      },
       "Review": {
         "type": "string",
         "enum": [
@@ -721,6 +857,16 @@
           "needs_review"
         ],
         "title": "Review"
+      },
+      "SplitKind": {
+        "type": "string",
+        "enum": [
+          "expense",
+          "income",
+          "transfer",
+          "refund"
+        ],
+        "title": "SplitKind"
       },
       "SyncBlock": {
         "type": "string",
@@ -783,6 +929,302 @@
           "skipped_rows"
         ],
         "title": "SyncRunOut"
+      },
+      "SyncedAccount": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "feed": {
+            "$ref": "#/components/schemas/Feed"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "feed",
+          "currency",
+          "version"
+        ],
+        "title": "SyncedAccount"
+      },
+      "SyncedBalance": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "balance_type": {
+            "$ref": "#/components/schemas/BalanceType"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "amount",
+          "currency",
+          "balance_type",
+          "observed_at",
+          "version"
+        ],
+        "title": "SyncedBalance"
+      },
+      "SyncedConnection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "last_synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Synced At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "institution",
+          "country",
+          "status",
+          "version"
+        ],
+        "title": "SyncedConnection",
+        "description": "Public fields only: the bank session never leaves the server."
+      },
+      "SyncedMovement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "source_record_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Record Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "original_amount": {
+            "type": "string",
+            "title": "Original Amount"
+          },
+          "original_currency": {
+            "type": "string",
+            "title": "Original Currency"
+          },
+          "base_amount": {
+            "type": "string",
+            "title": "Base Amount"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MovementStatus"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "merged_into": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Into"
+          },
+          "transfer_with": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer With"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedSplit"
+            },
+            "type": "array",
+            "title": "Splits"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "date",
+          "amount",
+          "currency",
+          "base_amount",
+          "description",
+          "status",
+          "origin",
+          "review",
+          "created_at",
+          "splits",
+          "version"
+        ],
+        "title": "SyncedMovement",
+        "description": "A movement with all its live splits: they sync as one block (data model, rule 1)."
+      },
+      "SyncedSplit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitKind"
+          },
+          "classified_by": {
+            "$ref": "#/components/schemas/ClassifiedBy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "classified_by"
+        ],
+        "title": "SyncedSplit"
       },
       "ValidationError": {
         "properties": {

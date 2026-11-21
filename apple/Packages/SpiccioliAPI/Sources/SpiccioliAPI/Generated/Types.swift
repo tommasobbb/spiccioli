@@ -58,6 +58,14 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/movements`.
     /// - Remark: Generated from `#/paths//v1/movements/get(get_movements)`.
     func getMovements(_ input: Operations.GetMovements.Input) async throws -> Operations.GetMovements.Output
+    /// Get Changes
+    ///
+    /// Rows changed after version `since`, deleted ones included. Start from 0; keep calling
+    /// with `since=until` while `has_more`. A movement always arrives with all its splits.
+    ///
+    /// - Remark: HTTP `GET /v1/changes`.
+    /// - Remark: Generated from `#/paths//v1/changes/get(get_changes)`.
+    func getChanges(_ input: Operations.GetChanges.Input) async throws -> Operations.GetChanges.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -169,6 +177,22 @@ extension APIProtocol {
         headers: Operations.GetMovements.Input.Headers = .init()
     ) async throws -> Operations.GetMovements.Output {
         try await getMovements(Operations.GetMovements.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get Changes
+    ///
+    /// Rows changed after version `since`, deleted ones included. Start from 0; keep calling
+    /// with `since=until` while `has_more`. A movement always arrives with all its splits.
+    ///
+    /// - Remark: HTTP `GET /v1/changes`.
+    /// - Remark: Generated from `#/paths//v1/changes/get(get_changes)`.
+    internal func getChanges(
+        query: Operations.GetChanges.Input.Query = .init(),
+        headers: Operations.GetChanges.Input.Headers = .init()
+    ) async throws -> Operations.GetChanges.Output {
+        try await getChanges(Operations.GetChanges.Input(
             query: query,
             headers: headers
         ))

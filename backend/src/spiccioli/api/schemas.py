@@ -9,9 +9,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus
+from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
 from spiccioli.domain.consent import ConsentStatus
-from spiccioli.domain.movement import MovementStatus, Review
+from spiccioli.domain.movement import (
+    ClassifiedBy,
+    MovementStatus,
+    Origin,
+    Review,
+    SplitKind,
+)
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome
 
 _CENT = Decimal("0.01")
@@ -94,3 +100,86 @@ class MovementOut(BaseModel):
 class MovementPage(BaseModel):
     items: list[MovementOut]
     next_cursor: str | None
+
+
+# --- device sync: GET /v1/changes ------------------------------------------------------------
+# Every synced row carries `version` and `deleted_at`: devices upsert it, or remove it if deleted.
+
+
+class SyncedConnection(BaseModel):
+    """Public fields only: the bank session never leaves the server."""
+
+    id: UUID
+    institution: str
+    country: str
+    status: ConnectionStatus
+    expires_at: dt.datetime | None
+    last_synced_at: dt.datetime | None
+    version: int
+    deleted_at: dt.datetime | None
+
+
+class SyncedAccount(BaseModel):
+    id: UUID
+    connection_id: UUID | None
+    name: str
+    type: AccountType
+    feed: Feed
+    currency: str
+    version: int
+    deleted_at: dt.datetime | None
+
+
+class SyncedBalance(BaseModel):
+    id: UUID
+    account_id: UUID
+    amount: str
+    currency: str
+    balance_type: BalanceType
+    observed_at: dt.datetime
+    version: int
+    deleted_at: dt.datetime | None
+
+
+class SyncedSplit(BaseModel):
+    id: UUID
+    amount: str
+    currency: str
+    kind: SplitKind | None
+    classified_by: ClassifiedBy
+
+
+class SyncedMovement(BaseModel):
+    """A movement with all its live splits: they sync as one block (data model, rule 1)."""
+
+    id: UUID
+    account_id: UUID
+    source_record_id: UUID | None
+    date: dt.date
+    booking_date: dt.date | None
+    amount: str
+    currency: str
+    original_amount: str | None
+    original_currency: str | None
+    base_amount: str
+    counterparty: str | None
+    description: str
+    title: str | None
+    status: MovementStatus
+    origin: Origin
+    review: Review
+    merged_into: UUID | None
+    transfer_with: UUID | None
+    created_at: dt.datetime
+    splits: list[SyncedSplit]
+    version: int
+    deleted_at: dt.datetime | None
+
+
+class ChangesOut(BaseModel):
+    until: int = Field(description="Pass it back as `since` on the next call.")
+    has_more: bool = Field(description="Call again right away with `since=until`.")
+    connections: list[SyncedConnection]
+    accounts: list[SyncedAccount]
+    balances: list[SyncedBalance]
+    movements: list[SyncedMovement]
