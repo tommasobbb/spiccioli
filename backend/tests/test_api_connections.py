@@ -34,7 +34,7 @@ def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider)
     assert connection["status"] == "active"
     assert connection["consent"] == "active"
     [account] = client.get("/v1/accounts").json()
-    assert account["name"] == FAKE_ACCOUNT.name
+    assert account["name"] == FAKE_ACCOUNT.product
     movements = client.get("/v1/movements").json()
     assert sorted(m["amount"] for m in movements["items"]) == ["-32.10", "1500.00"]
     assert movements["next_cursor"] is None

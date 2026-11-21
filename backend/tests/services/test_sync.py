@@ -258,6 +258,25 @@ def test_bank_ids_have_no_length_limit(db: Session, cipher: Cipher, user: User) 
     assert [r.entry_reference for r in db.scalars(select(SourceRecord))] == ["r" * 300]
 
 
+def test_account_without_a_product_is_named_after_bank_and_currency(
+    db: Session, cipher: Cipher, user: User
+) -> None:
+    pockets = [
+        replace(
+            FAKE_ACCOUNT,
+            uid=f"uid-{currency}",
+            identification_hash=currency,
+            product=None,
+            currency=currency,
+        )
+        for currency in ("EUR", "CHF")
+    ]
+
+    connect(db, FakeProvider(accounts=pockets, now=lambda: NOW), cipher, user)
+
+    assert sorted(a.name for a in db.scalars(select(Account))) == ["Fake Bank CHF", "Fake Bank EUR"]
+
+
 @pytest.mark.parametrize("hours_later", [1, 5])
 def test_scheduled_sync_waits_six_hours(
     db: Session, provider: FakeProvider, cipher: Cipher, user: User, hours_later: int

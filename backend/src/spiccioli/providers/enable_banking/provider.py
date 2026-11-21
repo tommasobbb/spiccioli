@@ -133,7 +133,8 @@ class EnableBankingProvider:
         return ProviderAccount(
             uid=uid,
             identification_hash=str(identification_hash),
-            name=details.get("product") or details.get("name") or "Conto",
+            # `name` is often the account holder (Revolut): personal data, not an account name.
+            product=details.get("product") or None,
             type=account_type,
             currency=details.get("currency") or "EUR",
         )

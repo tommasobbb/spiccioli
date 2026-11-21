@@ -36,7 +36,7 @@ class Institution:
 class ProviderAccount:
     uid: str  # the provider's handle; changes at every authorization
     identification_hash: str  # stable across authorizations
-    name: str
+    product: str | None  # the bank's product name ("Conto Isybank"); never the holder's name
     type: AccountType
     currency: str
 

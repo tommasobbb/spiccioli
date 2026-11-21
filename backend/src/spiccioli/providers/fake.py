@@ -25,7 +25,7 @@ from spiccioli.providers.base import (
 FAKE_ACCOUNT = ProviderAccount(
     uid="fake-uid-current",
     identification_hash="fake-hash-current",
-    name="Conto corrente",
+    product="Conto corrente",
     type=AccountType.CURRENT,
     currency="EUR",
 )

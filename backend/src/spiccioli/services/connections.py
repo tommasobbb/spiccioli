@@ -177,7 +177,7 @@ def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> 
             session.add(account)
         account.connection = connection
         account.provider_uid = remote.uid
-        account.name = remote.name
+        account.name = remote.product or f"{connection.institution} {remote.currency}"
         account.type = remote.type
         account.currency = remote.currency
         account.deleted_at = None
