@@ -35,27 +35,12 @@ def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider)
     assert connection["consent"] == "active"
     [account] = client.get("/v1/accounts").json()
     assert account["name"] == FAKE_ACCOUNT.product
-    movements = client.get("/v1/movements").json()
-    assert sorted(m["amount"] for m in movements["items"]) == ["-32.10", "1500.00"]
-    assert movements["next_cursor"] is None
+    movements = client.get("/v1/changes").json()["movements"]
+    assert sorted(m["amount"] for m in movements) == ["-32.10", "1500.00"]
 
     run = client.post(f"/v1/connections/{connection_id}/sync").json()
     assert run["outcome"] == "success"
     assert run["new_movements"] == 0
-
-
-def test_movements_are_paginated(client: TestClient, provider: FakeProvider) -> None:
-    provider.transactions[FAKE_ACCOUNT.uid] = [
-        sample_row(f"r{i}", f"{i}.00", NOW.date(), f"Spesa {i}") for i in range(1, 6)
-    ]
-    connect(client)
-
-    first = client.get("/v1/movements", params={"limit": 3}).json()
-    second = client.get("/v1/movements", params={"limit": 3, "cursor": first["next_cursor"]}).json()
-
-    ids = [m["id"] for m in first["items"] + second["items"]]
-    assert len(ids) == len(set(ids)) == 5
-    assert second["next_cursor"] is None
 
 
 def test_unknown_state_says_the_link_was_already_used(client: TestClient) -> None:
@@ -112,7 +97,9 @@ def test_disconnect_with_purge_hides_accounts_and_movements(
     assert response.status_code == 204
     assert client.get("/v1/connections").json() == []
     assert client.get("/v1/accounts").json() == []
-    assert client.get("/v1/movements").json()["items"] == []
+    movements = client.get("/v1/changes").json()["movements"]
+    [movement] = movements
+    assert movement["deleted_at"] is not None
     assert not provider.session_valid
 
 

@@ -51,13 +51,6 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/accounts`.
     /// - Remark: Generated from `#/paths//v1/accounts/get(get_accounts)`.
     func getAccounts(_ input: Operations.GetAccounts.Input) async throws -> Operations.GetAccounts.Output
-    /// Get Movements
-    ///
-    /// Newest first. Pass `next_cursor` back as `cursor` to get the next page.
-    ///
-    /// - Remark: HTTP `GET /v1/movements`.
-    /// - Remark: Generated from `#/paths//v1/movements/get(get_movements)`.
-    func getMovements(_ input: Operations.GetMovements.Input) async throws -> Operations.GetMovements.Output
     /// Get Changes
     ///
     /// Rows changed after version `since`, deleted ones included. Start from 0; keep calling
@@ -174,21 +167,6 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//v1/accounts/get(get_accounts)`.
     internal func getAccounts(headers: Operations.GetAccounts.Input.Headers = .init()) async throws -> Operations.GetAccounts.Output {
         try await getAccounts(Operations.GetAccounts.Input(headers: headers))
-    }
-    /// Get Movements
-    ///
-    /// Newest first. Pass `next_cursor` back as `cursor` to get the next page.
-    ///
-    /// - Remark: HTTP `GET /v1/movements`.
-    /// - Remark: Generated from `#/paths//v1/movements/get(get_movements)`.
-    internal func getMovements(
-        query: Operations.GetMovements.Input.Query = .init(),
-        headers: Operations.GetMovements.Input.Headers = .init()
-    ) async throws -> Operations.GetMovements.Output {
-        try await getMovements(Operations.GetMovements.Input(
-            query: query,
-            headers: headers
-        ))
     }
     /// Get Changes
     ///

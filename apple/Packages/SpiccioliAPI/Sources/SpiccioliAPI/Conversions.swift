@@ -3,23 +3,6 @@ import SpiccioliCore
 
 // Generated API types → public models. Every string from the server is validated here, once.
 
-extension Components.Schemas.MovementOut {
-    func model() throws(APIError) -> RemoteMovement {
-        RemoteMovement(
-            id: try parseID(id),
-            accountID: try parseID(accountId),
-            date: try parseDay(date),
-            bookingDate: try bookingDate.map { (day) throws(APIError) in try parseDay(day) },
-            amount: try parseMoney(amount, currency),
-            counterparty: counterparty,
-            description: description,
-            title: title,
-            status: try mirror(status),
-            review: try mirror(review)
-        )
-    }
-}
-
 extension Components.Schemas.ConnectionOut {
     func model() throws(APIError) -> BankConnection {
         BankConnection(

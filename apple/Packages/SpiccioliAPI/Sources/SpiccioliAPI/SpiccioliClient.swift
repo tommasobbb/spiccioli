@@ -23,23 +23,6 @@ public struct SpiccioliClient: Sendable {
         )
     }
 
-    /// Newest first. Pass `nextCursor` back as `cursor` for the next page.
-    public func movements(
-        accountID: UUID? = nil, cursor: String? = nil, limit: Int = 50
-    ) async throws(APIError) -> MovementPage {
-        let query = Operations.GetMovements.Input.Query(
-            accountId: accountID?.uuidString.lowercased(), cursor: cursor, limit: limit)
-        switch try await call({ try await client.getMovements(query: query) }) {
-        case .ok(let ok):
-            let page = try body({ try ok.body.json })
-            var items: [RemoteMovement] = []
-            for movement in page.items { items.append(try movement.model()) }
-            return MovementPage(items: items, nextCursor: page.nextCursor)
-        case .unprocessableContent: throw .server(status: 422, code: "validation_error")
-        case .undocumented(let status, let payload): throw await serverError(status, payload)
-        }
-    }
-
     /// Device sync: the rows changed after version `since`. Call again with `since: page.until`
     /// while `page.hasMore`.
     public func changes(since: Int64, limit: Int) async throws(APIError) -> ChangePage {

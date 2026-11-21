@@ -85,25 +85,6 @@ class AccountOut(BaseModel):
     balances: list[BalanceOut]
 
 
-class MovementOut(BaseModel):
-    id: UUID
-    account_id: UUID
-    date: dt.date
-    booking_date: dt.date | None
-    amount: str
-    currency: str
-    counterparty: str | None
-    description: str
-    title: str | None
-    status: MovementStatus
-    review: Review
-
-
-class MovementPage(BaseModel):
-    items: list[MovementOut]
-    next_cursor: str | None
-
-
 # --- device sync: GET /v1/changes ------------------------------------------------------------
 # Every synced row carries `version` and `deleted_at`: devices upsert it, or remove it if deleted.
 

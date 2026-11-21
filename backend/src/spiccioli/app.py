@@ -45,5 +45,5 @@ def create_app(settings: Settings | None = None, provider: BankProvider | None =
 
 
 def _operation_id(route: APIRoute) -> str:
-    """The endpoint function name ("get_movements"): the method name in the Swift client."""
+    """The endpoint function name ("get_changes"): the method name in the Swift client."""
     return route.name

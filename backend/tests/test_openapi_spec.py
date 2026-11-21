@@ -5,7 +5,7 @@ If this fails, the API changed: run `make openapi` and commit the new spec with 
 
 from pathlib import Path
 
-from spiccioli.contract import openapi_json, openapi_spec
+from spiccioli.contract import _without_null, openapi_json, openapi_spec
 
 SPEC = Path(__file__).resolve().parents[2] / "apple/Packages/SpiccioliAPI/openapi/openapi.json"
 
@@ -15,7 +15,7 @@ def test_committed_spec_matches_the_api() -> None:
 
 
 def test_operation_ids_are_the_endpoint_names() -> None:
-    assert '"operationId": "get_movements"' in openapi_json()
+    assert '"operationId": "get_changes"' in openapi_json()
 
 
 def test_bank_callback_is_not_part_of_the_contract() -> None:
@@ -23,10 +23,10 @@ def test_bank_callback_is_not_part_of_the_contract() -> None:
 
 
 def test_nullable_fields_become_optional_for_the_swift_generator() -> None:
-    page = openapi_spec()["components"]["schemas"]["MovementPage"]
+    result = openapi_spec()["components"]["schemas"]["MutationResultOut"]
 
-    assert page["properties"]["next_cursor"] == {"type": "string", "title": "Next Cursor"}
-    assert page["required"] == ["items"]
+    assert result["properties"]["splits_version"] == {"type": "integer", "title": "Splits Version"}
+    assert result["required"] == ["id", "outcome"]
 
 
 def test_nullable_reference_keeps_the_reference() -> None:
@@ -37,7 +37,7 @@ def test_nullable_reference_keeps_the_reference() -> None:
 
 
 def test_nullable_query_parameter_keeps_its_type() -> None:
-    operation = openapi_spec()["paths"]["/v1/movements"]["get"]
-    cursor = next(p for p in operation["parameters"] if p["name"] == "cursor")
+    """No route has one right now: this is how FastAPI writes `cursor: str | None = None`."""
+    fastapi_schema = {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Cursor"}
 
-    assert cursor["schema"] == {"type": "string", "title": "Cursor"}
+    assert _without_null(fastapi_schema) == {"type": "string", "title": "Cursor"}

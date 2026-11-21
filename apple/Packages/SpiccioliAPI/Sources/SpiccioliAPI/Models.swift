@@ -5,30 +5,6 @@ import SpiccioliCore
 // amounts are Money, days are CalendarDay, ids are UUID. The raw generated types stay internal.
 // Enum raw values are the API strings.
 
-/// A movement as the server sends it: the fact on the account, without its splits yet.
-public struct RemoteMovement: Identifiable, Hashable, Sendable {
-    public let id: UUID
-    public let accountID: UUID
-    /// When I paid.
-    public let date: CalendarDay
-    /// When the bank booked it; nil while pending.
-    public let bookingDate: CalendarDay?
-    /// Signed, in the account currency: negative = money leaving the account.
-    public let amount: Money
-    public let counterparty: String?
-    public let description: String
-    /// The only field the user writes.
-    public let title: String?
-    public let status: MovementStatus
-    public let review: Review
-}
-
-public struct MovementPage: Hashable, Sendable {
-    public let items: [RemoteMovement]
-    /// Pass it back to get the next (older) page; nil on the last page.
-    public let nextCursor: String?
-}
-
 /// The permission given to a bank (collegamento).
 public struct BankConnection: Identifiable, Hashable, Sendable {
     public let id: UUID

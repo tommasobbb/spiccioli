@@ -41,61 +41,13 @@ private func client(_ transport: CannedTransport) -> SpiccioliClient {
     SpiccioliClient(serverURL: URL(string: "http://localhost:8000")!, transport: transport)
 }
 
-private let movementJSON = """
-    {
-      "id": "019aa1c2-0000-7000-8000-000000000001",
-      "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
-      "date": "2026-10-31",
-      "booking_date": null,
-      "amount": "-32.10",
-      "currency": "EUR",
-      "counterparty": null,
-      "description": "ESSELUNGA MILANO",
-      "title": null,
-      "status": "pending",
-      "review": "needs_review"
-    }
-    """
-
 @Suite("SpiccioliClient")
 struct SpiccioliClientTests {
-    @Test func movementPageKeepsExactAmountsAndCalendarDays() async throws {
-        let page = try await client(
-            CannedTransport(
-                status: 200, json: #"{"items": [\#(movementJSON)], "next_cursor": "abc"}"#)
-        ).movements()
-
-        let movement = try #require(page.items.first)
-        #expect(movement.amount == (try Money(parsing: "-32.10", currency: "EUR")))
-        #expect(movement.date == (try CalendarDay(iso: "2026-10-31")))
-        #expect(movement.bookingDate == nil)
-        #expect(movement.counterparty == nil)
-        #expect(movement.status == .pending)
-        #expect(movement.review == .needsReview)
-        #expect(page.nextCursor == "abc")
-    }
-
-    @Test func movementsSendCursorAndAccount() async throws {
-        let account = UUID(uuidString: "019AA1C2-0000-7000-8000-0000000000AA")!
-        let transport = CannedTransport(status: 200, json: #"{"items": [], "next_cursor": null}"#) {
-            request in
-            let query = request.path ?? ""
-            #expect(query.contains("cursor=abc"))
-            #expect(query.contains("account_id=019aa1c2-0000-7000-8000-0000000000aa"))
-        }
-
-        let page = try await client(transport).movements(accountID: account, cursor: "abc")
-
-        #expect(page.items.isEmpty)
-        #expect(page.nextCursor == nil)
-    }
-
     @Test func numericAmountBreaksTheContract() async {
-        let json = movementJSON.replacingOccurrences(of: #""-32.10""#, with: "-32.1")
+        let json = changesJSON.replacingOccurrences(of: #""-32.10""#, with: "-32.1")
 
         await #expect(throws: APIError.self) {
-            try await client(CannedTransport(status: 200, json: #"{"items": [\#(json)]}"#))
-                .movements()
+            try await client(CannedTransport(status: 200, json: json)).changes(since: 0, limit: 500)
         }
     }
 
