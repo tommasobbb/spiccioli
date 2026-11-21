@@ -34,6 +34,7 @@ def start_connection(
     country: str,
     now: dt.datetime,
 ) -> AuthorizationStart:
+    _drop_abandoned_attempts(session, user, institution, now)
     connection = Connection(
         user_id=user.id,
         provider=provider.name,
@@ -157,6 +158,22 @@ def _authorize(
         valid_until=now + CONSENT_DURATION,
     )
     return AuthorizationStart(connection_id=connection.id, authorization_url=url)
+
+
+def _drop_abandoned_attempts(
+    session: Session, user: User, institution: str, now: dt.datetime
+) -> None:
+    """Starting again with a bank replaces earlier attempts that never got consent."""
+    for abandoned in session.scalars(
+        select(Connection).where(
+            Connection.user_id == user.id,
+            Connection.institution == institution,
+            Connection.status == ConnectionStatus.PENDING,
+            Connection.deleted_at.is_(None),
+        )
+    ):
+        abandoned.auth_state = None
+        abandoned.deleted_at = now
 
 
 def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> None:

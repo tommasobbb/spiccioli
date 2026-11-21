@@ -16,7 +16,11 @@ from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Review
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
 from spiccioli.providers.base import ProviderBalance
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
-from spiccioli.services.connections import complete_connection, start_connection
+from spiccioli.services.connections import (
+    complete_connection,
+    list_connections,
+    start_connection,
+)
 from spiccioli.services.sync import sync_connection
 from tests.conftest import NOW
 
@@ -275,6 +279,17 @@ def test_account_without_a_product_is_named_after_bank_and_currency(
     connect(db, FakeProvider(accounts=pockets, now=lambda: NOW), cipher, user)
 
     assert sorted(a.name for a in db.scalars(select(Account))) == ["Fake Bank CHF", "Fake Bank EUR"]
+
+
+def test_starting_again_replaces_an_abandoned_attempt(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    start_connection(db, provider, user, institution="Fake Bank", country="it", now=NOW)
+    other = start_connection(db, provider, user, institution="Other Bank", country="it", now=NOW)
+
+    connection = connect(db, provider, cipher, user)
+
+    assert {c.id for c in list_connections(db, user)} == {other.connection_id, connection.id}
 
 
 @pytest.mark.parametrize("hours_later", [1, 5])
