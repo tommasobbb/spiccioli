@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from spiccioli.db.base import Base, OwnedMixin, SyncedMixin, TimestampedMixin, enum_column
 from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
 from spiccioli.domain.bank_row import RowStatus
+from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
 
@@ -156,8 +157,35 @@ class Movement(SyncedMixin, Base):
     splits: Mapped[list[Split]] = relationship(back_populates="movement")
 
 
+class Category(SyncedMixin, Base):
+    """A category of expenses or of income, at most two levels deep (domain/categories.py).
+
+    Default ones carry a fixed `key` and no `name`: devices translate the name from the key
+    until the user renames them. Categories are archived, never deleted: splits keep them.
+    """
+
+    __tablename__ = "categories"
+    __table_args__ = (
+        Index("ix_categories_user_id_version", "user_id", "version"),
+        Index(
+            "uq_categories_user_id_key",
+            "user_id",
+            "key",
+            unique=True,
+            postgresql_where=text("key IS NOT NULL"),
+        ),
+    )
+
+    parent_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
+    kind: Mapped[CategoryKind] = mapped_column(enum_column(CategoryKind, "category_kind"))
+    key: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(100))
+    position: Mapped[int] = mapped_column(Integer)  # order among siblings
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Split(SyncedMixin, Base):
-    """What a piece of a movement means to me. Category, event, person... come with features."""
+    """What a piece of a movement means to me. Event, person... come with features."""
 
     __tablename__ = "splits"
     __table_args__ = (Index("ix_splits_user_id_version", "user_id", "version"),)
@@ -169,6 +197,7 @@ class Split(SyncedMixin, Base):
     classified_by: Mapped[ClassifiedBy] = mapped_column(
         enum_column(ClassifiedBy, "split_classified_by")
     )
+    category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
 
