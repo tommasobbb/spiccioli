@@ -1,0 +1,1403 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Spiccioli API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/institutions": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "List Institutions",
+        "operationId": "list_institutions",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "IT",
+              "title": "Country"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstitutionOut"
+                  },
+                  "title": "Response List Institutions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "List Connections",
+        "operationId": "list_connections",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Connections"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Create Connection",
+        "description": "Start connecting a bank: open `authorization_url` in a browser to give consent.",
+        "operationId": "create_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{connection_id}/sync": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Sync",
+        "description": "Pull to refresh. Counts toward the bank's limit of 4 fetches a day.",
+        "operationId": "sync",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{connection_id}/reauthorize": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Reauthorize",
+        "description": "Renew the consent (about every 6 months). Accounts and movements are kept.",
+        "operationId": "reauthorize",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/{connection_id}": {
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Disconnect",
+        "description": "Disconnect a bank. With `purge=true` its accounts and movements are removed too.",
+        "operationId": "disconnect",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "purge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Purge"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Get Accounts",
+        "operationId": "get_accounts",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Accounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/changes": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Get Changes",
+        "description": "Rows changed after version `since`, deleted ones included. Start from 0; keep calling\nwith `since=until` while `has_more`. A movement always arrives with all its splits.",
+        "operationId": "get_changes",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Since"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Push Changes",
+        "description": "Apply a device's edits in order. Each one is `applied`, a `conflict` (another device\nchanged it first: drop the edit, the next pull brings the winner) or `rejected` (it can never\napply: drop it). Sending the same batch again is safe.",
+        "operationId": "push_changes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "balances": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceOut"
+            },
+            "type": "array",
+            "title": "Balances"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "currency",
+          "balances"
+        ],
+        "title": "AccountOut"
+      },
+      "AccountType": {
+        "type": "string",
+        "enum": [
+          "current",
+          "card",
+          "savings",
+          "wallet",
+          "cash",
+          "satispay",
+          "meal_vouchers",
+          "deposit",
+          "investments",
+          "other"
+        ],
+        "title": "AccountType"
+      },
+      "AuthorizationOut": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "authorization_url": {
+            "type": "string",
+            "title": "Authorization Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "authorization_url"
+        ],
+        "title": "AuthorizationOut"
+      },
+      "BalanceOut": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "balance_type": {
+            "$ref": "#/components/schemas/BalanceType"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "currency",
+          "balance_type",
+          "observed_at"
+        ],
+        "title": "BalanceOut"
+      },
+      "BalanceType": {
+        "type": "string",
+        "enum": [
+          "booked",
+          "available"
+        ],
+        "title": "BalanceType"
+      },
+      "ChangesOut": {
+        "properties": {
+          "until": {
+            "type": "integer",
+            "title": "Until",
+            "description": "Pass it back as `since` on the next call."
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "description": "Call again right away with `since=until`."
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedConnection"
+            },
+            "type": "array",
+            "title": "Connections"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedAccount"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "balances": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedBalance"
+            },
+            "type": "array",
+            "title": "Balances"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedMovement"
+            },
+            "type": "array",
+            "title": "Movements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "until",
+          "has_more",
+          "connections",
+          "accounts",
+          "balances",
+          "movements"
+        ],
+        "title": "ChangesOut"
+      },
+      "ClassifiedBy": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "user"
+        ],
+        "title": "ClassifiedBy"
+      },
+      "ConnectionCreate": {
+        "properties": {
+          "institution": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Institution",
+            "examples": [
+              "Fake Bank"
+            ]
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$",
+            "title": "Country",
+            "default": "IT"
+          }
+        },
+        "type": "object",
+        "required": [
+          "institution"
+        ],
+        "title": "ConnectionCreate"
+      },
+      "ConnectionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/ConsentStatus"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "last_synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "institution",
+          "country",
+          "status"
+        ],
+        "title": "ConnectionOut"
+      },
+      "ConnectionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "active",
+          "revoked",
+          "disconnected"
+        ],
+        "title": "ConnectionStatus"
+      },
+      "ConsentStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "expiring_soon",
+          "expired"
+        ],
+        "title": "ConsentStatus"
+      },
+      "Feed": {
+        "type": "string",
+        "enum": [
+          "bank",
+          "csv",
+          "manual"
+        ],
+        "title": "Feed"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "db": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Db"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "db"
+        ],
+        "title": "HealthResponse"
+      },
+      "InstitutionOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "country"
+        ],
+        "title": "InstitutionOut"
+      },
+      "MovementStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "booked"
+        ],
+        "title": "MovementStatus"
+      },
+      "MutationResultOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "rejection": {
+            "$ref": "#/components/schemas/Rejection"
+          },
+          "splits_version": {
+            "type": "integer",
+            "title": "Splits Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "outcome"
+        ],
+        "title": "MutationResultOut"
+      },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "source",
+          "manual",
+          "generated"
+        ],
+        "title": "Origin",
+        "description": "How a movement was born. Never changes, not even after reconciliation."
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "applied",
+          "conflict",
+          "rejected"
+        ],
+        "title": "Outcome"
+      },
+      "PushIn": {
+        "properties": {
+          "mutations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SetTitleIn"
+                },
+                {
+                  "$ref": "#/components/schemas/SetReviewIn"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplaceSplitsIn"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "replace_splits": "#/components/schemas/ReplaceSplitsIn",
+                  "set_review": "#/components/schemas/SetReviewIn",
+                  "set_title": "#/components/schemas/SetTitleIn"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Mutations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mutations"
+        ],
+        "title": "PushIn"
+      },
+      "PushOut": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/MutationResultOut"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "PushOut"
+      },
+      "Rejection": {
+        "type": "string",
+        "enum": [
+          "not_found",
+          "splits_do_not_add_up",
+          "split_of_another_movement"
+        ],
+        "title": "Rejection"
+      },
+      "ReplaceSplitsIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "replace_splits",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "base_splits_version": {
+            "type": "integer",
+            "title": "Base Splits Version"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Splits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id",
+          "base_splits_version",
+          "splits"
+        ],
+        "title": "ReplaceSplitsIn",
+        "description": "The whole block: splits left out are removed. In the movement's currency."
+      },
+      "Review": {
+        "type": "string",
+        "enum": [
+          "new",
+          "seen",
+          "needs_review"
+        ],
+        "title": "Review"
+      },
+      "SetReviewIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_review",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id",
+          "review"
+        ],
+        "title": "SetReviewIn"
+      },
+      "SetTitleIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_title",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id"
+        ],
+        "title": "SetTitleIn"
+      },
+      "SplitIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitKind"
+          },
+          "classified_by": {
+            "$ref": "#/components/schemas/ClassifiedBy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "classified_by"
+        ],
+        "title": "SplitIn"
+      },
+      "SplitKind": {
+        "type": "string",
+        "enum": [
+          "expense",
+          "income",
+          "transfer",
+          "refund"
+        ],
+        "title": "SplitKind"
+      },
+      "SyncBlock": {
+        "type": "string",
+        "enum": [
+          "consent_expired",
+          "daily_limit_reached",
+          "too_soon"
+        ],
+        "title": "SyncBlock"
+      },
+      "SyncOutcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "blocked",
+          "failed"
+        ],
+        "title": "SyncOutcome"
+      },
+      "SyncRunOut": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/SyncOutcome"
+          },
+          "block": {
+            "$ref": "#/components/schemas/SyncBlock"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "new_movements": {
+            "type": "integer",
+            "title": "New Movements"
+          },
+          "updated_movements": {
+            "type": "integer",
+            "title": "Updated Movements"
+          },
+          "removed_movements": {
+            "type": "integer",
+            "title": "Removed Movements"
+          },
+          "skipped_rows": {
+            "type": "integer",
+            "title": "Skipped Rows"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "new_movements",
+          "updated_movements",
+          "removed_movements",
+          "skipped_rows"
+        ],
+        "title": "SyncRunOut"
+      },
+      "SyncedAccount": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connection Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "feed": {
+            "$ref": "#/components/schemas/Feed"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "feed",
+          "currency",
+          "version"
+        ],
+        "title": "SyncedAccount"
+      },
+      "SyncedBalance": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "balance_type": {
+            "$ref": "#/components/schemas/BalanceType"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "amount",
+          "currency",
+          "balance_type",
+          "observed_at",
+          "version"
+        ],
+        "title": "SyncedBalance"
+      },
+      "SyncedConnection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "last_synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Synced At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "institution",
+          "country",
+          "status",
+          "version"
+        ],
+        "title": "SyncedConnection",
+        "description": "Public fields only: the bank session never leaves the server."
+      },
+      "SyncedMovement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "source_record_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Record Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "original_amount": {
+            "type": "string",
+            "title": "Original Amount"
+          },
+          "original_currency": {
+            "type": "string",
+            "title": "Original Currency"
+          },
+          "base_amount": {
+            "type": "string",
+            "title": "Base Amount"
+          },
+          "base_currency": {
+            "type": "string",
+            "title": "Base Currency",
+            "description": "The user's base currency, for `base_amount`."
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MovementStatus"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "merged_into": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Into"
+          },
+          "transfer_with": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer With"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedSplit"
+            },
+            "type": "array",
+            "title": "Splits"
+          },
+          "splits_version": {
+            "type": "integer",
+            "title": "Splits Version",
+            "description": "Send it back as `base_splits_version`."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "date",
+          "amount",
+          "currency",
+          "base_amount",
+          "base_currency",
+          "description",
+          "status",
+          "origin",
+          "review",
+          "created_at",
+          "splits",
+          "splits_version",
+          "version"
+        ],
+        "title": "SyncedMovement",
+        "description": "A movement with all its live splits: they sync as one block (data model, rule 1)."
+      },
+      "SyncedSplit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitKind"
+          },
+          "classified_by": {
+            "$ref": "#/components/schemas/ClassifiedBy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "classified_by"
+        ],
+        "title": "SyncedSplit"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

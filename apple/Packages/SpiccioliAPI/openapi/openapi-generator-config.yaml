@@ -1,0 +1,7 @@
+# swift-openapi-generator, run by `make openapi`. Internal on purpose:
+# the app sees only SpiccioliClient and its value types.
+generate:
+  - types
+  - client
+accessModifier: internal
+namingStrategy: idiomatic

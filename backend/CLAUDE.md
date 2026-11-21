@@ -11,13 +11,20 @@ importers/  raw source row → BankRow, pure functions, one module per source (e
 providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_banking/, fake.py.
             Return domain objects; know nothing about the database or HTTP.
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
-            queries. Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
+            queries, changes (device sync: pull by version, pages cut between versions). Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
+            versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's
+            next `version` (one per transaction, taken under a lock on the user row, so versions
+            commit in order). Devices pull "changes after version X". Synced rows are never
+            hard-deleted: set `deleted_at`.
 api/        thin routers under /v1 (+ /connections/callback, outside /v1 because it is registered
             with the bank). deps.py = Depends (session, user, provider, cipher, now); schemas.py =
             the contract with the app; errors.py = service errors → HTTP status.
 wiring.py   composition root: the only place that picks a concrete provider.
-app.py      create_app(settings, provider=None). main.py = the served app. cli.py = `spiccioli sync-due`.
+app.py      create_app(settings, provider=None). main.py = the served app. cli.py = `spiccioli sync-due`,
+            `spiccioli openapi PATH`. contract.py = the OpenAPI contract for the Swift client
+            (nullable fields rewritten as optional: swift-openapi-generator drops `anyOf [X, null]`).
+            Operation ids are the endpoint function names: they become Swift method names.
 ```
 
 The import-linter contracts in pyproject.toml enforce these boundaries (`uv run lint-imports`, also a test).
@@ -39,6 +46,7 @@ place and settle into the same movement. Every attempt is a `SyncRun`.
 - `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports`
 - `uv add <pkg>` / `uv add --dev <pkg>` — never pip. Commit `uv.lock`.
 - `uv run alembic revision --autogenerate -m "..."` then **read the generated migration** before applying; `uv run alembic upgrade head`.
+- After changing routes or schemas: `make openapi` at the root (a test fails until you do).
 - `uv run spiccioli sync-due` — the background job (cron / Cloud Scheduler, hourly).
 - Real bank locally: `BANK_PROVIDER=enable_banking` in .env, then `make api-https` at the root and open https://localhost:8000/docs.
 

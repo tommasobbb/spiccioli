@@ -34,35 +34,35 @@ def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider)
     assert connection["status"] == "active"
     assert connection["consent"] == "active"
     [account] = client.get("/v1/accounts").json()
-    assert account["name"] == FAKE_ACCOUNT.name
-    movements = client.get("/v1/movements").json()
-    assert sorted(m["amount"] for m in movements["items"]) == ["-32.10", "1500.00"]
-    assert movements["next_cursor"] is None
+    assert account["name"] == FAKE_ACCOUNT.product
+    movements = client.get("/v1/changes").json()["movements"]
+    assert sorted(m["amount"] for m in movements) == ["-32.10", "1500.00"]
 
     run = client.post(f"/v1/connections/{connection_id}/sync").json()
     assert run["outcome"] == "success"
     assert run["new_movements"] == 0
 
 
-def test_movements_are_paginated(client: TestClient, provider: FakeProvider) -> None:
-    provider.transactions[FAKE_ACCOUNT.uid] = [
-        sample_row(f"r{i}", f"{i}.00", NOW.date(), f"Spesa {i}") for i in range(1, 6)
-    ]
-    connect(client)
-
-    first = client.get("/v1/movements", params={"limit": 3}).json()
-    second = client.get("/v1/movements", params={"limit": 3, "cursor": first["next_cursor"]}).json()
-
-    ids = [m["id"] for m in first["items"] + second["items"]]
-    assert len(ids) == len(set(ids)) == 5
-    assert second["next_cursor"] is None
-
-
-def test_unknown_state_shows_a_failure_page(client: TestClient) -> None:
+def test_unknown_state_says_the_link_was_already_used(client: TestClient) -> None:
     response = client.get("/connections/callback", params={"state": "nope", "code": "x"})
 
     assert response.status_code == 400
-    assert "non riuscito" in response.text
+    assert "già usato" in response.text
+
+
+def test_reloading_the_page_after_connecting_does_not_say_it_failed(client: TestClient) -> None:
+    client.app.dependency_overrides[get_now] = lambda: NOW  # type: ignore[attr-defined]
+    url = client.post("/v1/connections", json={"institution": "Fake Bank"}).json()[
+        "authorization_url"
+    ]
+    params = parse_qs(urlparse(url).query)
+    callback = {"state": params["state"][0], "code": "ok"}
+    assert "collegata" in client.get("/connections/callback", params=callback).text
+
+    reload = client.get("/connections/callback", params=callback)
+
+    assert "non riuscito" not in reload.text
+    assert "tutto a posto" in reload.text
 
 
 def test_bank_refusal_shows_a_failure_page(client: TestClient) -> None:
@@ -97,7 +97,9 @@ def test_disconnect_with_purge_hides_accounts_and_movements(
     assert response.status_code == 204
     assert client.get("/v1/connections").json() == []
     assert client.get("/v1/accounts").json() == []
-    assert client.get("/v1/movements").json()["items"] == []
+    movements = client.get("/v1/changes").json()["movements"]
+    [movement] = movements
+    assert movement["deleted_at"] is not None
     assert not provider.session_valid
 
 

@@ -4,7 +4,7 @@ import datetime as dt
 from enum import StrEnum
 from uuid import UUID, uuid7
 
-from sqlalchemy import DateTime, Enum, ForeignKey, MetaData, func
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, MetaData, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Deterministic constraint names, so Alembic migrations can find and alter them later.
@@ -32,10 +32,18 @@ class TimestampedMixin:
 
 
 class OwnedMixin(TimestampedMixin):
-    """Every synced row: owner, timestamps and soft delete (data model, 'Ogni riga...')."""
+    """Every row a user owns: owner, timestamps and soft delete (data model, 'Ogni riga...')."""
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncedMixin(OwnedMixin):
+    """A row that reaches the devices. `version` is the user's change counter at the last write,
+    stamped by `db/versioning.py`: devices ask for "changes after version X", never after a time.
+    Each model indexes (user_id, version) in its own __table_args__."""
+
+    version: Mapped[int] = mapped_column(BigInteger)
 
 
 def enum_column[E: StrEnum](enum: type[E], name: str) -> Enum:

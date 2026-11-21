@@ -25,7 +25,7 @@ from spiccioli.providers.base import (
 FAKE_ACCOUNT = ProviderAccount(
     uid="fake-uid-current",
     identification_hash="fake-hash-current",
-    name="Conto corrente",
+    product="Conto corrente",
     type=AccountType.CURRENT,
     currency="EUR",
 )
@@ -42,6 +42,7 @@ class FakeProvider:
         self,
         accounts: list[ProviderAccount] | None = None,
         now: Callable[[], dt.datetime] = _utc_now,
+        consent_url: str = "https://fake-bank.invalid/authorize",
     ) -> None:
         self.accounts = accounts or [FAKE_ACCOUNT]
         self.transactions: dict[str, list[dict[str, Any]]] = {a.uid: [] for a in self.accounts}
@@ -49,11 +50,13 @@ class FakeProvider:
         self.session_valid = True
         self.fetch_count = 0
         self._now = now
+        self._consent_url = consent_url
         self._session_counter = 0
 
     @classmethod
-    def with_sample_data(cls) -> FakeProvider:
-        provider = cls()
+    def with_sample_data(cls, consent_url: str) -> FakeProvider:
+        """`consent_url` is where "giving consent" lands: point it at our own callback."""
+        provider = cls(consent_url=consent_url)
         today = dt.datetime.now(dt.UTC).date()
         provider.transactions[FAKE_ACCOUNT.uid] = [
             sample_row("fake-1", "3.20", today - dt.timedelta(days=1), "Bar Centrale"),
@@ -72,7 +75,8 @@ class FakeProvider:
     def start_authorization(
         self, *, institution: str, country: str, state: str, valid_until: dt.datetime
     ) -> str:
-        return f"https://fake-bank.invalid/authorize?state={state}"
+        # Consent is given instantly: the browser goes straight back with a code.
+        return f"{self._consent_url}?state={state}&code=fake-code"
 
     def complete_authorization(self, code: str) -> Grant:
         self._session_counter += 1

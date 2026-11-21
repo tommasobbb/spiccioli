@@ -13,3 +13,7 @@ class InvalidCurrencyError(DomainError):
 class CurrencyMismatchError(DomainError):
     def __init__(self, left: str, right: str) -> None:
         super().__init__(f"cannot combine amounts in {left} and {right}")
+
+
+class SplitsDoNotAddUpError(DomainError):
+    """Rule 1: the splits of a movement always add up to its amount."""

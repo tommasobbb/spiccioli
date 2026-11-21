@@ -3,8 +3,14 @@
 BACKEND := backend
 CORE    := apple/Packages/SpiccioliCore
 APPLE   := apple
+API_PKG := apple/Packages/SpiccioliAPI
+STORE   := apple/Packages/SpiccioliStore
+# Hand-written Swift only: generated code is not linted or formatted.
+SWIFT_SOURCES = $(APPLE)/App $(CORE) $(STORE)/Package.swift $(STORE)/Sources $(STORE)/Tests \
+	$(API_PKG)/Package.swift $(API_PKG)/Tests \
+	$(shell find $(API_PKG)/Sources -name '*.swift' -not -path '*/Generated/*')
 
-.PHONY: help db db-down api api-https sync-due migrate test test-backend test-core lint fmt app app-ios app-mac
+.PHONY: help db db-down api api-https sync-due migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -34,7 +40,16 @@ sync-due: ## Run the background bank sync once (normally run by a scheduler)
 migrate: ## Apply database migrations
 	cd $(BACKEND) && uv run alembic upgrade head
 
-test: test-backend test-core ## Run all tests
+openapi: ## Export the API contract and regenerate the Swift client from it
+	cd $(BACKEND) && uv run spiccioli openapi ../$(API_PKG)/openapi/openapi.json
+	$(MAKE) generate-client
+
+generate-client: ## Regenerate the Swift client from the committed spec
+	swift run --quiet --package-path $(APPLE)/Tools swift-openapi-generator generate \
+		$(API_PKG)/openapi/openapi.json --config $(API_PKG)/openapi/openapi-generator-config.yaml \
+		--output-directory $(API_PKG)/Sources/SpiccioliAPI/Generated
+
+test: test-backend test-core test-store test-api ## Run all tests
 
 test-backend: ## Backend tests (needs `make db`)
 	cd $(BACKEND) && uv run pytest
@@ -42,13 +57,22 @@ test-backend: ## Backend tests (needs `make db`)
 test-core: ## SpiccioliCore tests
 	swift test --package-path $(CORE)
 
+test-store: ## SpiccioliStore tests (SQLite in memory, no simulator)
+	swift test --package-path $(STORE)
+
+test-api: ## SpiccioliAPI tests (canned server answers, no server needed)
+	swift test --package-path $(API_PKG)
+
 lint: ## Lint and type-check everything
 	cd $(BACKEND) && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports
-	xcrun swift-format lint --strict -r $(APPLE)/App $(CORE)
+	$(MAKE) lint-swift
+
+lint-swift: ## Lint the hand-written Swift
+	xcrun swift-format lint --strict -r $(SWIFT_SOURCES)
 
 fmt: ## Format everything
 	cd $(BACKEND) && uv run ruff format . && uv run ruff check --fix .
-	xcrun swift-format format -i -r $(APPLE)/App $(CORE)
+	xcrun swift-format format -i -r $(SWIFT_SOURCES)
 
 app: app-ios app-mac ## Generate the Xcode project and build the app for iOS and macOS
 

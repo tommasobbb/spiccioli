@@ -1,0 +1,220 @@
+import Foundation
+import GRDB
+import SpiccioliCore
+
+// Core values ↔ database rows. Written by hand so every column is explicit.
+
+enum StoreError: Error, Equatable, Sendable {
+    /// A stored value that cannot be read back (never contains the value: it could be money).
+    case corrupt(column: String)
+    case movementNotFound
+    case invalidSplits(SplitsError)
+}
+
+extension Row {
+    func value<T: DatabaseValueConvertible>(_ column: String) throws -> T {
+        guard let value: T = self[column] else { throw StoreError.corrupt(column: column) }
+        return value
+    }
+
+    func money(_ amountColumn: String, _ currencyColumn: String) throws -> Money {
+        do {
+            return try Money(parsing: try value(amountColumn), currency: try value(currencyColumn))
+        } catch {
+            throw StoreError.corrupt(column: amountColumn)
+        }
+    }
+
+    func optionalMoney(_ amountColumn: String, _ currencyColumn: String) throws -> Money? {
+        guard self[amountColumn] as String? != nil else { return nil }
+        return try money(amountColumn, currencyColumn)
+    }
+
+    func day(_ column: String) throws -> CalendarDay {
+        do {
+            return try CalendarDay(iso: try value(column))
+        } catch {
+            throw StoreError.corrupt(column: column)
+        }
+    }
+
+    func optionalDay(_ column: String) throws -> CalendarDay? {
+        guard self[column] as String? != nil else { return nil }
+        return try day(column)
+    }
+
+    func mirror<E: RawRepresentable<String>>(_ column: String) throws -> E {
+        guard let value = E(rawValue: try value(column)) else {
+            throw StoreError.corrupt(column: column)
+        }
+        return value
+    }
+
+    func optionalMirror<E: RawRepresentable<String>>(_ column: String) throws -> E? {
+        guard let raw: String = self[column] else { return nil }
+        guard let value = E(rawValue: raw) else { throw StoreError.corrupt(column: column) }
+        return value
+    }
+}
+
+/// The exact decimal string ("-32.1"): never through Double.
+func text(_ amount: Decimal) -> String { amount.description }
+
+extension Connection {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), institution: try row.value("institution"),
+            country: try row.value("country"), status: try row.mirror("status"),
+            expiresAt: row["expires_at"], lastSyncedAt: row["last_synced_at"])
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO connections
+                (id, institution, country, status, expires_at, last_synced_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [id, institution, country, status.rawValue, expiresAt, lastSyncedAt])
+    }
+}
+
+extension Account {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), connectionID: row["connection_id"],
+            name: try row.value("name"),
+            type: try row.mirror("type"), feed: try row.mirror("feed"),
+            currency: try row.value("currency"))
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO accounts (id, connection_id, name, type, feed, currency)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [id, connectionID, name, type.rawValue, feed.rawValue, currency])
+    }
+}
+
+extension BalanceSnapshot {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), accountID: try row.value("account_id"),
+            amount: try row.money("amount", "currency"), type: try row.mirror("balance_type"),
+            observedAt: try row.value("observed_at"))
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO balance_snapshots
+                (id, account_id, amount, currency, balance_type, observed_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                id, accountID, text(amount.amount), amount.currency, type.rawValue, observedAt,
+            ])
+    }
+}
+
+extension Movement {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), accountID: try row.value("account_id"),
+            sourceRecordID: row["source_record_id"], date: try row.day("date"),
+            bookingDate: try row.optionalDay("booking_date"),
+            amount: try row.money("amount", "currency"),
+            originalAmount: try row.optionalMoney("original_amount", "original_currency"),
+            baseAmount: try row.money("base_amount", "base_currency"),
+            counterparty: row["counterparty"], description: try row.value("description"),
+            title: row["title"], status: try row.mirror("status"), origin: try row.mirror("origin"),
+            review: try row.mirror("review"), mergedInto: row["merged_into"],
+            transferWith: row["transfer_with"], createdAt: try row.value("created_at"))
+    }
+}
+
+extension Split {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), amount: try row.money("amount", "currency"),
+            kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"))
+    }
+}
+
+extension MovementBlock {
+    /// Writes the movement and replaces all its splits.
+    func save(_ db: Database) throws {
+        let m = movement
+        try db.execute(
+            sql: """
+                INSERT INTO movements
+                (id, account_id, source_record_id, date, booking_date, amount, currency,
+                 original_amount, original_currency, base_amount, base_currency, counterparty,
+                 description, title, status, origin, review, merged_into, transfer_with,
+                 created_at, splits_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                 account_id = excluded.account_id, source_record_id = excluded.source_record_id,
+                 date = excluded.date, booking_date = excluded.booking_date,
+                 amount = excluded.amount, currency = excluded.currency,
+                 original_amount = excluded.original_amount,
+                 original_currency = excluded.original_currency,
+                 base_amount = excluded.base_amount, base_currency = excluded.base_currency,
+                 counterparty = excluded.counterparty, description = excluded.description,
+                 title = excluded.title, status = excluded.status, origin = excluded.origin,
+                 review = excluded.review, merged_into = excluded.merged_into,
+                 transfer_with = excluded.transfer_with, created_at = excluded.created_at,
+                 splits_version = excluded.splits_version
+                """,
+            arguments: [
+                m.id, m.accountID, m.sourceRecordID, m.date.iso, m.bookingDate?.iso,
+                text(m.amount.amount), m.amount.currency, m.originalAmount.map { text($0.amount) },
+                m.originalAmount?.currency, text(m.baseAmount.amount), m.baseAmount.currency,
+                m.counterparty, m.description, m.title, m.status.rawValue, m.origin.rawValue,
+                m.review.rawValue, m.mergedInto, m.transferWith, m.createdAt, splitsVersion,
+            ])
+        try db.execute(sql: "DELETE FROM splits WHERE movement_id = ?", arguments: [m.id])
+        for (position, split) in splits.enumerated() {
+            try db.execute(
+                sql: """
+                    INSERT INTO splits
+                    (id, movement_id, position, amount, currency, kind, classified_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                arguments: [
+                    split.id, m.id, position, text(split.amount.amount), split.amount.currency,
+                    split.kind?.rawValue, split.classifiedBy.rawValue,
+                ])
+        }
+    }
+
+    /// Every stored block, newest payment first, as the server last sent them.
+    static func fetchAll(_ db: Database) throws -> [MovementBlock] {
+        var splits: [UUID: [Split]] = [:]
+        for row in try Row.fetchAll(db, sql: "SELECT * FROM splits ORDER BY position") {
+            splits[try row.value("movement_id"), default: []].append(try Split(row: row))
+        }
+        return try Row.fetchAll(db, sql: "SELECT * FROM movements ORDER BY date DESC, id DESC")
+            .map { row in
+                let movement = try Movement(row: row)
+                return MovementBlock(
+                    movement: movement, splits: splits[movement.id] ?? [],
+                    splitsVersion: try row.value("splits_version"))
+            }
+    }
+
+    static func fetchOne(_ db: Database, id: UUID) throws -> MovementBlock? {
+        guard
+            let row = try Row.fetchOne(
+                db, sql: "SELECT * FROM movements WHERE id = ?", arguments: [id])
+        else { return nil }
+        let splits = try Row.fetchAll(
+            db, sql: "SELECT * FROM splits WHERE movement_id = ? ORDER BY position", arguments: [id]
+        ).map(Split.init(row:))
+        return MovementBlock(
+            movement: try Movement(row: row), splits: splits,
+            splitsVersion: try row.value("splits_version"))
+    }
+}

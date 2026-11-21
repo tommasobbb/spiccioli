@@ -1,0 +1,46 @@
+// The data model's enums (Modello dati, glossary). Raw values are the API strings.
+
+/// Pending until the bank books it (stato: provvisorio, confermato).
+public enum MovementStatus: String, Sendable, CaseIterable {
+    case pending, booked
+}
+
+/// How a movement was born (origine). Never changes, not even after reconciliation.
+public enum Origin: String, Sendable, CaseIterable {
+    case source, manual, generated
+}
+
+/// Whether I have looked at a movement (revisione: da vedere, visto, da rivedere).
+public enum Review: String, Sendable, CaseIterable {
+    case new, seen
+    case needsReview = "needs_review"
+}
+
+/// What a piece of a movement is (natura). Nil on a split means "not classified yet".
+public enum SplitKind: String, Sendable, CaseIterable {
+    case expense, income, transfer, refund
+}
+
+/// Who classified a split. Rules and suggestions change only `.auto` splits (rule 3).
+public enum ClassifiedBy: String, Sendable, CaseIterable {
+    case auto, user
+}
+
+public enum AccountType: String, Sendable, CaseIterable {
+    case current, card, savings, wallet, cash, satispay, deposit, investments, other
+    case mealVouchers = "meal_vouchers"
+}
+
+/// Where an account's movements come from (alimentato da).
+public enum Feed: String, Sendable, CaseIterable {
+    case bank, csv, manual
+}
+
+/// Booked (contabile) or available (disponibile).
+public enum BalanceType: String, Sendable, CaseIterable {
+    case booked, available
+}
+
+public enum ConnectionStatus: String, Sendable, CaseIterable {
+    case pending, active, revoked, disconnected
+}

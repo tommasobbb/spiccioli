@@ -9,11 +9,22 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, text
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from spiccioli.db.base import Base, OwnedMixin, TimestampedMixin, enum_column
+from spiccioli.db.base import Base, OwnedMixin, SyncedMixin, TimestampedMixin, enum_column
 from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
 from spiccioli.domain.bank_row import RowStatus
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
@@ -27,12 +38,15 @@ class User(TimestampedMixin, Base):
     __tablename__ = "users"
 
     base_currency: Mapped[str] = mapped_column(CURRENCY, default="EUR")
+    # Last version handed out to this user's synced rows (db/versioning.py). Never decreases.
+    change_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 
-class Connection(OwnedMixin, Base):
+class Connection(SyncedMixin, Base):
     """The permission given to a bank through a provider (collegamento)."""
 
     __tablename__ = "connections"
+    __table_args__ = (Index("ix_connections_user_id_version", "user_id", "version"),)
 
     provider: Mapped[str] = mapped_column(String(32))
     institution: Mapped[str] = mapped_column(String(200))
@@ -49,9 +63,10 @@ class Connection(OwnedMixin, Base):
     accounts: Mapped[list[Account]] = relationship(back_populates="connection")
 
 
-class Account(OwnedMixin, Base):
+class Account(SyncedMixin, Base):
     __tablename__ = "accounts"
     __table_args__ = (
+        Index("ix_accounts_user_id_version", "user_id", "version"),
         Index(
             "uq_accounts_user_id_identification_hash",
             "user_id",
@@ -62,7 +77,8 @@ class Account(OwnedMixin, Base):
     )
 
     connection_id: Mapped[UUID | None] = mapped_column(ForeignKey("connections.id"), index=True)
-    identification_hash: Mapped[str | None] = mapped_column(String(128))  # stable across renewals
+    # Stable across renewals. Provider ids are opaque, with no documented length: always Text.
+    identification_hash: Mapped[str | None] = mapped_column(Text)
     provider_uid: Mapped[str | None] = mapped_column(String(128))  # changes at every renewal
     name: Mapped[str] = mapped_column(String(200))
     type: Mapped[AccountType] = mapped_column(enum_column(AccountType, "account_type"))
@@ -72,8 +88,9 @@ class Account(OwnedMixin, Base):
     connection: Mapped[Connection | None] = relationship(back_populates="accounts")
 
 
-class BalanceSnapshot(OwnedMixin, Base):
+class BalanceSnapshot(SyncedMixin, Base):
     __tablename__ = "balance_snapshots"
+    __table_args__ = (Index("ix_balance_snapshots_user_id_version", "user_id", "version"),)
 
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(AMOUNT)
@@ -99,20 +116,21 @@ class SourceRecord(OwnedMixin, Base):
 
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    entry_reference: Mapped[str | None] = mapped_column(String(128))
+    entry_reference: Mapped[str | None] = mapped_column(Text)
     fingerprint: Mapped[str] = mapped_column(String(64))
     status: Mapped[RowStatus] = mapped_column(enum_column(RowStatus, "source_record_status"))
     first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
 
 
-class Movement(OwnedMixin, Base):
+class Movement(SyncedMixin, Base):
     """The fact on the account. Facts from the source are never edited by the user."""
 
     __tablename__ = "movements"
     __table_args__ = (
         Index("ix_movements_account_id_status", "account_id", "status"),
         Index("ix_movements_user_id_date", "user_id", "date"),
+        Index("ix_movements_user_id_version", "user_id", "version"),
     )
 
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
@@ -138,10 +156,11 @@ class Movement(OwnedMixin, Base):
     splits: Mapped[list[Split]] = relationship(back_populates="movement")
 
 
-class Split(OwnedMixin, Base):
+class Split(SyncedMixin, Base):
     """What a piece of a movement means to me. Category, event, person... come with features."""
 
     __tablename__ = "splits"
+    __table_args__ = (Index("ix_splits_user_id_version", "user_id", "version"),)
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(AMOUNT)

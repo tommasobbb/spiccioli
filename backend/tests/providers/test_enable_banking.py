@@ -125,7 +125,29 @@ def test_complete_authorization_reads_session_and_account_details() -> None:
     [account] = grant.accounts
     assert (account.uid, account.identification_hash) == ("uid-1", "hash-1")
     assert account.type is AccountType.CARD
-    assert account.name == "Carta"  # the product, never the holder's name
+    assert account.product == "Carta"  # the product, never the holder's name
+
+
+def test_holder_name_is_never_used_as_the_account_name() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/sessions":
+            return httpx.Response(
+                200,
+                json={
+                    "session_id": "sess-1",
+                    "accounts": [{"uid": "uid-1"}],
+                    "access": {"valid_until": "2027-05-20T12:00:00+00:00"},
+                },
+            )
+        # Revolut's shape: no product, the holder in `name`
+        return httpx.Response(
+            200,
+            json={"uid": "uid-1", "identification_hash": "hash-1", "name": "HOLDER NAME"},
+        )
+
+    [account] = provider_with(handler).complete_authorization("code-1").accounts
+
+    assert account.product is None
 
 
 def test_transactions_follow_continuation_keys() -> None:

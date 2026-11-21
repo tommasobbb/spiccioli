@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-26 # the packages target macOS 26: their tests cannot load on an older macOS
     steps:
       - uses: actions/checkout@v5
       - uses: maxim-lobanov/setup-xcode@v1
@@ -23,8 +23,16 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Format
-        run: xcrun swift-format lint --strict -r apple/App apple/Packages/SpiccioliCore
+        run: make lint-swift
+      - name: Generated client matches the committed spec
+        run: |
+          make generate-client
+          git diff --exit-code apple/Packages/SpiccioliAPI/Sources/SpiccioliAPI/Generated
       - name: Core tests
         run: swift test --package-path apple/Packages/SpiccioliCore
+      - name: Store tests
+        run: swift test --package-path apple/Packages/SpiccioliStore
+      - name: API client tests
+        run: swift test --package-path apple/Packages/SpiccioliAPI
       - name: Build app (iOS simulator + macOS)
         run: make app

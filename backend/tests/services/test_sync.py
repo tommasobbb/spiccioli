@@ -1,6 +1,7 @@
 """Bank sync end to end on Postgres, with the fake provider replaying what banks do."""
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -15,7 +16,11 @@ from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Review
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
 from spiccioli.providers.base import ProviderBalance
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
-from spiccioli.services.connections import complete_connection, start_connection
+from spiccioli.services.connections import (
+    complete_connection,
+    list_connections,
+    start_connection,
+)
 from spiccioli.services.sync import sync_connection
 from tests.conftest import NOW
 
@@ -242,6 +247,49 @@ def test_renewing_consent_keeps_the_same_accounts(
     connect(db, provider, cipher, user)
 
     assert len(list(db.scalars(select(Account)))) == 1
+
+
+def test_bank_ids_have_no_length_limit(db: Session, cipher: Cipher, user: User) -> None:
+    # Enable Banking's identification_hash is base64 JSON + "." + a hash: 133 characters for
+    # the first real bank. Provider ids are opaque, with no documented maximum length.
+    account = replace(FAKE_ACCOUNT, identification_hash="h" * 300)
+    provider = FakeProvider(accounts=[account], now=lambda: NOW)
+    provider.transactions[account.uid] = [sample_row("r" * 300, "3.20", TODAY, "Bar")]
+
+    connect(db, provider, cipher, user)
+
+    assert [a.identification_hash for a in db.scalars(select(Account))] == ["h" * 300]
+    assert [r.entry_reference for r in db.scalars(select(SourceRecord))] == ["r" * 300]
+
+
+def test_account_without_a_product_is_named_after_bank_and_currency(
+    db: Session, cipher: Cipher, user: User
+) -> None:
+    pockets = [
+        replace(
+            FAKE_ACCOUNT,
+            uid=f"uid-{currency}",
+            identification_hash=currency,
+            product=None,
+            currency=currency,
+        )
+        for currency in ("EUR", "CHF")
+    ]
+
+    connect(db, FakeProvider(accounts=pockets, now=lambda: NOW), cipher, user)
+
+    assert sorted(a.name for a in db.scalars(select(Account))) == ["Fake Bank CHF", "Fake Bank EUR"]
+
+
+def test_starting_again_replaces_an_abandoned_attempt(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    start_connection(db, provider, user, institution="Fake Bank", country="it", now=NOW)
+    other = start_connection(db, provider, user, institution="Other Bank", country="it", now=NOW)
+
+    connection = connect(db, provider, cipher, user)
+
+    assert {c.id for c in list_connections(db, user)} == {other.connection_id, connection.id}
 
 
 @pytest.mark.parametrize("hours_later", [1, 5])

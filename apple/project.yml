@@ -17,6 +17,10 @@ settings:
 packages:
   SpiccioliCore:
     path: Packages/SpiccioliCore
+  SpiccioliAPI:
+    path: Packages/SpiccioliAPI
+  SpiccioliStore:
+    path: Packages/SpiccioliStore
 
 targets:
   Spiccioli:
@@ -26,11 +30,14 @@ targets:
       - App
     dependencies:
       - package: SpiccioliCore
+      - package: SpiccioliAPI
+      - package: SpiccioliStore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.spiccioli.app
         PRODUCT_NAME: Spiccioli
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/Info.plist # only what build settings cannot say (ATS)
         INFOPLIST_KEY_CFBundleDisplayName: Spiccioli
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

@@ -1,0 +1,134 @@
+import Foundation
+
+// The data model's entities (Modello dati), as plain values: no database, no networking.
+// They are what the server sends, what the device stores and what the app shows.
+
+/// The permission given to a bank (collegamento). Only its public fields reach the device.
+public struct Connection: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let institution: String
+    public let country: String
+    public let status: ConnectionStatus
+    public let expiresAt: Date?
+    public let lastSyncedAt: Date?
+
+    public init(
+        id: UUID, institution: String, country: String, status: ConnectionStatus,
+        expiresAt: Date?, lastSyncedAt: Date?
+    ) {
+        self.id = id
+        self.institution = institution
+        self.country = country
+        self.status = status
+        self.expiresAt = expiresAt
+        self.lastSyncedAt = lastSyncedAt
+    }
+}
+
+/// A place where money is (conto).
+public struct Account: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let connectionID: UUID?
+    public let name: String
+    public let type: AccountType
+    public let feed: Feed
+    public let currency: String
+
+    public init(
+        id: UUID, connectionID: UUID?, name: String, type: AccountType, feed: Feed,
+        currency: String
+    ) {
+        self.id = id
+        self.connectionID = connectionID
+        self.name = name
+        self.type = type
+        self.feed = feed
+        self.currency = currency
+    }
+}
+
+/// A balance known at a moment (rilevazione del saldo).
+public struct BalanceSnapshot: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let accountID: UUID
+    public let amount: Money
+    public let type: BalanceType
+    public let observedAt: Date
+
+    public init(id: UUID, accountID: UUID, amount: Money, type: BalanceType, observedAt: Date) {
+        self.id = id
+        self.accountID = accountID
+        self.amount = amount
+        self.type = type
+        self.observedAt = observedAt
+    }
+}
+
+/// The fact on the account (movimento). Facts come from the source; on a movement from the
+/// source the user writes only `title` and `review`.
+public struct Movement: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let accountID: UUID
+    public let sourceRecordID: UUID?
+    /// When I paid.
+    public let date: CalendarDay
+    /// When the bank booked it; nil while pending.
+    public let bookingDate: CalendarDay?
+    /// Signed, in the account currency: negative = money leaving the account.
+    public let amount: Money
+    /// On the receipt, when it was in another currency. Only to show.
+    public let originalAmount: Money?
+    /// In the user's base currency, fixed when the movement was born. For statistics.
+    public let baseAmount: Money
+    public let counterparty: String?
+    public let description: String
+    public var title: String?
+    public let status: MovementStatus
+    public let origin: Origin
+    public var review: Review
+    public let mergedInto: UUID?
+    public let transferWith: UUID?
+    public let createdAt: Date
+
+    public init(
+        id: UUID, accountID: UUID, sourceRecordID: UUID?, date: CalendarDay,
+        bookingDate: CalendarDay?, amount: Money, originalAmount: Money?, baseAmount: Money,
+        counterparty: String?, description: String, title: String?, status: MovementStatus,
+        origin: Origin, review: Review, mergedInto: UUID?, transferWith: UUID?, createdAt: Date
+    ) {
+        self.id = id
+        self.accountID = accountID
+        self.sourceRecordID = sourceRecordID
+        self.date = date
+        self.bookingDate = bookingDate
+        self.amount = amount
+        self.originalAmount = originalAmount
+        self.baseAmount = baseAmount
+        self.counterparty = counterparty
+        self.description = description
+        self.title = title
+        self.status = status
+        self.origin = origin
+        self.review = review
+        self.mergedInto = mergedInto
+        self.transferWith = transferWith
+        self.createdAt = createdAt
+    }
+}
+
+/// What a piece of a movement means to me (ripartizione). The splits of a movement always add
+/// up to its amount, in its currency (rule 1).
+public struct Split: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var amount: Money
+    /// Nil: not classified yet.
+    public var kind: SplitKind?
+    public var classifiedBy: ClassifiedBy
+
+    public init(id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy) {
+        self.id = id
+        self.amount = amount
+        self.kind = kind
+        self.classifiedBy = classifiedBy
+    }
+}

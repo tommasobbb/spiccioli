@@ -34,6 +34,7 @@ def start_connection(
     country: str,
     now: dt.datetime,
 ) -> AuthorizationStart:
+    _drop_abandoned_attempts(session, user, institution, now)
     connection = Connection(
         user_id=user.id,
         provider=provider.name,
@@ -159,6 +160,22 @@ def _authorize(
     return AuthorizationStart(connection_id=connection.id, authorization_url=url)
 
 
+def _drop_abandoned_attempts(
+    session: Session, user: User, institution: str, now: dt.datetime
+) -> None:
+    """Starting again with a bank replaces earlier attempts that never got consent."""
+    for abandoned in session.scalars(
+        select(Connection).where(
+            Connection.user_id == user.id,
+            Connection.institution == institution,
+            Connection.status == ConnectionStatus.PENDING,
+            Connection.deleted_at.is_(None),
+        )
+    ):
+        abandoned.auth_state = None
+        abandoned.deleted_at = now
+
+
 def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> None:
     """Upsert by identification_hash: a renewed consent finds the same accounts again."""
     for remote in grant.accounts:
@@ -177,7 +194,7 @@ def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> 
             session.add(account)
         account.connection = connection
         account.provider_uid = remote.uid
-        account.name = remote.name
+        account.name = remote.product or f"{connection.institution} {remote.currency}"
         account.type = remote.type
         account.currency = remote.currency
         account.deleted_at = None

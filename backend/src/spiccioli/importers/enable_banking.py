@@ -3,8 +3,10 @@
 Field rules (learned on real banks in traccio):
 - the amount is unsigned; `credit_debit_indicator` gives the sign (DBIT = money out);
 - status BOOK / PDNG / RJCT; anything else is refused so it shows up on the first sync;
-- payment date: `transaction_date`, else `value_date`, else `booking_date`
-  (PayPal sends only `transaction_date`);
+- payment date: `transaction_date`; without it, the earlier of `booking_date` and `value_date`,
+  since a payment cannot happen after either. Revolut sends no `transaction_date` and a
+  `value_date` the day after the booking; Italian banks often book days after the value date.
+  PayPal sends only `transaction_date`;
 - description: `remittance_information` lines, else the counterparty's name;
 - `entry_reference` is the stable id; `transaction_id` changes between sessions.
 """
@@ -23,7 +25,6 @@ _STATUS = {"BOOK": RowStatus.BOOKED, "PDNG": RowStatus.PENDING, "RJCT": RowStatu
 _DEBIT, _CREDIT = "DBIT", "CRDT"
 # on a debit the interesting party is who I paid; on a credit, who paid me
 _COUNTERPARTY_SIDE = {_DEBIT: "creditor", _CREDIT: "debtor"}
-_PAYMENT_DATE_FIELDS = ("transaction_date", "value_date", "booking_date")
 
 
 def to_bank_row(raw: Mapping[str, Any]) -> BankRow:
@@ -39,7 +40,7 @@ def to_bank_row(raw: Mapping[str, Any]) -> BankRow:
     if status is None:
         raise MalformedRowError("transaction has an unsupported status")
 
-    payment_date = _first_date(raw, _PAYMENT_DATE_FIELDS)
+    payment_date = _payment_date(raw)
     if payment_date is None:
         raise MalformedRowError("transaction has no date")
 
@@ -82,12 +83,11 @@ def _parse_date(value: object) -> dt.date | None:
         raise MalformedRowError("transaction date is malformed") from error
 
 
-def _first_date(raw: Mapping[str, Any], fields: tuple[str, ...]) -> dt.date | None:
-    for name in fields:
-        parsed = _parse_date(raw.get(name))
-        if parsed is not None:
-            return parsed
-    return None
+def _payment_date(raw: Mapping[str, Any]) -> dt.date | None:
+    if (transaction_date := _parse_date(raw.get("transaction_date"))) is not None:
+        return transaction_date
+    dates = [_parse_date(raw.get("booking_date")), _parse_date(raw.get("value_date"))]
+    return min((d for d in dates if d is not None), default=None)
 
 
 def _remittance(value: object) -> str:

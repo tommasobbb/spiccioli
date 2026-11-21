@@ -1,14 +1,10 @@
-"""Accounts with their latest balances, and movements."""
+"""Accounts with their latest balances. Movements reach devices through /v1/changes."""
 
-from typing import Annotated
-from uuid import UUID
-
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 
 from spiccioli.api.deps import SessionDep, UserDep
-from spiccioli.api.schemas import AccountOut, BalanceOut, MovementOut, MovementPage, amount_str
-from spiccioli.db.models import Movement
-from spiccioli.services.queries import MovementCursor, list_accounts, list_movements
+from spiccioli.api.schemas import AccountOut, BalanceOut, amount_str
+from spiccioli.services.queries import list_accounts
 
 router = APIRouter(tags=["accounts"])
 
@@ -34,41 +30,3 @@ def get_accounts(session: SessionDep, user: UserDep) -> list[AccountOut]:
         )
         for item in list_accounts(session, user)
     ]
-
-
-@router.get("/movements")
-def get_movements(
-    session: SessionDep,
-    user: UserDep,
-    account_id: UUID | None = None,
-    cursor: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> MovementPage:
-    """Newest first. Pass `next_cursor` back as `cursor` to get the next page."""
-    movements, next_cursor = list_movements(
-        session,
-        user,
-        account_id=account_id,
-        cursor=MovementCursor.decode(cursor) if cursor else None,
-        limit=limit,
-    )
-    return MovementPage(
-        items=[_movement_out(m) for m in movements],
-        next_cursor=next_cursor.encode() if next_cursor else None,
-    )
-
-
-def _movement_out(movement: Movement) -> MovementOut:
-    return MovementOut(
-        id=movement.id,
-        account_id=movement.account_id,
-        date=movement.date,
-        booking_date=movement.booking_date,
-        amount=amount_str(movement.amount),
-        currency=movement.currency,
-        counterparty=movement.counterparty,
-        description=movement.description,
-        title=movement.title,
-        status=movement.status,
-        review=movement.review,
-    )
