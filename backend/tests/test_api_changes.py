@@ -5,6 +5,7 @@ from uuid import uuid7
 from fastapi.testclient import TestClient
 
 from spiccioli.domain.account import BalanceType
+from spiccioli.domain.categories import DEFAULT_CATEGORIES
 from spiccioli.domain.money import Money
 from spiccioli.providers.base import ProviderBalance
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
@@ -149,3 +150,86 @@ def test_a_numeric_amount_is_refused(client: TestClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_a_new_device_receives_the_default_categories(client: TestClient) -> None:
+    categories = client.get("/v1/changes").json()["categories"]
+
+    by_key = {c["key"]: c for c in categories}
+    assert len(by_key) == len(DEFAULT_CATEGORIES)
+    assert by_key["fuel"]["parent_id"] == by_key["transport"]["id"]
+    assert by_key["salary"]["kind"] == "income"
+    assert by_key["groceries"]["name"] is None
+
+
+def test_a_device_creates_a_category_and_classifies_with_it(
+    client: TestClient, provider: FakeProvider
+) -> None:
+    provider.transactions[FAKE_ACCOUNT.uid] = [sample_row("r1", "32.10", NOW.date(), "Esselunga")]
+    connect(client)
+    first = client.get("/v1/changes").json()
+    [movement] = first["movements"]
+    eating_out = next(c for c in first["categories"] if c["key"] == "eating_out")
+    pizza = str(uuid7())
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_category",
+                    "id": str(uuid7()),
+                    "category_id": pizza,
+                    "parent_id": eating_out["id"],
+                    "kind": "expense",
+                    "name": "Pizza",
+                    "position": 0,
+                    "archived": False,
+                },
+                {
+                    "type": "replace_splits",
+                    "id": str(uuid7()),
+                    "movement_id": movement["id"],
+                    "base_splits_version": movement["splits_version"],
+                    "splits": [
+                        {
+                            "id": movement["splits"][0]["id"],
+                            "amount": "-32.10",
+                            "kind": "expense",
+                            "classified_by": "user",
+                            "category_id": pizza,
+                        }
+                    ],
+                },
+            ]
+        },
+    ).json()
+    after = client.get("/v1/changes", params={"since": first["until"]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied", "applied"]
+    [category] = after["categories"]
+    assert (category["id"], category["name"], category["key"]) == (pizza, "Pizza", None)
+    [split] = after["movements"][0]["splits"]
+    assert split["category_id"] == pizza
+
+
+def test_a_left_out_parent_and_name_are_none(client: TestClient) -> None:
+    """A default category moved to the top level keeps its translated name."""
+    home = next(c for c in client.get("/v1/changes").json()["categories"] if c["key"])
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_category",
+                    "id": str(uuid7()),
+                    "category_id": home["id"],
+                    "kind": home["kind"],
+                    "position": 7,
+                    "archived": True,
+                }
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
