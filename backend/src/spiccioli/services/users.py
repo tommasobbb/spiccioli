@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from spiccioli.db.models import User
+from spiccioli.services.categories import seed_default_categories
 
 
 def get_or_create_dev_user(session: Session) -> User:
@@ -12,4 +13,7 @@ def get_or_create_dev_user(session: Session) -> User:
         user = User(base_currency="EUR")
         session.add(user)
         session.flush()
+    # Idempotent: also gives the default set to a development user born before categories.
+    # With Sign in with Apple this moves to sign-up.
+    seed_default_categories(session, user)
     return user

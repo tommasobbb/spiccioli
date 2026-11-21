@@ -43,6 +43,16 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// Every category, archived ones included, with this device's pending edits on top.
+    public func categories() throws -> [SpiccioliCore.Category] {
+        try writer.read(Self.visibleCategories)
+    }
+
+    /// The categories now, then again after every change. For SwiftUI.
+    public func categoryUpdates() -> some AsyncSequence<[SpiccioliCore.Category], any Error> {
+        ValueObservation.tracking(Self.visibleCategories).values(in: writer)
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
@@ -52,10 +62,24 @@ public final class LocalStore: Sendable {
         var blocks = try MovementBlock.fetchAll(db)
         let index = Dictionary(uniqueKeysWithValues: blocks.enumerated().map { ($1.id, $0) })
         for mutation in try Outbox.all(db) {
-            guard let position = index[mutation.movementID] else { continue }
+            guard let movementID = mutation.movementID, let position = index[movementID] else {
+                continue
+            }
             blocks[position] = blocks[position].applying(mutation)
         }
         return blocks
+    }
+
+    static func visibleCategories(_ db: Database) throws -> [Category] {
+        var categories = try Category.fetchAll(db)
+        for case .upsertCategory(_, let category) in try Outbox.all(db) {
+            if let position = categories.firstIndex(where: { $0.id == category.id }) {
+                categories[position] = category
+            } else {
+                categories.append(category)
+            }
+        }
+        return categories
     }
 
     // MARK: Editing: works offline, reaches the server at the next sync
@@ -68,7 +92,8 @@ public final class LocalStore: Sendable {
         try enqueue(.setReview(id: UUID.v7(), movementID: movementID, review: review))
     }
 
-    /// The whole block: splits left out are removed. They must add up to the amount (rule 1).
+    /// The whole block: splits left out are removed. They must add up to the amount (rule 1)
+    /// and each category must exist and fit its split's kind.
     public func replaceSplits(_ splits: [Split], movementID: UUID) throws {
         try writer.write { db in
             guard let block = try MovementBlock.fetchOne(db, id: movementID),
@@ -79,6 +104,18 @@ public final class LocalStore: Sendable {
             } catch {
                 throw StoreError.invalidSplits(error)
             }
+            let tree = CategoryTree(try Self.visibleCategories(db))
+            for split in splits {
+                let category = try split.categoryID.map { id in
+                    guard let category = tree[id] else { throw StoreError.categoryNotFound }
+                    return category
+                }
+                do throws(ClassificationError) {
+                    try split.checkCategory(category)
+                } catch {
+                    throw StoreError.invalidClassification(error)
+                }
+            }
             try Outbox.enqueue(
                 .replaceSplits(
                     id: UUID.v7(), movementID: movementID, baseSplitsVersion: base, splits: splits),
@@ -86,11 +123,52 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// A new category, placed after its siblings. Returns it as it will be sent.
+    @discardableResult
+    public func createCategory(name: String, kind: CategoryKind, parentID: UUID?) throws
+        -> SpiccioliCore.Category
+    {
+        try writer.write { db in
+            let current = try Self.visibleCategories(db)
+            let category = Category(
+                id: UUID.v7(), parentID: parentID, kind: kind, key: nil,
+                name: Category.cleanName(name),
+                position: CategoryTree(current).nextPosition(under: parentID, kind: kind),
+                archivedAt: nil)
+            try Self.enqueueCategory(category, among: current, db)
+            return category
+        }
+    }
+
+    /// The new value of a category (rename, move, reorder, archive or restore).
+    public func updateCategory(_ category: SpiccioliCore.Category) throws {
+        try writer.write { db in
+            let current = try Self.visibleCategories(db)
+            guard current.contains(where: { $0.id == category.id }) else {
+                throw StoreError.categoryNotFound
+            }
+            var category = category
+            category.name = Category.cleanName(category.name)
+            try Self.enqueueCategory(category, among: current, db)
+        }
+    }
+
+    private static func enqueueCategory(
+        _ category: Category, among current: [Category], _ db: Database
+    ) throws {
+        do throws(CategoryError) {
+            try category.check(among: current)
+        } catch {
+            throw StoreError.invalidCategory(error)
+        }
+        try Outbox.enqueue(.upsertCategory(id: UUID.v7(), category: category), db)
+    }
+
     private func enqueue(_ mutation: Mutation) throws {
         try writer.write { db in
-            guard try MovementBlock.fetchOne(db, id: mutation.movementID) != nil else {
-                throw StoreError.movementNotFound
-            }
+            guard let movementID = mutation.movementID,
+                try MovementBlock.fetchOne(db, id: movementID) != nil
+            else { throw StoreError.movementNotFound }
             try Outbox.enqueue(mutation, db)
         }
     }
@@ -118,6 +196,10 @@ public final class LocalStore: Sendable {
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("balance_snapshots", row.value.id, db)
             }
+            for row in page.categories {
+                try row.deletedAt == nil
+                    ? row.value.save(db) : delete("categories", row.value.id, db)
+            }
             for row in page.movements {  // a deleted movement takes its splits with it
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("movements", row.value.id, db)
@@ -140,13 +222,18 @@ public final class LocalStore: Sendable {
             for result in results {
                 guard let mutation = byID[result.id] else { continue }
                 try Outbox.remove(id: mutation.id, db)
-                guard result.outcome == .applied,
-                    var block = try MovementBlock.fetchOne(db, id: mutation.movementID)
+                guard result.outcome == .applied else { continue }
+                if case .upsertCategory(_, let category) = mutation {
+                    try category.save(db)  // the next pull brings the server's archive time
+                    continue
+                }
+                guard let movementID = mutation.movementID,
+                    var block = try MovementBlock.fetchOne(db, id: movementID)
                 else { continue }
                 block = block.applying(mutation)
                 if let version = result.splitsVersion {
                     block.splitsVersion = version
-                    try Outbox.rebaseSplits(movementID: mutation.movementID, onto: version, db)
+                    try Outbox.rebaseSplits(movementID: movementID, onto: version, db)
                 }
                 try block.save(db)
             }

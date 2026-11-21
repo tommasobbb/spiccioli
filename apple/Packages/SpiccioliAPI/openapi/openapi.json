@@ -510,6 +510,14 @@
         ],
         "title": "BalanceType"
       },
+      "CategoryKind": {
+        "type": "string",
+        "enum": [
+          "expense",
+          "income"
+        ],
+        "title": "CategoryKind"
+      },
       "ChangesOut": {
         "properties": {
           "until": {
@@ -543,6 +551,13 @@
             "type": "array",
             "title": "Balances"
           },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
           "movements": {
             "items": {
               "$ref": "#/components/schemas/SyncedMovement"
@@ -558,6 +573,7 @@
           "connections",
           "accounts",
           "balances",
+          "categories",
           "movements"
         ],
         "title": "ChangesOut"
@@ -789,6 +805,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/ReplaceSplitsIn"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertCategoryIn"
                 }
               ],
               "discriminator": {
@@ -796,7 +815,8 @@
                 "mapping": {
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
-                  "set_title": "#/components/schemas/SetTitleIn"
+                  "set_title": "#/components/schemas/SetTitleIn",
+                  "upsert_category": "#/components/schemas/UpsertCategoryIn"
                 }
               }
             },
@@ -832,7 +852,13 @@
         "enum": [
           "not_found",
           "splits_do_not_add_up",
-          "split_of_another_movement"
+          "split_of_another_movement",
+          "category_not_found",
+          "parent_not_found",
+          "too_deep",
+          "kind_changed",
+          "kind_mismatch_parent",
+          "name_required"
         ],
         "title": "Rejection"
       },
@@ -968,6 +994,11 @@
           },
           "classified_by": {
             "$ref": "#/components/schemas/ClassifiedBy"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Category Id"
           }
         },
         "type": "object",
@@ -1146,6 +1177,58 @@
           "version"
         ],
         "title": "SyncedBalance"
+      },
+      "SyncedCategory": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parent Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "archived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Archived At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "position",
+          "version"
+        ],
+        "title": "SyncedCategory",
+        "description": "At most two levels. A default category has a `key` and, until renamed, no `name`:\nthe device translates the name from the key."
       },
       "SyncedConnection": {
         "properties": {
@@ -1347,6 +1430,11 @@
           },
           "classified_by": {
             "$ref": "#/components/schemas/ClassifiedBy"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Category Id"
           }
         },
         "type": "object",
@@ -1357,6 +1445,58 @@
           "classified_by"
         ],
         "title": "SyncedSplit"
+      },
+      "UpsertCategoryIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_category",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Category Id"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Parent Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Position"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "category_id",
+          "kind",
+          "position",
+          "archived"
+        ],
+        "title": "UpsertCategoryIn",
+        "description": "The whole category, new or changed. Last writer wins."
       },
       "ValidationError": {
         "properties": {

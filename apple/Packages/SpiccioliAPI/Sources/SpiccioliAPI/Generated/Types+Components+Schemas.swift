@@ -127,6 +127,11 @@ extension Components {
             case booked = "booked"
             case available = "available"
         }
+        /// - Remark: Generated from `#/components/schemas/CategoryKind`.
+        internal enum CategoryKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case expense = "expense"
+            case income = "income"
+        }
         /// - Remark: Generated from `#/components/schemas/ChangesOut`.
         internal struct ChangesOut: Codable, Hashable, Sendable {
             /// Pass it back as `since` on the next call.
@@ -143,6 +148,8 @@ extension Components {
             internal var accounts: [Components.Schemas.SyncedAccount]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/balances`.
             internal var balances: [Components.Schemas.SyncedBalance]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/categories`.
+            internal var categories: [Components.Schemas.SyncedCategory]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/movements`.
             internal var movements: [Components.Schemas.SyncedMovement]
             /// Creates a new `ChangesOut`.
@@ -153,6 +160,7 @@ extension Components {
             ///   - connections:
             ///   - accounts:
             ///   - balances:
+            ///   - categories:
             ///   - movements:
             internal init(
                 until: Swift.Int,
@@ -160,6 +168,7 @@ extension Components {
                 connections: [Components.Schemas.SyncedConnection],
                 accounts: [Components.Schemas.SyncedAccount],
                 balances: [Components.Schemas.SyncedBalance],
+                categories: [Components.Schemas.SyncedCategory],
                 movements: [Components.Schemas.SyncedMovement]
             ) {
                 self.until = until
@@ -167,6 +176,7 @@ extension Components {
                 self.connections = connections
                 self.accounts = accounts
                 self.balances = balances
+                self.categories = categories
                 self.movements = movements
             }
             internal enum CodingKeys: String, CodingKey {
@@ -175,6 +185,7 @@ extension Components {
                 case connections
                 case accounts
                 case balances
+                case categories
                 case movements
             }
         }
@@ -419,6 +430,8 @@ extension Components {
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
                 case setTitle(Components.Schemas.SetTitleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
+                case upsertCategory(Components.Schemas.UpsertCategoryIn)
                 internal enum CodingKeys: String, CodingKey {
                     case _type = "type"
                 }
@@ -435,6 +448,8 @@ extension Components {
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
                         self = .setTitle(try .init(from: decoder))
+                    case "upsert_category":
+                        self = .upsertCategory(try .init(from: decoder))
                     default:
                         throw Swift.DecodingError.unknownOneOfDiscriminator(
                             discriminatorKey: CodingKeys._type,
@@ -450,6 +465,8 @@ extension Components {
                     case let .setReview(value):
                         try value.encode(to: encoder)
                     case let .setTitle(value):
+                        try value.encode(to: encoder)
+                    case let .upsertCategory(value):
                         try value.encode(to: encoder)
                     }
                 }
@@ -489,6 +506,12 @@ extension Components {
             case notFound = "not_found"
             case splitsDoNotAddUp = "splits_do_not_add_up"
             case splitOfAnotherMovement = "split_of_another_movement"
+            case categoryNotFound = "category_not_found"
+            case parentNotFound = "parent_not_found"
+            case tooDeep = "too_deep"
+            case kindChanged = "kind_changed"
+            case kindMismatchParent = "kind_mismatch_parent"
+            case nameRequired = "name_required"
         }
         /// The whole block: splits left out are removed. In the movement's currency.
         ///
@@ -631,6 +654,8 @@ extension Components {
             internal var kind: Components.Schemas.SplitKind?
             /// - Remark: Generated from `#/components/schemas/SplitIn/classified_by`.
             internal var classifiedBy: Components.Schemas.ClassifiedBy
+            /// - Remark: Generated from `#/components/schemas/SplitIn/category_id`.
+            internal var categoryId: Swift.String?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -638,22 +663,26 @@ extension Components {
             ///   - amount:
             ///   - kind:
             ///   - classifiedBy:
+            ///   - categoryId:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
                 kind: Components.Schemas.SplitKind? = nil,
-                classifiedBy: Components.Schemas.ClassifiedBy
+                classifiedBy: Components.Schemas.ClassifiedBy,
+                categoryId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
                 self.kind = kind
                 self.classifiedBy = classifiedBy
+                self.categoryId = categoryId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case amount
                 case kind
                 case classifiedBy = "classified_by"
+                case categoryId = "category_id"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -848,6 +877,74 @@ extension Components {
                 case currency
                 case balanceType = "balance_type"
                 case observedAt = "observed_at"
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// At most two levels. A default category has a `key` and, until renamed, no `name`:
+        /// the device translates the name from the key.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedCategory`.
+        internal struct SyncedCategory: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/parent_id`.
+            internal var parentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/kind`.
+            internal var kind: Components.Schemas.CategoryKind
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/key`.
+            internal var key: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/name`.
+            internal var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/position`.
+            internal var position: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/archived_at`.
+            internal var archivedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedCategory`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - parentId:
+            ///   - kind:
+            ///   - key:
+            ///   - name:
+            ///   - position:
+            ///   - archivedAt:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                parentId: Swift.String? = nil,
+                kind: Components.Schemas.CategoryKind,
+                key: Swift.String? = nil,
+                name: Swift.String? = nil,
+                position: Swift.Int,
+                archivedAt: Foundation.Date? = nil,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.parentId = parentId
+                self.kind = kind
+                self.key = key
+                self.name = name
+                self.position = position
+                self.archivedAt = archivedAt
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case parentId = "parent_id"
+                case kind
+                case key
+                case name
+                case position
+                case archivedAt = "archived_at"
                 case version
                 case deletedAt = "deleted_at"
             }
@@ -1086,6 +1183,8 @@ extension Components {
             internal var kind: Components.Schemas.SplitKind?
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/classified_by`.
             internal var classifiedBy: Components.Schemas.ClassifiedBy
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/category_id`.
+            internal var categoryId: Swift.String?
             /// Creates a new `SyncedSplit`.
             ///
             /// - Parameters:
@@ -1094,18 +1193,21 @@ extension Components {
             ///   - currency:
             ///   - kind:
             ///   - classifiedBy:
+            ///   - categoryId:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
                 currency: Swift.String,
                 kind: Components.Schemas.SplitKind? = nil,
-                classifiedBy: Components.Schemas.ClassifiedBy
+                classifiedBy: Components.Schemas.ClassifiedBy,
+                categoryId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
                 self.currency = currency
                 self.kind = kind
                 self.classifiedBy = classifiedBy
+                self.categoryId = categoryId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1113,6 +1215,72 @@ extension Components {
                 case currency
                 case kind
                 case classifiedBy = "classified_by"
+                case categoryId = "category_id"
+            }
+        }
+        /// The whole category, new or changed. Last writer wins.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn`.
+        internal struct UpsertCategoryIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertCategory = "upsert_category"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/type`.
+            internal var _type: Components.Schemas.UpsertCategoryIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/category_id`.
+            internal var categoryId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/parent_id`.
+            internal var parentId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/kind`.
+            internal var kind: Components.Schemas.CategoryKind
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/name`.
+            internal var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/position`.
+            internal var position: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/archived`.
+            internal var archived: Swift.Bool
+            /// Creates a new `UpsertCategoryIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - categoryId:
+            ///   - parentId:
+            ///   - kind:
+            ///   - name:
+            ///   - position:
+            ///   - archived:
+            internal init(
+                _type: Components.Schemas.UpsertCategoryIn._TypePayload,
+                id: Swift.String,
+                categoryId: Swift.String,
+                parentId: Swift.String? = nil,
+                kind: Components.Schemas.CategoryKind,
+                name: Swift.String? = nil,
+                position: Swift.Int,
+                archived: Swift.Bool
+            ) {
+                self._type = _type
+                self.id = id
+                self.categoryId = categoryId
+                self.parentId = parentId
+                self.kind = kind
+                self.name = name
+                self.position = position
+                self.archived = archived
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case categoryId = "category_id"
+                case parentId = "parent_id"
+                case kind
+                case name
+                case position
+                case archived
             }
         }
         /// - Remark: Generated from `#/components/schemas/ValidationError`.

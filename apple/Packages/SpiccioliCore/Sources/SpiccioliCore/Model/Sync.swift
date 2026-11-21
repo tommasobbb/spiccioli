@@ -42,18 +42,20 @@ public struct ChangePage: Hashable, Sendable {
     public let connections: [Synced<Connection>]
     public let accounts: [Synced<Account>]
     public let balances: [Synced<BalanceSnapshot>]
+    public let categories: [Synced<Category>]
     public let movements: [Synced<MovementBlock>]
 
     public init(
         until: Int64, hasMore: Bool, connections: [Synced<Connection>] = [],
         accounts: [Synced<Account>] = [], balances: [Synced<BalanceSnapshot>] = [],
-        movements: [Synced<MovementBlock>] = []
+        categories: [Synced<Category>] = [], movements: [Synced<MovementBlock>] = []
     ) {
         self.until = until
         self.hasMore = hasMore
         self.connections = connections
         self.accounts = accounts
         self.balances = balances
+        self.categories = categories
         self.movements = movements
     }
 }
@@ -64,20 +66,37 @@ public enum Mutation: Hashable, Sendable {
     case setReview(id: UUID, movementID: UUID, review: Review)
     /// The whole block: splits left out are removed.
     case replaceSplits(id: UUID, movementID: UUID, baseSplitsVersion: Int64, splits: [Split])
+    /// The whole category, new or changed. Last writer wins. The server keeps `key` and sets
+    /// its own archive time: only whether it is archived counts.
+    case upsertCategory(id: UUID, category: Category)
+
+    /// What a mutation changes. Edits of the same kind on the same target replace each other.
+    public enum Target: Hashable, Sendable {
+        case movement(UUID)
+        case category(UUID)
+    }
 
     public var id: UUID {
         switch self {
-        case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _):
+        case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
+            .upsertCategory(let id, _):
             id
         }
     }
 
-    public var movementID: UUID {
+    public var target: Target {
         switch self {
         case .setTitle(_, let movementID, _), .setReview(_, let movementID, _),
             .replaceSplits(_, let movementID, _, _):
-            movementID
+            .movement(movementID)
+        case .upsertCategory(_, let category):
+            .category(category.id)
         }
+    }
+
+    /// The movement it changes; nil for a category.
+    public var movementID: UUID? {
+        if case .movement(let id) = target { id } else { nil }
     }
 }
 

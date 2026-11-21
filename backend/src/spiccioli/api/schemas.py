@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
+from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.consent import ConsentStatus
 from spiccioli.domain.movement import (
     ClassifiedBy,
@@ -124,12 +125,28 @@ class SyncedBalance(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedCategory(BaseModel):
+    """At most two levels. A default category has a `key` and, until renamed, no `name`:
+    the device translates the name from the key."""
+
+    id: UUID
+    parent_id: UUID | None
+    kind: CategoryKind
+    key: str | None
+    name: str | None
+    position: int
+    archived_at: dt.datetime | None
+    version: int
+    deleted_at: dt.datetime | None
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
     currency: str
     kind: SplitKind | None
     classified_by: ClassifiedBy
+    category_id: UUID | None
 
 
 class SyncedMovement(BaseModel):
@@ -167,6 +184,7 @@ class ChangesOut(BaseModel):
     connections: list[SyncedConnection]
     accounts: list[SyncedAccount]
     balances: list[SyncedBalance]
+    categories: list[SyncedCategory]
     movements: list[SyncedMovement]
 
 
@@ -196,6 +214,7 @@ class SplitIn(BaseModel):
     amount: AmountIn
     kind: SplitKind | None = None  # left out = not classified yet
     classified_by: ClassifiedBy
+    category_id: UUID | None = None
 
 
 class ReplaceSplitsIn(BaseModel):
@@ -208,7 +227,22 @@ class ReplaceSplitsIn(BaseModel):
     splits: list[SplitIn] = Field(min_length=1, max_length=100)
 
 
-MutationIn = Annotated[SetTitleIn | SetReviewIn | ReplaceSplitsIn, Field(discriminator="type")]
+class UpsertCategoryIn(BaseModel):
+    """The whole category, new or changed. Last writer wins."""
+
+    type: Literal["upsert_category"]
+    id: UUID
+    category_id: UUID
+    parent_id: UUID | None = None  # left out = top level
+    kind: CategoryKind
+    name: str | None = Field(default=None, max_length=100)  # left out: only for default ones
+    position: int = Field(ge=0)
+    archived: bool
+
+
+MutationIn = Annotated[
+    SetTitleIn | SetReviewIn | ReplaceSplitsIn | UpsertCategoryIn, Field(discriminator="type")
+]
 
 
 class PushIn(BaseModel):

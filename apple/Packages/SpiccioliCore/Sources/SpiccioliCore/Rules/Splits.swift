@@ -33,6 +33,8 @@ extension MovementBlock {
             block.movement.review = review
         case .replaceSplits(_, _, _, let splits):
             block.splits = splits
+        case .upsertCategory:
+            break
         }
         return block
     }

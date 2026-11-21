@@ -53,7 +53,7 @@ final class MovementsModel {
 
     /// Sends this device's edits and downloads what changed on the server.
     func syncNow() async {
-        if let note = await syncNote() { message = note }
+        if let note = await syncNote(engine) { message = note }
     }
 
     /// Pull to refresh: ask the server to sync every active bank, then sync this device.
@@ -67,7 +67,7 @@ final class MovementsModel {
         } catch {
             notes.append(error.message)
         }
-        if let note = await syncNote(), !notes.contains(note) { notes.append(note) }
+        if let note = await syncNote(engine), !notes.contains(note) { notes.append(note) }
         message = notes.isEmpty ? nil : notes.joined(separator: "\n")
     }
 
@@ -83,6 +83,20 @@ final class MovementsModel {
         edit { try store.setReview(.seen, movementID: id) }
     }
 
+    /// What the movement is: its only split takes the kind and the category, and becomes the
+    /// user's. A category that does not fit the kind is dropped (e.g. switching to transfer).
+    func classify(_ id: UUID, as kind: SplitKind?, category: Category?) {
+        guard let block = block(id: id) else { return }
+        let fitting = category.flatMap { $0.kind == kind?.categoryKind ? $0 : nil }
+        do {
+            let splits = try block.classified(as: kind, category: fitting)
+            guard splits != block.splits else { return }
+            edit { try store.replaceSplits(splits, movementID: id) }
+        } catch {
+            message = "Questo movimento è ripartito: si classifica una parte alla volta."
+        }
+    }
+
     /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
     /// simply waits: the next sync sends it.
     private func edit(_ change: () throws -> Void) {
@@ -93,26 +107,10 @@ final class MovementsModel {
             return
         }
         Task {
-            if let note = await syncNote(reportingUnreachable: false) { message = note }
+            if let note = await syncNote(engine, reportingUnreachable: false) { message = note }
         }
     }
 
-    /// Nil when the sync went fine and nothing was dropped.
-    private func syncNote(reportingUnreachable: Bool = true) async -> String? {
-        do {
-            let report = try await engine.sync()
-            return switch report.dropped {
-            case 0: nil
-            case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
-            case let dropped:
-                "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
-            }
-        } catch APIError.unreachable where !reportingUnreachable {
-            return nil
-        } catch {
-            return syncMessage(for: error)
-        }
-    }
 }
 
 extension SyncResult {

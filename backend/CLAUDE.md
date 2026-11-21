@@ -5,13 +5,16 @@ Python 3.14 · uv · FastAPI · SQLAlchemy 2 (sync) + psycopg 3 · Alembic · Po
 ## Layers (`src/spiccioli/`)
 
 ```
-domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, enums.
+domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, categories
+            (tree rules + DEFAULT_CATEGORIES: never rename a key, devices translate it), enums.
             No fastapi/pydantic/sqlalchemy/httpx, no other layer.
 importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py).
 providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_banking/, fake.py.
             Return domain objects; know nothing about the database or HTTP.
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
-            queries, changes (device sync: pull by version, pages cut between versions). Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
+            queries, changes (device sync: pull by version, pages cut between versions; push
+            mutations on movements and categories), categories (seeds the default set, idempotent
+            by key). Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
             versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's
             next `version` (one per transaction, taken under a lock on the user row, so versions

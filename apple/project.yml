@@ -7,6 +7,7 @@ options:
     iOS: "26.0"
     macOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: it # Italy first: the app's own strings are Italian
 
 settings:
   base:

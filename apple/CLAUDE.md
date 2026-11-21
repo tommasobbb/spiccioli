@@ -8,10 +8,12 @@ Swift 6.3 · Xcode 26 · SwiftUI · Swift Testing · XcodeGen · deployment targ
 Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no networking, no persistence.
                           Model/ = the data model's entities and enums (Movement, Split, Account...),
                           Money, CalendarDay, and the sync payloads (ChangePage, Mutation).
-                          Rules/ = rule 1, applying a mutation; rules, advances, matching come here.
+                          Rules/ = rule 1, applying a mutation, category tree rules and which
+                          category fits a split; rules, advances, matching come here.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
-                          tables when reading (LocalStore). Money = TEXT amount + currency columns.
+                          tables when reading (LocalStore). An outbox row targets a movement or a
+                          category (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, then pulls /v1/changes page by page;
                           the server sits behind the ChangesRemote protocol.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
@@ -53,5 +55,8 @@ knows nothing about HTTP.
 - Prefer value types; protocols only at boundaries (e.g. `ChangesRemote`, so the store does not know HTTP).
 - Typed throws with small error enums (`throws(MoneyError)`).
 - Money: `SpiccioliCore.Money`; JSON amounts are strings, never `Decimal` decoded from a number.
+- `Category` clashes with the Objective-C runtime's `Category` (Foundation imports it): every module
+  that uses it declares `typealias Category = SpiccioliCore.Category`; public signatures spell it out.
+- Default category names: `App/Localizable.xcstrings`, key `category.<key>` (development language: it).
 - Tests: Swift Testing (`@Test`, `#expect`, parameterized `arguments:`), one suite per type.
 - Bundle id `dev.spiccioli.app` is a placeholder until the Apple Developer account exists.

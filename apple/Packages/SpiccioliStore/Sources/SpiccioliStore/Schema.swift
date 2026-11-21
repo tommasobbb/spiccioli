@@ -84,6 +84,26 @@ enum Schema {
                 t.column("payload", .text).notNull()  // JSON, see OutboxPayload
             }
         }
+        // Categories; splits point to one; the outbox edits categories too, not only movements.
+        migrator.registerMigration("v2") { db in
+            try db.create(table: "categories") { t in
+                t.primaryKey("id", .blob)
+                t.column("parent_id", .blob)
+                t.column("kind", .text).notNull()
+                t.column("key", .text)
+                t.column("name", .text)
+                t.column("position", .integer).notNull()
+                t.column("archived_at", .datetime)
+            }
+            try db.alter(table: "splits") { t in
+                t.add(column: "category_id", .blob)
+            }
+            try db.alter(table: "outbox") { t in
+                t.rename(column: "movement_id", to: "target_id")
+                // What target_id is: "movement" or "category".
+                t.add(column: "target_kind", .text).notNull().defaults(to: "movement")
+            }
+        }
         return migrator
     }
 }

@@ -16,18 +16,21 @@ from spiccioli.api.schemas import (
     SetTitleIn,
     SyncedAccount,
     SyncedBalance,
+    SyncedCategory,
     SyncedConnection,
     SyncedMovement,
     SyncedSplit,
+    UpsertCategoryIn,
     amount_str,
 )
-from spiccioli.db.models import Account, BalanceSnapshot, Connection, Movement, Split
+from spiccioli.db.models import Account, BalanceSnapshot, Category, Connection, Movement, Split
 from spiccioli.services.changes import (
     Mutation,
     ReplaceSplits,
     SetReview,
     SetTitle,
     SplitDraft,
+    UpsertCategory,
     apply_mutations,
     pull_changes,
 )
@@ -51,6 +54,7 @@ def get_changes(
         connections=[_connection(c) for c in changes.connections],
         accounts=[_account(a) for a in changes.accounts],
         balances=[_balance(b) for b in changes.balances],
+        categories=[_category(c) for c in changes.categories],
         movements=[
             _movement(
                 m,
@@ -85,13 +89,18 @@ def _mutation(m: MutationIn) -> Mutation:
             return SetTitle(m.id, m.movement_id, m.title)
         case SetReviewIn():
             return SetReview(m.id, m.movement_id, m.review)
+        case UpsertCategoryIn():
+            return UpsertCategory(
+                m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
+            )
         case _:
             return ReplaceSplits(
                 m.id,
                 m.movement_id,
                 m.base_splits_version,
                 tuple(
-                    SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by) for s in m.splits
+                    SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id)
+                    for s in m.splits
                 ),
             )
 
@@ -135,6 +144,20 @@ def _balance(b: BalanceSnapshot) -> SyncedBalance:
     )
 
 
+def _category(c: Category) -> SyncedCategory:
+    return SyncedCategory(
+        id=c.id,
+        parent_id=c.parent_id,
+        kind=c.kind,
+        key=c.key,
+        name=c.name,
+        position=c.position,
+        archived_at=c.archived_at,
+        version=c.version,
+        deleted_at=c.deleted_at,
+    )
+
+
 def _movement(
     m: Movement, splits: list[Split], splits_version: int, base_currency: str
 ) -> SyncedMovement:
@@ -166,6 +189,7 @@ def _movement(
                 currency=s.currency,
                 kind=s.kind,
                 classified_by=s.classified_by,
+                category_id=s.category_id,
             )
             for s in splits
         ],
