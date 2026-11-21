@@ -11,6 +11,7 @@ from uuid import UUID
 
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, Review, SplitKind
+from spiccioli.domain.rules import RuleDirection
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,8 +58,32 @@ class UpsertCategory:
     archived: bool
 
 
+@dataclass(frozen=True, slots=True)
+class UpsertRule:
+    """The whole rule, new or changed. Last writer wins. Rules run on the device only."""
+
+    id: UUID
+    rule_id: UUID
+    position: int
+    text: str | None
+    account_id: UUID | None
+    direction: RuleDirection
+    amount_min: Decimal | None  # on the absolute base amount
+    amount_max: Decimal | None
+    kind: SplitKind
+    category_id: UUID | None
+    sure: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteRule:
+    id: UUID
+    rule_id: UUID
+
+
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
-type Mutation = MovementMutation | UpsertCategory
+type RuleMutation = UpsertRule | DeleteRule
+type Mutation = MovementMutation | UpsertCategory | RuleMutation
 
 
 class Outcome(StrEnum):
@@ -73,11 +98,15 @@ class Rejection(StrEnum):
     SPLIT_OF_ANOTHER_MOVEMENT = "split_of_another_movement"
     CATEGORY_NOT_FOUND = "category_not_found"
     PARENT_NOT_FOUND = "parent_not_found"
+    ACCOUNT_NOT_FOUND = "account_not_found"
     # From domain/categories.CategoryProblem, same values.
     TOO_DEEP = "too_deep"
     KIND_CHANGED = "kind_changed"
     KIND_MISMATCH_PARENT = "kind_mismatch_parent"
     NAME_REQUIRED = "name_required"
+    # From domain/rules.RuleProblem, same values.
+    NO_CONDITION = "no_condition"
+    BAD_AMOUNT_RANGE = "bad_amount_range"
 
 
 @dataclass(frozen=True, slots=True)

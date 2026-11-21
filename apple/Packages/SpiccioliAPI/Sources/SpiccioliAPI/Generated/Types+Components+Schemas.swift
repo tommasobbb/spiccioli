@@ -150,6 +150,8 @@ extension Components {
             internal var balances: [Components.Schemas.SyncedBalance]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/categories`.
             internal var categories: [Components.Schemas.SyncedCategory]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/rules`.
+            internal var rules: [Components.Schemas.SyncedRule]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/movements`.
             internal var movements: [Components.Schemas.SyncedMovement]
             /// Creates a new `ChangesOut`.
@@ -161,6 +163,7 @@ extension Components {
             ///   - accounts:
             ///   - balances:
             ///   - categories:
+            ///   - rules:
             ///   - movements:
             internal init(
                 until: Swift.Int,
@@ -169,6 +172,7 @@ extension Components {
                 accounts: [Components.Schemas.SyncedAccount],
                 balances: [Components.Schemas.SyncedBalance],
                 categories: [Components.Schemas.SyncedCategory],
+                rules: [Components.Schemas.SyncedRule],
                 movements: [Components.Schemas.SyncedMovement]
             ) {
                 self.until = until
@@ -177,6 +181,7 @@ extension Components {
                 self.accounts = accounts
                 self.balances = balances
                 self.categories = categories
+                self.rules = rules
                 self.movements = movements
             }
             internal enum CodingKeys: String, CodingKey {
@@ -186,6 +191,7 @@ extension Components {
                 case accounts
                 case balances
                 case categories
+                case rules
                 case movements
             }
         }
@@ -282,6 +288,39 @@ extension Components {
             case active = "active"
             case expiringSoon = "expiring_soon"
             case expired = "expired"
+        }
+        /// - Remark: Generated from `#/components/schemas/DeleteRuleIn`.
+        internal struct DeleteRuleIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DeleteRuleIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case deleteRule = "delete_rule"
+            }
+            /// - Remark: Generated from `#/components/schemas/DeleteRuleIn/type`.
+            internal var _type: Components.Schemas.DeleteRuleIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/DeleteRuleIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DeleteRuleIn/rule_id`.
+            internal var ruleId: Swift.String
+            /// Creates a new `DeleteRuleIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - ruleId:
+            internal init(
+                _type: Components.Schemas.DeleteRuleIn._TypePayload,
+                id: Swift.String,
+                ruleId: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.ruleId = ruleId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case ruleId = "rule_id"
+            }
         }
         /// - Remark: Generated from `#/components/schemas/Feed`.
         internal enum Feed: String, Codable, Hashable, Sendable, CaseIterable {
@@ -424,6 +463,8 @@ extension Components {
         internal struct PushIn: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload`.
             internal enum MutationsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteRuleIn`.
+                case deleteRule(Components.Schemas.DeleteRuleIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
                 case replaceSplits(Components.Schemas.ReplaceSplitsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetReviewIn`.
@@ -432,6 +473,8 @@ extension Components {
                 case setTitle(Components.Schemas.SetTitleIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
                 case upsertCategory(Components.Schemas.UpsertCategoryIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertRuleIn`.
+                case upsertRule(Components.Schemas.UpsertRuleIn)
                 internal enum CodingKeys: String, CodingKey {
                     case _type = "type"
                 }
@@ -442,6 +485,8 @@ extension Components {
                         forKey: ._type
                     )
                     switch discriminator {
+                    case "delete_rule":
+                        self = .deleteRule(try .init(from: decoder))
                     case "replace_splits":
                         self = .replaceSplits(try .init(from: decoder))
                     case "set_review":
@@ -450,6 +495,8 @@ extension Components {
                         self = .setTitle(try .init(from: decoder))
                     case "upsert_category":
                         self = .upsertCategory(try .init(from: decoder))
+                    case "upsert_rule":
+                        self = .upsertRule(try .init(from: decoder))
                     default:
                         throw Swift.DecodingError.unknownOneOfDiscriminator(
                             discriminatorKey: CodingKeys._type,
@@ -460,6 +507,8 @@ extension Components {
                 }
                 internal func encode(to encoder: any Swift.Encoder) throws {
                     switch self {
+                    case let .deleteRule(value):
+                        try value.encode(to: encoder)
                     case let .replaceSplits(value):
                         try value.encode(to: encoder)
                     case let .setReview(value):
@@ -467,6 +516,8 @@ extension Components {
                     case let .setTitle(value):
                         try value.encode(to: encoder)
                     case let .upsertCategory(value):
+                        try value.encode(to: encoder)
+                    case let .upsertRule(value):
                         try value.encode(to: encoder)
                     }
                 }
@@ -508,10 +559,13 @@ extension Components {
             case splitOfAnotherMovement = "split_of_another_movement"
             case categoryNotFound = "category_not_found"
             case parentNotFound = "parent_not_found"
+            case accountNotFound = "account_not_found"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
             case kindMismatchParent = "kind_mismatch_parent"
             case nameRequired = "name_required"
+            case noCondition = "no_condition"
+            case badAmountRange = "bad_amount_range"
         }
         /// The whole block: splits left out are removed. In the movement's currency.
         ///
@@ -565,6 +619,14 @@ extension Components {
             case new = "new"
             case seen = "seen"
             case needsReview = "needs_review"
+        }
+        /// Which movements a rule looks at, by the sign of their amount.
+        ///
+        /// - Remark: Generated from `#/components/schemas/RuleDirection`.
+        internal enum RuleDirection: String, Codable, Hashable, Sendable, CaseIterable {
+            case any = "any"
+            case outflow = "outflow"
+            case inflow = "inflow"
         }
         /// - Remark: Generated from `#/components/schemas/SetReviewIn`.
         internal struct SetReviewIn: Codable, Hashable, Sendable {
@@ -1171,6 +1233,99 @@ extension Components {
                 case deletedAt = "deleted_at"
             }
         }
+        /// A classification rule. Devices run rules; the server only stores them.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedRule`.
+        internal struct SyncedRule: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/id`.
+            internal var id: Swift.String
+            /// Priority: the first matching rule wins.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/position`.
+            internal var position: Swift.Int
+            /// Found in the counterparty or the description.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/text`.
+            internal var text: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/account_id`.
+            internal var accountId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/direction`.
+            internal var direction: Components.Schemas.RuleDirection
+            /// On the absolute base amount.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/amount_min`.
+            internal var amountMin: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/amount_max`.
+            internal var amountMax: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/kind`.
+            internal var kind: Components.Schemas.SplitKind
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/category_id`.
+            internal var categoryId: Swift.String?
+            /// A sure rule also marks the movement as seen.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/sure`.
+            internal var sure: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedRule`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - position: Priority: the first matching rule wins.
+            ///   - text: Found in the counterparty or the description.
+            ///   - accountId:
+            ///   - direction:
+            ///   - amountMin: On the absolute base amount.
+            ///   - amountMax:
+            ///   - kind:
+            ///   - categoryId:
+            ///   - sure: A sure rule also marks the movement as seen.
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                position: Swift.Int,
+                text: Swift.String? = nil,
+                accountId: Swift.String? = nil,
+                direction: Components.Schemas.RuleDirection,
+                amountMin: Swift.String? = nil,
+                amountMax: Swift.String? = nil,
+                kind: Components.Schemas.SplitKind,
+                categoryId: Swift.String? = nil,
+                sure: Swift.Bool,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.position = position
+                self.text = text
+                self.accountId = accountId
+                self.direction = direction
+                self.amountMin = amountMin
+                self.amountMax = amountMax
+                self.kind = kind
+                self.categoryId = categoryId
+                self.sure = sure
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case position
+                case text
+                case accountId = "account_id"
+                case direction
+                case amountMin = "amount_min"
+                case amountMax = "amount_max"
+                case kind
+                case categoryId = "category_id"
+                case sure
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/SyncedSplit`.
         internal struct SyncedSplit: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/id`.
@@ -1281,6 +1436,95 @@ extension Components {
                 case name
                 case position
                 case archived
+            }
+        }
+        /// The whole rule, new or changed. Last writer wins. At least one condition.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertRuleIn`.
+        internal struct UpsertRuleIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertRule = "upsert_rule"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/type`.
+            internal var _type: Components.Schemas.UpsertRuleIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/rule_id`.
+            internal var ruleId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/position`.
+            internal var position: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/text`.
+            internal var text: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/account_id`.
+            internal var accountId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/direction`.
+            internal var direction: Components.Schemas.RuleDirection
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/amount_min`.
+            internal var amountMin: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/amount_max`.
+            internal var amountMax: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/kind`.
+            internal var kind: Components.Schemas.SplitKind
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/category_id`.
+            internal var categoryId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/sure`.
+            internal var sure: Swift.Bool
+            /// Creates a new `UpsertRuleIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - ruleId:
+            ///   - position:
+            ///   - text:
+            ///   - accountId:
+            ///   - direction:
+            ///   - amountMin:
+            ///   - amountMax:
+            ///   - kind:
+            ///   - categoryId:
+            ///   - sure:
+            internal init(
+                _type: Components.Schemas.UpsertRuleIn._TypePayload,
+                id: Swift.String,
+                ruleId: Swift.String,
+                position: Swift.Int,
+                text: Swift.String? = nil,
+                accountId: Swift.String? = nil,
+                direction: Components.Schemas.RuleDirection,
+                amountMin: Swift.String? = nil,
+                amountMax: Swift.String? = nil,
+                kind: Components.Schemas.SplitKind,
+                categoryId: Swift.String? = nil,
+                sure: Swift.Bool
+            ) {
+                self._type = _type
+                self.id = id
+                self.ruleId = ruleId
+                self.position = position
+                self.text = text
+                self.accountId = accountId
+                self.direction = direction
+                self.amountMin = amountMin
+                self.amountMax = amountMax
+                self.kind = kind
+                self.categoryId = categoryId
+                self.sure = sure
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case ruleId = "rule_id"
+                case position
+                case text
+                case accountId = "account_id"
+                case direction
+                case amountMin = "amount_min"
+                case amountMax = "amount_max"
+                case kind
+                case categoryId = "category_id"
+                case sure
             }
         }
         /// - Remark: Generated from `#/components/schemas/ValidationError`.

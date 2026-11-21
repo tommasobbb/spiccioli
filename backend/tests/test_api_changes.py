@@ -233,3 +233,50 @@ def test_a_left_out_parent_and_name_are_none(client: TestClient) -> None:
     ).json()
 
     assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+
+
+def test_a_device_creates_a_rule_and_pulls_it_back(client: TestClient) -> None:
+    rule_id = str(uuid7())
+    push = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_rule",
+                    "id": str(uuid7()),
+                    "rule_id": rule_id,
+                    "position": 0,
+                    "text": "Bar Mario",
+                    "direction": "outflow",
+                    "amount_min": "1",
+                    "amount_max": "3.50",
+                    "kind": "expense",
+                    "sure": True,
+                }
+            ]
+        },
+    )
+
+    assert push.json()["results"][0]["outcome"] == "applied"
+    [rule] = client.get("/v1/changes").json()["rules"]
+    assert rule["id"] == rule_id
+    assert (rule["amount_min"], rule["amount_max"]) == ("1.00", "3.50")
+    assert (rule["account_id"], rule["category_id"], rule["sure"]) == (None, None, True)
+
+
+def test_a_negative_rule_amount_is_refused(client: TestClient) -> None:
+    mutation = {
+        "type": "upsert_rule",
+        "id": str(uuid7()),
+        "rule_id": str(uuid7()),
+        "position": 0,
+        "text": "bar",
+        "direction": "any",
+        "amount_min": "-1",
+        "kind": "expense",
+        "sure": False,
+    }
+
+    response = client.post("/v1/changes", json={"mutations": [mutation]})
+
+    assert response.status_code == 422

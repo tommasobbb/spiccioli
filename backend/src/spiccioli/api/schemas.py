@@ -20,6 +20,7 @@ from spiccioli.domain.movement import (
     Review,
     SplitKind,
 )
+from spiccioli.domain.rules import RuleDirection
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome
 from spiccioli.services.mutations import Outcome, Rejection
 
@@ -140,6 +141,23 @@ class SyncedCategory(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedRule(BaseModel):
+    """A classification rule. Devices run rules; the server only stores them."""
+
+    id: UUID
+    position: int = Field(description="Priority: the first matching rule wins.")
+    text: str | None = Field(description="Found in the counterparty or the description.")
+    account_id: UUID | None
+    direction: RuleDirection
+    amount_min: str | None = Field(description="On the absolute base amount.")
+    amount_max: str | None
+    kind: SplitKind
+    category_id: UUID | None
+    sure: bool = Field(description="A sure rule also marks the movement as seen.")
+    version: int
+    deleted_at: dt.datetime | None
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
@@ -185,6 +203,7 @@ class ChangesOut(BaseModel):
     accounts: list[SyncedAccount]
     balances: list[SyncedBalance]
     categories: list[SyncedCategory]
+    rules: list[SyncedRule]
     movements: list[SyncedMovement]
 
 
@@ -240,8 +259,35 @@ class UpsertCategoryIn(BaseModel):
     archived: bool
 
 
+PositiveAmountIn = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,4})?$", examples=["3.00"])]
+
+
+class UpsertRuleIn(BaseModel):
+    """The whole rule, new or changed. Last writer wins. At least one condition."""
+
+    type: Literal["upsert_rule"]
+    id: UUID
+    rule_id: UUID
+    position: int = Field(ge=0)
+    text: str | None = Field(default=None, max_length=200)
+    account_id: UUID | None = None
+    direction: RuleDirection
+    amount_min: PositiveAmountIn | None = None
+    amount_max: PositiveAmountIn | None = None
+    kind: SplitKind
+    category_id: UUID | None = None
+    sure: bool
+
+
+class DeleteRuleIn(BaseModel):
+    type: Literal["delete_rule"]
+    id: UUID
+    rule_id: UUID
+
+
 MutationIn = Annotated[
-    SetTitleIn | SetReviewIn | ReplaceSplitsIn | UpsertCategoryIn, Field(discriminator="type")
+    SetTitleIn | SetReviewIn | ReplaceSplitsIn | UpsertCategoryIn | UpsertRuleIn | DeleteRuleIn,
+    Field(discriminator="type"),
 ]
 
 

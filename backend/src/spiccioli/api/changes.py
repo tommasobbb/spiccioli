@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from spiccioli.api.deps import NowDep, SessionDep, UserDep
 from spiccioli.api.schemas import (
     ChangesOut,
+    DeleteRuleIn,
     MutationIn,
     MutationResultOut,
     PushIn,
@@ -19,19 +20,31 @@ from spiccioli.api.schemas import (
     SyncedCategory,
     SyncedConnection,
     SyncedMovement,
+    SyncedRule,
     SyncedSplit,
     UpsertCategoryIn,
+    UpsertRuleIn,
     amount_str,
 )
-from spiccioli.db.models import Account, BalanceSnapshot, Category, Connection, Movement, Split
+from spiccioli.db.models import (
+    Account,
+    BalanceSnapshot,
+    Category,
+    Connection,
+    Movement,
+    Rule,
+    Split,
+)
 from spiccioli.services.changes import pull_changes
 from spiccioli.services.mutations import (
+    DeleteRule,
     Mutation,
     ReplaceSplits,
     SetReview,
     SetTitle,
     SplitDraft,
     UpsertCategory,
+    UpsertRule,
 )
 from spiccioli.services.push import apply_mutations
 
@@ -55,6 +68,7 @@ def get_changes(
         accounts=[_account(a) for a in changes.accounts],
         balances=[_balance(b) for b in changes.balances],
         categories=[_category(c) for c in changes.categories],
+        rules=[_rule(r) for r in changes.rules],
         movements=[
             _movement(
                 m,
@@ -93,6 +107,22 @@ def _mutation(m: MutationIn) -> Mutation:
             return UpsertCategory(
                 m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
             )
+        case UpsertRuleIn():
+            return UpsertRule(
+                m.id,
+                m.rule_id,
+                m.position,
+                m.text,
+                m.account_id,
+                m.direction,
+                _decimal(m.amount_min),
+                _decimal(m.amount_max),
+                m.kind,
+                m.category_id,
+                m.sure,
+            )
+        case DeleteRuleIn():
+            return DeleteRule(m.id, m.rule_id)
         case _:
             return ReplaceSplits(
                 m.id,
@@ -103,6 +133,31 @@ def _mutation(m: MutationIn) -> Mutation:
                     for s in m.splits
                 ),
             )
+
+
+def _decimal(value: str | None) -> Decimal | None:
+    return Decimal(value) if value is not None else None
+
+
+def _optional_amount(value: Decimal | None) -> str | None:
+    return amount_str(value) if value is not None else None
+
+
+def _rule(r: Rule) -> SyncedRule:
+    return SyncedRule(
+        id=r.id,
+        position=r.position,
+        text=r.text,
+        account_id=r.account_id,
+        direction=r.direction,
+        amount_min=_optional_amount(r.amount_min),
+        amount_max=_optional_amount(r.amount_max),
+        kind=r.kind,
+        category_id=r.category_id,
+        sure=r.sure,
+        version=r.version,
+        deleted_at=r.deleted_at,
+    )
 
 
 def _connection(c: Connection) -> SyncedConnection:

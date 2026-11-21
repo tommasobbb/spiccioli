@@ -21,6 +21,7 @@ from spiccioli.domain.money import Money
 from spiccioli.domain.movement import check_splits_add_up
 from spiccioli.services.changes import splits_versions
 from spiccioli.services.mutations import (
+    DeleteRule,
     Mutation,
     MutationResult,
     Outcome,
@@ -30,7 +31,9 @@ from spiccioli.services.mutations import (
     SetTitle,
     SplitDraft,
     UpsertCategory,
+    UpsertRule,
 )
+from spiccioli.services.rules import delete_rule, upsert_rule
 
 
 def apply_mutations(
@@ -51,8 +54,13 @@ class _Batch:
         self.base_versions: dict[UUID, int] = {}
 
     def apply(self, mutation: Mutation) -> MutationResult:
-        if isinstance(mutation, UpsertCategory):
-            return self._upsert_category(mutation)
+        match mutation:
+            case UpsertCategory():
+                return self._upsert_category(mutation)
+            case UpsertRule():
+                return upsert_rule(self.session, self.user, mutation, now=self.now)
+            case DeleteRule():
+                return delete_rule(self.session, self.user, mutation, now=self.now)
         movement = self._live_movement(mutation.movement_id)
         if movement is None:
             return MutationResult(mutation.id, Outcome.REJECTED, Rejection.NOT_FOUND)

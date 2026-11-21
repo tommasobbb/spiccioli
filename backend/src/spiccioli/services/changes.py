@@ -28,12 +28,20 @@ from spiccioli.db.models import (
     Category,
     Connection,
     Movement,
+    Rule,
     Split,
     User,
 )
 
 # The rows a page counts. Splits travel inside their movement, which shares their version.
-_PAGED: tuple[type[SyncedMixin], ...] = (Connection, Account, BalanceSnapshot, Category, Movement)
+_PAGED: tuple[type[SyncedMixin], ...] = (
+    Connection,
+    Account,
+    BalanceSnapshot,
+    Category,
+    Rule,
+    Movement,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +52,7 @@ class ChangeSet:
     accounts: list[Account] = field(default_factory=list)
     balances: list[BalanceSnapshot] = field(default_factory=list)
     categories: list[Category] = field(default_factory=list)
+    rules: list[Rule] = field(default_factory=list)
     movements: list[Movement] = field(default_factory=list)
     splits: dict[UUID, list[Split]] = field(default_factory=dict)  # live splits per movement
     splits_version: dict[UUID, int] = field(default_factory=dict)  # per movement
@@ -73,6 +82,7 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         accounts=changed(Account),
         balances=changed(BalanceSnapshot),
         categories=changed(Category),
+        rules=changed(Rule),
         movements=movements,
         splits=_live_splits(session, movement_ids),
         splits_version=splits_versions(session, movement_ids),
