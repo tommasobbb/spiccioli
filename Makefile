@@ -47,4 +47,4 @@ app-ios: ## Build the app for the iOS simulator
 app-mac: ## Build the app for macOS
 	cd $(APPLE) && xcodegen generate --quiet
 	xcodebuild -project $(APPLE)/Spiccioli.xcodeproj -scheme Spiccioli \
-		-destination 'platform=macOS' -quiet build
+		-destination 'generic/platform=macOS' -quiet build

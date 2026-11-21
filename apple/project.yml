@@ -1,0 +1,43 @@
+# XcodeGen spec. The .xcodeproj is generated from this file (`make app`) and not committed.
+name: Spiccioli
+
+options:
+  bundleIdPrefix: dev.spiccioli # placeholder until the Apple Developer account exists
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  SpiccioliCore:
+    path: Packages/SpiccioliCore
+
+targets:
+  Spiccioli:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - App
+    dependencies:
+      - package: SpiccioliCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.spiccioli.app
+        PRODUCT_NAME: Spiccioli
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Spiccioli
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1" # iPhone only for now
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "-" # sign to run locally, no team needed yet
+    scheme: {}
