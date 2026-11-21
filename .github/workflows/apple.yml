@@ -30,6 +30,8 @@ jobs:
           git diff --exit-code apple/Packages/SpiccioliAPI/Sources/SpiccioliAPI/Generated
       - name: Core tests
         run: swift test --package-path apple/Packages/SpiccioliCore
+      - name: Store tests
+        run: swift test --package-path apple/Packages/SpiccioliStore
       - name: API client tests
         run: swift test --package-path apple/Packages/SpiccioliAPI
       - name: Build app (iOS simulator + macOS)

@@ -1,0 +1,89 @@
+import GRDB
+
+// The device's tables mirror what the server syncs. They hold the server's truth only: edits not
+// yet on the server live in `outbox` and are laid over the tables when reading (LocalStore).
+//
+// Money is two TEXT columns (exact decimal string + currency): SQLite REAL is floating point.
+// Calendar days are TEXT "2026-10-31". Ids are UUIDs (GRDB stores them as 16-byte blobs).
+// No foreign keys to accounts: a page of changes can bring a movement before its account
+// (the account changed later, so it comes in a later page).
+enum Schema {
+    static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1") { db in
+            try db.create(table: "connections") { t in
+                t.primaryKey("id", .blob)
+                t.column("institution", .text).notNull()
+                t.column("country", .text).notNull()
+                t.column("status", .text).notNull()
+                t.column("expires_at", .datetime)
+                t.column("last_synced_at", .datetime)
+            }
+            try db.create(table: "accounts") { t in
+                t.primaryKey("id", .blob)
+                t.column("connection_id", .blob)
+                t.column("name", .text).notNull()
+                t.column("type", .text).notNull()
+                t.column("feed", .text).notNull()
+                t.column("currency", .text).notNull()
+            }
+            try db.create(table: "balance_snapshots") { t in
+                t.primaryKey("id", .blob)
+                t.column("account_id", .blob).notNull().indexed()
+                t.column("amount", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.column("balance_type", .text).notNull()
+                t.column("observed_at", .datetime).notNull()
+            }
+            try db.create(table: "movements") { t in
+                t.primaryKey("id", .blob)
+                t.column("account_id", .blob).notNull()
+                t.column("source_record_id", .blob)
+                t.column("date", .text).notNull()
+                t.column("booking_date", .text)
+                t.column("amount", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.column("original_amount", .text)
+                t.column("original_currency", .text)
+                t.column("base_amount", .text).notNull()
+                t.column("base_currency", .text).notNull()
+                t.column("counterparty", .text)
+                t.column("description", .text).notNull()
+                t.column("title", .text)
+                t.column("status", .text).notNull()
+                t.column("origin", .text).notNull()
+                t.column("review", .text).notNull()
+                t.column("merged_into", .blob)
+                t.column("transfer_with", .blob)
+                t.column("created_at", .datetime).notNull()
+                t.column("splits_version", .integer).notNull()
+            }
+            try db.create(index: "movements_on_date", on: "movements", columns: ["date", "id"])
+            try db.create(table: "splits") { t in
+                t.primaryKey("id", .blob)
+                t.column("movement_id", .blob).notNull().indexed()
+                    .references("movements", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("amount", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.column("kind", .text)
+                t.column("classified_by", .text).notNull()
+            }
+            // One row: the version of the last page applied ("since" for the next pull).
+            try db.create(table: "sync_state") { t in
+                t.primaryKey("id", .integer).check { $0 == 1 }
+                t.column("last_version", .integer).notNull()
+            }
+            try db.execute(sql: "INSERT INTO sync_state (id, last_version) VALUES (1, 0)")
+            // Edits waiting for the server, in the order they were made.
+            try db.create(table: "outbox") { t in
+                t.autoIncrementedPrimaryKey("seq")
+                t.column("id", .blob).notNull().unique()
+                t.column("movement_id", .blob).notNull()
+                t.column("kind", .text).notNull()
+                t.column("payload", .text).notNull()  // JSON, see OutboxPayload
+            }
+        }
+        return migrator
+    }
+}

@@ -6,7 +6,12 @@ Swift 6.3 · Xcode 26 · SwiftUI · Swift Testing · XcodeGen · deployment targ
 
 ```
 Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no networking, no persistence.
-                          Money, CalendarDay; splits, rules, advances, matching, suggestions live here.
+                          Model/ = the data model's entities and enums (Movement, Split, Account...),
+                          Money, CalendarDay, and the sync payloads (ChangePage, Mutation).
+                          Rules/ = rule 1, applying a mutation; rules, advances, matching come here.
+Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
+                          the server's truth only; edits wait in `outbox` and are laid over the
+                          tables when reading (LocalStore). Money = TEXT amount + currency columns.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
                           Sources/SpiccioliAPI/Generated/ = client generated from it, committed, never
                           edited; SpiccioliClient = the only public API (Money, CalendarDay, UUID, APIError).
@@ -19,12 +24,13 @@ project.yml               XcodeGen spec. Edit this, never the generated .xcodepr
 .swift-format             formatting rules (4 spaces, 100 columns).
 ```
 
-Planned: a persistence package once device sync is decided.
-Dependency direction: App → API → Core. Core depends on nothing.
+Dependency direction: App → API → Core and App → Store → Core. Core depends on nothing; Store
+knows nothing about HTTP.
 
 ## Commands (from the repo root)
 
 - `swift test --package-path apple/Packages/SpiccioliCore` — fast, no simulator. Prefer putting logic here so it is testable.
+- `make test-store` — SpiccioliStore tests (SQLite in memory).
 - `make test-api` — SpiccioliAPI tests with canned server answers (no server needed).
 - `make openapi` — after any backend API change: exports the contract and regenerates the client. Commit both.
 - `make app` — `xcodegen generate` + build for iOS simulator and macOS.
