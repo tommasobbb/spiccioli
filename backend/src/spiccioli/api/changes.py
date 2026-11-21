@@ -24,16 +24,16 @@ from spiccioli.api.schemas import (
     amount_str,
 )
 from spiccioli.db.models import Account, BalanceSnapshot, Category, Connection, Movement, Split
-from spiccioli.services.changes import (
+from spiccioli.services.changes import pull_changes
+from spiccioli.services.mutations import (
     Mutation,
     ReplaceSplits,
     SetReview,
     SetTitle,
     SplitDraft,
     UpsertCategory,
-    apply_mutations,
-    pull_changes,
 )
+from spiccioli.services.push import apply_mutations
 
 router = APIRouter(tags=["sync"])
 

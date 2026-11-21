@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Movement, Split, User
 from spiccioli.domain.movement import ClassifiedBy, Review, SplitKind
-from spiccioli.services.changes import (
+from spiccioli.services.changes import pull_changes, splits_versions
+from spiccioli.services.mutations import (
     Mutation,
     MutationResult,
     Outcome,
@@ -17,10 +18,8 @@ from spiccioli.services.changes import (
     SetReview,
     SetTitle,
     SplitDraft,
-    apply_mutations,
-    pull_changes,
-    splits_versions,
 )
+from spiccioli.services.push import apply_mutations
 from tests.conftest import NOW
 from tests.db.factories import seed
 

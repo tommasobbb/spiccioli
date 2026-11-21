@@ -10,13 +10,13 @@ from spiccioli.db.models import Category, Split, User
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, SplitKind
 from spiccioli.services.categories import seed_default_categories
-from spiccioli.services.changes import (
+from spiccioli.services.changes import pull_changes
+from spiccioli.services.mutations import (
     Outcome,
     Rejection,
     ReplaceSplits,
     SplitDraft,
     UpsertCategory,
-    pull_changes,
 )
 from tests.conftest import NOW
 from tests.db.factories import seed

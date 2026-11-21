@@ -21,7 +21,7 @@ from spiccioli.domain.movement import (
     SplitKind,
 )
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome
-from spiccioli.services.changes import Outcome, Rejection
+from spiccioli.services.mutations import Outcome, Rejection
 
 _CENT = Decimal("0.01")
 
