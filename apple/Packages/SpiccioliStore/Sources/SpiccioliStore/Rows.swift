@@ -8,7 +8,8 @@ typealias Category = SpiccioliCore.Category
 
 // Core values ↔ database rows. Written by hand so every column is explicit.
 
-enum StoreError: Error, Equatable, Sendable {
+/// Why the store refused an edit. Public: screens explain some of them.
+public enum StoreError: Error, Equatable, Sendable {
     /// A stored value that cannot be read back (never contains the value: it could be money).
     case corrupt(column: String)
     case movementNotFound

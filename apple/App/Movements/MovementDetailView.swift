@@ -6,8 +6,10 @@ import SwiftUI
 struct MovementDetailView: View {
     let model: MovementsModel
     let categories: CategoriesModel
+    let rules: RulesModel
     let id: UUID
     @State private var title = ""
+    @State private var newRule: RuleDraft?
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -45,6 +47,11 @@ struct MovementDetailView: View {
             }
             classification(of: block)
             Section {
+                Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
+                    newRule = rules.draft(from: block)
+                }
+            }
+            Section {
                 if movement.review == .seen {
                     Label("Visto", systemImage: "checkmark.circle")
                 } else {
@@ -54,6 +61,12 @@ struct MovementDetailView: View {
         }
         .navigationTitle(movement.displayTitle)
         .onAppear { title = movement.title ?? "" }
+        .sheet(item: $newRule) { draft in
+            NavigationStack {
+                RuleEditorView(model: rules, categories: categories, draft: draft)
+                    .task { await rules.observe() }
+            }
+        }
         .onDisappear { model.setTitle(title, for: id) }  // going back also saves the title
     }
 

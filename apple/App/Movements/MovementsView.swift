@@ -4,6 +4,7 @@ import SwiftUI
 struct MovementsView: View {
     @State var model: MovementsModel
     let categories: CategoriesModel
+    let rules: RulesModel
 
     var body: some View {
         NavigationStack {
@@ -37,7 +38,7 @@ struct MovementsView: View {
             }
             .navigationTitle("Movimenti")
             .navigationDestination(for: UUID.self) { id in
-                MovementDetailView(model: model, categories: categories, id: id)
+                MovementDetailView(model: model, categories: categories, rules: rules, id: id)
             }
             .refreshable { await model.refresh() }
             .toolbar {
