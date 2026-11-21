@@ -84,6 +84,135 @@ extension Components.Schemas.InstitutionOut {
     }
 }
 
+// MARK: Device sync (GET and POST /v1/changes) → the Core's sync payloads
+
+extension Components.Schemas.ChangesOut {
+    func model() throws(APIError) -> ChangePage {
+        var parsedConnections: [Synced<Connection>] = []
+        for row in connections { parsedConnections.append(try row.model()) }
+        var parsedAccounts: [Synced<Account>] = []
+        for row in accounts { parsedAccounts.append(try row.model()) }
+        var parsedBalances: [Synced<BalanceSnapshot>] = []
+        for row in balances { parsedBalances.append(try row.model()) }
+        var parsedMovements: [Synced<MovementBlock>] = []
+        for row in movements { parsedMovements.append(try row.model()) }
+        return ChangePage(
+            until: Int64(until), hasMore: hasMore, connections: parsedConnections,
+            accounts: parsedAccounts, balances: parsedBalances, movements: parsedMovements)
+    }
+}
+
+extension Components.Schemas.SyncedConnection {
+    func model() throws(APIError) -> Synced<Connection> {
+        Synced(
+            Connection(
+                id: try parseID(id), institution: institution, country: country,
+                status: try mirror(status), expiresAt: expiresAt, lastSyncedAt: lastSyncedAt),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedAccount {
+    func model() throws(APIError) -> Synced<Account> {
+        Synced(
+            Account(
+                id: try parseID(id),
+                connectionID: try connectionId.map { (value) throws(APIError) in try parseID(value)
+                },
+                name: name, type: try mirror(_type), feed: try mirror(feed), currency: currency),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedBalance {
+    func model() throws(APIError) -> Synced<BalanceSnapshot> {
+        Synced(
+            BalanceSnapshot(
+                id: try parseID(id), accountID: try parseID(accountId),
+                amount: try parseMoney(amount, currency), type: try mirror(balanceType),
+                observedAt: observedAt),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedMovement {
+    func model() throws(APIError) -> Synced<MovementBlock> {
+        var original: Money?
+        if let originalAmount, let originalCurrency {
+            original = try parseMoney(originalAmount, originalCurrency)
+        }
+        let movement = Movement(
+            id: try parseID(id),
+            accountID: try parseID(accountId),
+            sourceRecordID: try sourceRecordId.map { (value) throws(APIError) in try parseID(value)
+            },
+            date: try parseDay(date),
+            bookingDate: try bookingDate.map { (day) throws(APIError) in try parseDay(day) },
+            amount: try parseMoney(amount, currency),
+            originalAmount: original,
+            baseAmount: try parseMoney(baseAmount, baseCurrency),
+            counterparty: counterparty,
+            description: description,
+            title: title,
+            status: try mirror(status),
+            origin: try mirror(origin),
+            review: try mirror(review),
+            mergedInto: try mergedInto.map { (value) throws(APIError) in try parseID(value) },
+            transferWith: try transferWith.map { (value) throws(APIError) in try parseID(value) },
+            createdAt: createdAt
+        )
+        var parsedSplits: [Split] = []
+        for split in splits {
+            parsedSplits.append(
+                Split(
+                    id: try parseID(split.id), amount: try parseMoney(split.amount, split.currency),
+                    kind: try split.kind.map { (value) throws(APIError) in try mirror(value) },
+                    classifiedBy: try mirror(split.classifiedBy)))
+        }
+        return Synced(
+            MovementBlock(
+                movement: movement, splits: parsedSplits, splitsVersion: Int64(splitsVersion)),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.MutationResultOut {
+    func model() throws(APIError) -> MutationResult {
+        MutationResult(
+            id: try parseID(id), outcome: try mirror(outcome), rejection: rejection?.rawValue,
+            splitsVersion: splitsVersion.map(Int64.init))
+    }
+}
+
+extension Mutation {
+    /// The device's edit as the server expects it. Ids go lowercase, amounts as strings.
+    var payload: Components.Schemas.PushIn.MutationsPayloadPayload {
+        switch self {
+        case .setTitle(let id, let movementID, let title):
+            .setTitle(
+                .init(_type: .setTitle, id: apiID(id), movementId: apiID(movementID), title: title))
+        case .setReview(let id, let movementID, let review):
+            .setReview(
+                .init(
+                    _type: .setReview, id: apiID(id), movementId: apiID(movementID),
+                    review: mirrorKnown(review)))
+        case .replaceSplits(let id, let movementID, let base, let splits):
+            .replaceSplits(
+                .init(
+                    _type: .replaceSplits, id: apiID(id), movementId: apiID(movementID),
+                    baseSplitsVersion: Int(base),
+                    splits: splits.map { split in
+                        .init(
+                            id: apiID(split.id), amount: split.amount.amount.description,
+                            kind: split.kind.map(mirrorKnown),
+                            classifiedBy: mirrorKnown(split.classifiedBy))
+                    }))
+        }
+    }
+}
+
+private func apiID(_ id: UUID) -> String { id.uuidString.lowercased() }
+
 private func parseID(_ value: String) throws(APIError) -> UUID {
     guard let id = UUID(uuidString: value) else { throw .invalidResponse("bad id: \(value)") }
     return id
@@ -111,6 +240,17 @@ private func mirror<Generated: RawRepresentable<String>, Public: RawRepresentabl
 ) throws(APIError) -> Public {
     guard let mirrored = Public(rawValue: value.rawValue) else {
         throw .invalidResponse("unknown value: \(value.rawValue)")
+    }
+    return mirrored
+}
+
+/// Public enum → generated enum. Both mirror the same API strings, so this never fails unless
+/// the two drift apart, which `make openapi` plus the tests would catch.
+private func mirrorKnown<Public: RawRepresentable<String>, Generated: RawRepresentable<String>>(
+    _ value: Public
+) -> Generated {
+    guard let mirrored = Generated(rawValue: value.rawValue) else {
+        preconditionFailure("the API does not know \(value.rawValue)")
     }
     return mirrored
 }

@@ -10,15 +10,31 @@ private struct CannedTransport: ClientTransport {
     let status: Int
     let json: String
     var inspect: @Sendable (HTTPRequest) -> Void = { _ in }
+    /// Keeps the request body, for tests that check what the client sent.
+    var recorder: BodyRecorder?
 
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         inspect(request)
+        if let recorder, let body {
+            await recorder.record(try await String(collecting: body, upTo: 1024 * 1024))
+        }
         var response = HTTPResponse(status: .init(code: status))
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(json))
     }
+}
+
+private actor BodyRecorder {
+    private(set) var body: String?
+    func record(_ body: String) { self.body = body }
+}
+
+/// A JSON object, to check fields without depending on key order.
+private func jsonObject(_ text: String?) throws -> [String: Any] {
+    let data = Data(try #require(text).utf8)
+    return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
 }
 
 private func client(_ transport: CannedTransport) -> SpiccioliClient {
@@ -109,5 +125,167 @@ struct SpiccioliClientTests {
         #expect(abs(try #require(connection.expiresAt).timeIntervalSince(expected)) < 1)
         #expect(connection.consent == .expiringSoon)
         #expect(connection.lastSyncedAt == nil)
+    }
+}
+
+// MARK: - Device sync
+
+private let changesJSON = """
+    {
+      "until": 12, "has_more": true,
+      "connections": [{
+        "id": "019aa1c2-0000-7000-8000-000000000002", "institution": "Fake Bank", "country": "IT",
+        "status": "active", "expires_at": null, "last_synced_at": null,
+        "version": 3, "deleted_at": null
+      }],
+      "accounts": [{
+        "id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "connection_id": "019aa1c2-0000-7000-8000-000000000002",
+        "name": "Conto", "type": "current", "feed": "bank", "currency": "EUR",
+        "version": 3, "deleted_at": null
+      }],
+      "balances": [{
+        "id": "019aa1c2-0000-7000-8000-0000000000bb",
+        "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "amount": "1234.56", "currency": "EUR", "balance_type": "booked",
+        "observed_at": "2026-11-21T12:00:00Z", "version": 3, "deleted_at": null
+      }],
+      "movements": [{
+        "id": "019aa1c2-0000-7000-8000-000000000001",
+        "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "source_record_id": null, "date": "2026-10-31", "booking_date": "2026-11-02",
+        "amount": "-32.10", "currency": "USD",
+        "original_amount": "-30.00", "original_currency": "GBP",
+        "base_amount": "-29.65", "base_currency": "EUR",
+        "counterparty": null, "description": "ESSELUNGA", "title": "Spesa",
+        "status": "booked", "origin": "source", "review": "seen",
+        "merged_into": null, "transfer_with": null, "created_at": "2026-11-02T08:00:00Z",
+        "splits": [
+          {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "-30.00", "currency": "USD",
+           "kind": "expense", "classified_by": "user"},
+          {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-2.10", "currency": "USD",
+           "kind": null, "classified_by": "user"}
+        ],
+        "splits_version": 11, "version": 12, "deleted_at": null
+      }, {
+        "id": "019aa1c2-0000-7000-8000-000000000009",
+        "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "source_record_id": null, "date": "2026-10-30", "booking_date": null,
+        "amount": "-5.00", "currency": "USD", "original_amount": null, "original_currency": null,
+        "base_amount": "-4.62", "base_currency": "EUR", "counterparty": null,
+        "description": "BAR", "title": null, "status": "pending", "origin": "source",
+        "review": "new", "merged_into": null, "transfer_with": null,
+        "created_at": "2026-11-01T08:00:00Z", "splits": [], "splits_version": 0,
+        "version": 12, "deleted_at": "2026-11-21T12:00:00Z"
+      }]
+    }
+    """
+
+@Suite("SpiccioliClient device sync")
+struct SpiccioliClientSyncTests {
+    @Test func aChangePageKeepsExactAmountsAndTheirCurrencies() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        #expect(page.until == 12)
+        #expect(page.hasMore)
+        #expect(page.connections.first?.value.institution == "Fake Bank")
+        #expect(page.accounts.first?.value.feed == .bank)
+        #expect(
+            page.balances.first?.value.amount == (try Money(parsing: "1234.56", currency: "EUR")))
+        let block = try #require(page.movements.first)
+        #expect(block.version == 12)
+        #expect(block.deletedAt == nil)
+        #expect(block.value.splitsVersion == 11)
+        let movement = block.value.movement
+        #expect(movement.amount == (try Money(parsing: "-32.10", currency: "USD")))
+        #expect(movement.originalAmount == (try Money(parsing: "-30.00", currency: "GBP")))
+        #expect(movement.baseAmount == (try Money(parsing: "-29.65", currency: "EUR")))
+        #expect(movement.bookingDate == (try CalendarDay(iso: "2026-11-02")))
+        #expect(movement.title == "Spesa")
+        #expect(movement.review == .seen)
+        #expect(
+            block.value.splits.map(\.amount) == [
+                try Money(parsing: "-30.00", currency: "USD"),
+                try Money(parsing: "-2.10", currency: "USD"),
+            ])
+        #expect(block.value.splits.map(\.kind) == [.expense, nil])
+    }
+
+    @Test func aDeletedRowSaysWhen() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let deleted = try #require(page.movements.last)
+        #expect(deleted.deletedAt != nil)
+        #expect(deleted.value.movement.originalAmount == nil)
+    }
+
+    @Test func changesSendSinceAndLimit() async throws {
+        let transport = CannedTransport(status: 200, json: changesJSON) { request in
+            let query = request.path ?? ""
+            #expect(query.contains("since=7"))
+            #expect(query.contains("limit=50"))
+        }
+
+        _ = try await client(transport).changes(since: 7, limit: 50)
+    }
+
+    @Test func aPushSendsTypedMutationsWithStringAmounts() async throws {
+        let recorder = BodyRecorder()
+        let movementID = UUID(uuidString: "019AA1C2-0000-7000-8000-000000000001")!
+        let split = Split(
+            id: UUID(), amount: try Money(parsing: "-32.10", currency: "EUR"), kind: nil,
+            classifiedBy: .user)
+        let mutations: [Mutation] = [
+            .setTitle(id: UUID(), movementID: movementID, title: nil),
+            .setReview(id: UUID(), movementID: movementID, review: .seen),
+            .replaceSplits(
+                id: UUID(), movementID: movementID, baseSplitsVersion: 11, splits: [split]),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(
+            sent.map { $0["type"] as? String } == ["set_title", "set_review", "replace_splits"])
+        #expect(sent[0]["movement_id"] as? String == "019aa1c2-0000-7000-8000-000000000001")
+        #expect(sent[1]["review"] as? String == "seen")
+        #expect(sent[2]["base_splits_version"] as? Int == 11)
+        let splits = try #require(sent[2]["splits"] as? [[String: Any]])
+        #expect(splits.first?["amount"] as? String == "-32.1")
+        #expect(splits.first?["classified_by"] as? String == "user")
+    }
+
+    @Test func pushResultsAreRead() async throws {
+        let json = """
+            {"results": [
+              {"id": "019aa1c2-0000-7000-8000-0000000000d1", "outcome": "applied",
+               "rejection": null, "splits_version": 13},
+              {"id": "019aa1c2-0000-7000-8000-0000000000d2", "outcome": "conflict"},
+              {"id": "019aa1c2-0000-7000-8000-0000000000d3", "outcome": "rejected",
+               "rejection": "not_found"}
+            ]}
+            """
+
+        let results = try await client(CannedTransport(status: 200, json: json)).push([])
+
+        #expect(results.map(\.outcome) == [.applied, .conflict, .rejected])
+        #expect(results[0].splitsVersion == 13)
+        #expect(results[2].rejection == "not_found")
+    }
+
+    @Test func anUnknownOutcomeBreaksTheContract() async {
+        let json =
+            #"{"results": [{"id": "019aa1c2-0000-7000-8000-0000000000d1", "outcome": "maybe"}]}"#
+
+        await #expect(throws: APIError.self) {
+            try await client(CannedTransport(status: 200, json: json)).push([])
+        }
     }
 }

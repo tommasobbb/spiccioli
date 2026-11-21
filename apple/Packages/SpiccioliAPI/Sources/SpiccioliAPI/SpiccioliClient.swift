@@ -1,6 +1,7 @@
 import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SpiccioliCore
 
 /// The app's way to talk to the Spiccioli server. One method per endpoint, typed results.
 ///
@@ -34,6 +35,32 @@ public struct SpiccioliClient: Sendable {
             var items: [RemoteMovement] = []
             for movement in page.items { items.append(try movement.model()) }
             return MovementPage(items: items, nextCursor: page.nextCursor)
+        case .unprocessableContent: throw .server(status: 422, code: "validation_error")
+        case .undocumented(let status, let payload): throw await serverError(status, payload)
+        }
+    }
+
+    /// Device sync: the rows changed after version `since`. Call again with `since: page.until`
+    /// while `page.hasMore`.
+    public func changes(since: Int64, limit: Int) async throws(APIError) -> ChangePage {
+        let query = Operations.GetChanges.Input.Query(since: Int(since), limit: limit)
+        switch try await call({ try await client.getChanges(query: query) }) {
+        case .ok(let ok): return try body({ try ok.body.json }).model()
+        case .unprocessableContent: throw .server(status: 422, code: "validation_error")
+        case .undocumented(let status, let payload): throw await serverError(status, payload)
+        }
+    }
+
+    /// Device sync: sends this device's edits, in order. One result per edit, same order.
+    public func push(_ mutations: [Mutation]) async throws(APIError) -> [MutationResult] {
+        let request = Components.Schemas.PushIn(mutations: mutations.map(\.payload))
+        switch try await call({ try await client.pushChanges(body: .json(request)) }) {
+        case .ok(let ok):
+            var results: [MutationResult] = []
+            for result in try body({ try ok.body.json }).results {
+                results.append(try result.model())
+            }
+            return results
         case .unprocessableContent: throw .server(status: 422, code: "validation_error")
         case .undocumented(let status, let payload): throw await serverError(status, payload)
         }
