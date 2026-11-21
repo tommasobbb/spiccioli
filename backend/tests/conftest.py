@@ -1,9 +1,11 @@
 """Shared fixtures.
 
 Tests run against a real Postgres (started with `make db`), in a separate database
-`spiccioli_test` that is created and migrated once per test session.
+`spiccioli_test` that is created and migrated once per test session, and emptied
+after every test that touches it.
 """
 
+import datetime as dt
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,14 +13,22 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, make_url, text
+from pydantic import SecretStr
+from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.orm import Session
 
 from spiccioli.config import Settings
+from spiccioli.crypto import Cipher
+from spiccioli.db.base import Base
+from spiccioli.db.models import User
 from spiccioli.main import create_app
+from spiccioli.providers.fake import FakeProvider
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://spiccioli:spiccioli@localhost:5432/spiccioli_test"
+NOW = dt.datetime(2026, 11, 21, 12, 0, tzinfo=dt.UTC)
 
 
 def _ensure_database_exists(url: str) -> None:
@@ -40,15 +50,62 @@ def _migrate(url: str) -> None:
     command.upgrade(config, "head")
 
 
+def _truncate_all(engine: Engine) -> None:
+    tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
 @pytest.fixture(scope="session")
 def test_settings() -> Settings:
     url = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
     _ensure_database_exists(url)
     _migrate(url)
-    return Settings(database_url=url)
+    return Settings(
+        database_url=url,
+        encryption_key=SecretStr(Fernet.generate_key().decode()),
+        bank_provider="fake",
+        initial_history_days=7,
+    )
+
+
+@pytest.fixture(scope="session")
+def engine(test_settings: Settings) -> Iterator[Engine]:
+    engine = create_engine(test_settings.database_url)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
-def client(test_settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(test_settings)) as test_client:
+def db(engine: Engine) -> Iterator[Session]:
+    """A session on the test database; everything is wiped afterwards."""
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
+        session.rollback()
+    _truncate_all(engine)
+
+
+@pytest.fixture
+def user(db: Session) -> User:
+    user = User(base_currency="EUR")
+    db.add(user)
+    db.flush()
+    return user
+
+
+@pytest.fixture
+def cipher(test_settings: Settings) -> Cipher:
+    assert test_settings.encryption_key is not None
+    return Cipher(test_settings.encryption_key.get_secret_value())
+
+
+@pytest.fixture
+def provider() -> FakeProvider:
+    return FakeProvider(now=lambda: NOW)
+
+
+@pytest.fixture
+def client(test_settings: Settings, engine: Engine, provider: FakeProvider) -> Iterator[TestClient]:
+    with TestClient(create_app(test_settings, provider=provider)) as test_client:
         yield test_client
+    _truncate_all(engine)

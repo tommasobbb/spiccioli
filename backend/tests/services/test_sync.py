@@ -1,0 +1,262 @@
+"""Bank sync end to end on Postgres, with the fake provider replaying what banks do."""
+
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from spiccioli.crypto import Cipher
+from spiccioli.db.models import Account, BalanceSnapshot, Connection, Movement, SourceRecord, User
+from spiccioli.domain.account import BalanceType, ConnectionStatus
+from spiccioli.domain.money import Money
+from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Review
+from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
+from spiccioli.providers.base import ProviderBalance
+from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
+from spiccioli.services.connections import complete_connection, start_connection
+from spiccioli.services.sync import sync_connection
+from tests.conftest import NOW
+
+UID = FAKE_ACCOUNT.uid
+TODAY = NOW.date()
+YESTERDAY = TODAY - dt.timedelta(days=1)
+
+
+def connect(db: Session, provider: FakeProvider, cipher: Cipher, user: User) -> Connection:
+    start = start_connection(db, provider, user, institution="Fake Bank", country="it", now=NOW)
+    connection = db.get_one(Connection, start.connection_id)
+    assert connection.auth_state is not None
+    complete_connection(
+        db,
+        provider,
+        cipher,
+        state=connection.auth_state,
+        code="ok",
+        error=None,
+        now=NOW,
+        initial_history_days=7,
+    )
+    db.flush()
+    return connection
+
+
+def sync(
+    db: Session,
+    provider: FakeProvider,
+    cipher: Cipher,
+    connection: Connection,
+    *,
+    at: dt.datetime,
+    trigger: SyncTrigger = SyncTrigger.MANUAL,
+) -> tuple[SyncOutcome, int, int, int]:
+    run = sync_connection(db, provider, cipher, connection, trigger, now=at, initial_history_days=7)
+    db.flush()
+    return run.outcome, run.new_movements, run.updated_movements, run.removed_movements
+
+
+def live_movements(db: Session) -> list[Movement]:
+    return list(
+        db.scalars(select(Movement).where(Movement.deleted_at.is_(None)).order_by(Movement.date))
+    )
+
+
+def test_connecting_imports_recent_movements_with_a_neutral_split(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [
+        sample_row("r1", "5.00", YESTERDAY, "Bar Centrale"),
+        sample_row("r2", "40.00", TODAY - dt.timedelta(days=30), "Too old"),
+    ]
+
+    connect(db, provider, cipher, user)
+
+    [movement] = live_movements(db)
+    assert movement.amount == Decimal("-5.00")
+    assert movement.status is MovementStatus.BOOKED
+    assert movement.review is Review.NEW
+    [split] = movement.splits
+    assert split.amount == movement.amount
+    assert split.kind is None
+    assert split.classified_by is ClassifiedBy.AUTO
+
+
+def test_session_id_is_stored_encrypted(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)
+
+    assert connection.status is ConnectionStatus.ACTIVE
+    assert connection.encrypted_session is not None
+    assert "fake-session" not in connection.encrypted_session
+    assert cipher.decrypt(connection.encrypted_session).startswith("fake-session")
+
+
+def test_resync_creates_no_duplicates(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [
+        sample_row("r1", "5.00", YESTERDAY, "Bar"),
+        sample_row(None, "1.20", YESTERDAY, "Caffe"),
+        sample_row(None, "1.20", YESTERDAY, "Caffe"),
+    ]
+    connection = connect(db, provider, cipher, user)
+
+    outcome, new, updated, removed = sync(
+        db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1)
+    )
+
+    assert (outcome, new, updated, removed) == (SyncOutcome.SUCCESS, 0, 0, 0)
+    assert len(live_movements(db)) == 3  # two identical coffees are two movements
+
+
+def test_enriched_description_with_the_same_entry_reference_is_not_a_duplicate(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [sample_row("r1", "32.10", YESTERDAY, "POS 1234 ESSELUNGA MI")]
+    connection = connect(db, provider, cipher, user)
+    provider.transactions[UID] = [sample_row("r1", "32.10", YESTERDAY, "Esselunga Milano")]
+
+    sync(db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1))
+
+    [movement] = live_movements(db)
+    assert movement.description == "POS 1234 ESSELUNGA MI"  # booked facts are never rewritten
+
+
+def test_pending_settles_into_the_same_movement_with_the_same_reference(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [sample_row("r1", "20.00", YESTERDAY, "Hotel", status="PDNG")]
+    connection = connect(db, provider, cipher, user)
+    [pending] = live_movements(db)
+    provider.transactions[UID] = [sample_row("r1", "23.50", YESTERDAY, "Hotel Roma")]
+
+    _, new, updated, _ = sync(db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1))
+
+    [booked] = live_movements(db)
+    assert (new, updated) == (0, 1)
+    assert booked.id == pending.id
+    assert booked.status is MovementStatus.BOOKED
+    assert booked.amount == Decimal("-23.50")
+    assert booked.booking_date == YESTERDAY
+
+
+def test_pending_settles_into_the_same_movement_when_the_key_changes(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [sample_row(None, "9.90", YESTERDAY, "Amazon", status="PDNG")]
+    connection = connect(db, provider, cipher, user)
+    [pending] = live_movements(db)
+    provider.transactions[UID] = [sample_row("booked-77", "9.90", TODAY, "AMAZON EU SARL")]
+
+    _, new, updated, _ = sync(db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1))
+
+    [booked] = live_movements(db)
+    assert (new, updated) == (0, 1)
+    assert booked.id == pending.id
+    assert booked.status is MovementStatus.BOOKED
+    record = db.get_one(SourceRecord, booked.source_record_id)
+    assert record.entry_reference == "booked-77"
+
+
+def test_a_hold_the_bank_stops_sending_is_removed_after_a_few_days(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [sample_row("hold", "50.00", TODAY, "Benzina", status="PDNG")]
+    connection = connect(db, provider, cipher, user)
+    provider.transactions[UID] = []
+
+    sync(db, provider, cipher, connection, at=NOW + dt.timedelta(days=1))
+    assert len(live_movements(db)) == 1  # a late bank is not a cancelled payment
+
+    *_, removed = sync(db, provider, cipher, connection, at=NOW + dt.timedelta(days=5))
+    assert removed == 1
+    assert live_movements(db) == []
+
+
+def test_rejected_row_removes_its_pending_movement(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.transactions[UID] = [sample_row("r1", "15.00", TODAY, "Taxi", status="PDNG")]
+    connection = connect(db, provider, cipher, user)
+    provider.transactions[UID] = [sample_row("r1", "15.00", TODAY, "Taxi", status="RJCT")]
+
+    *_, removed = sync(db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1))
+
+    assert removed == 1
+    assert live_movements(db) == []
+
+
+def test_balances_are_saved_as_snapshots(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    provider.balances[UID] = [ProviderBalance(Money.parse("1234.56", "EUR"), BalanceType.BOOKED)]
+
+    connect(db, provider, cipher, user)
+
+    [snapshot] = db.scalars(select(BalanceSnapshot))
+    assert snapshot.amount == Decimal("1234.56")
+    assert snapshot.observed_at == NOW
+
+
+def test_daily_limit_counts_manual_syncs_and_blocks_without_calling_the_bank(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)  # fetch 1
+    for minutes in (10, 20, 30):  # fetches 2-4
+        sync(db, provider, cipher, connection, at=NOW + dt.timedelta(minutes=minutes))
+    calls_before = provider.fetch_count
+
+    run = sync_connection(
+        db,
+        provider,
+        cipher,
+        connection,
+        SyncTrigger.MANUAL,
+        now=NOW + dt.timedelta(minutes=40),
+        initial_history_days=7,
+    )
+
+    assert run.outcome is SyncOutcome.BLOCKED
+    assert run.block is SyncBlock.DAILY_LIMIT_REACHED
+    assert provider.fetch_count == calls_before
+
+
+def test_expired_session_marks_the_connection_as_revoked(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)
+    provider.session_valid = False
+
+    outcome, *_ = sync(db, provider, cipher, connection, at=NOW + dt.timedelta(hours=1))
+
+    assert outcome is SyncOutcome.FAILED
+    assert connection.status is ConnectionStatus.REVOKED
+
+
+def test_renewing_consent_keeps_the_same_accounts(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connect(db, provider, cipher, user)
+    connect(db, provider, cipher, user)
+
+    assert len(list(db.scalars(select(Account)))) == 1
+
+
+@pytest.mark.parametrize("hours_later", [1, 5])
+def test_scheduled_sync_waits_six_hours(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User, hours_later: int
+) -> None:
+    connection = connect(db, provider, cipher, user)
+
+    outcome, *_ = sync(
+        db,
+        provider,
+        cipher,
+        connection,
+        at=NOW + dt.timedelta(hours=hours_later),
+        trigger=SyncTrigger.SCHEDULED,
+    )
+
+    assert outcome is SyncOutcome.BLOCKED

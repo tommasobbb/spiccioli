@@ -1,0 +1,132 @@
+"""In-memory provider for tests and offline development (BANK_PROVIDER=fake).
+
+Rows are kept in Enable Banking's JSON shape and read through the real importer,
+so the mapping is exercised too. Tests change `transactions` between syncs to
+replay what banks do: late bookings, enriched descriptions, cancelled holds.
+"""
+
+import datetime as dt
+from collections.abc import Callable
+from typing import Any
+
+from spiccioli.domain.account import AccountType, BalanceType
+from spiccioli.domain.money import Money
+from spiccioli.importers import MalformedRowError
+from spiccioli.importers.enable_banking import to_bank_row
+from spiccioli.providers.base import (
+    Grant,
+    Institution,
+    ProviderAccount,
+    ProviderBalance,
+    SessionExpiredError,
+    TransactionPage,
+)
+
+FAKE_ACCOUNT = ProviderAccount(
+    uid="fake-uid-current",
+    identification_hash="fake-hash-current",
+    name="Conto corrente",
+    type=AccountType.CURRENT,
+    currency="EUR",
+)
+
+
+def _utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+class FakeProvider:
+    name = "fake"
+
+    def __init__(
+        self,
+        accounts: list[ProviderAccount] | None = None,
+        now: Callable[[], dt.datetime] = _utc_now,
+    ) -> None:
+        self.accounts = accounts or [FAKE_ACCOUNT]
+        self.transactions: dict[str, list[dict[str, Any]]] = {a.uid: [] for a in self.accounts}
+        self.balances: dict[str, list[ProviderBalance]] = {a.uid: [] for a in self.accounts}
+        self.session_valid = True
+        self.fetch_count = 0
+        self._now = now
+        self._session_counter = 0
+
+    @classmethod
+    def with_sample_data(cls) -> FakeProvider:
+        provider = cls()
+        today = dt.datetime.now(dt.UTC).date()
+        provider.transactions[FAKE_ACCOUNT.uid] = [
+            sample_row("fake-1", "3.20", today - dt.timedelta(days=1), "Bar Centrale"),
+            sample_row("fake-2", "54.80", today - dt.timedelta(days=2), "Esselunga Milano"),
+            sample_row("fake-3", "1850.00", today - dt.timedelta(days=3), "Stipendio", credit=True),
+            sample_row("fake-4", "12.00", today, "Cinema Anteo", status="PDNG"),
+        ]
+        provider.balances[FAKE_ACCOUNT.uid] = [
+            ProviderBalance(Money.parse("2340.55", "EUR"), BalanceType.BOOKED)
+        ]
+        return provider
+
+    def list_institutions(self, country: str) -> list[Institution]:
+        return [Institution(name="Fake Bank", country=country)]
+
+    def start_authorization(
+        self, *, institution: str, country: str, state: str, valid_until: dt.datetime
+    ) -> str:
+        return f"https://fake-bank.invalid/authorize?state={state}"
+
+    def complete_authorization(self, code: str) -> Grant:
+        self._session_counter += 1
+        self.session_valid = True
+        return Grant(
+            session_id=f"fake-session-{self._session_counter}",
+            expires_at=self._now() + dt.timedelta(days=180),
+            accounts=list(self.accounts),
+        )
+
+    def fetch_balances(self, session_id: str, account_uid: str) -> list[ProviderBalance]:
+        self._check_session()
+        return list(self.balances.get(account_uid, []))
+
+    def fetch_transactions(
+        self, session_id: str, account_uid: str, date_from: dt.date
+    ) -> TransactionPage:
+        self._check_session()
+        self.fetch_count += 1
+        rows, skipped = [], 0
+        for raw in self.transactions.get(account_uid, []):
+            try:
+                row = to_bank_row(raw)
+            except MalformedRowError:
+                skipped += 1
+                continue
+            if row.date >= date_from or row.status.value == "pending":
+                rows.append(row)
+        return TransactionPage(rows=rows, skipped=skipped)
+
+    def close_session(self, session_id: str) -> None:
+        self.session_valid = False
+
+    def _check_session(self) -> None:
+        if not self.session_valid:
+            raise SessionExpiredError("session is no longer valid")
+
+
+def sample_row(
+    entry_reference: str | None,
+    amount: str,
+    on: dt.date,
+    description: str,
+    *,
+    credit: bool = False,
+    status: str = "BOOK",
+) -> dict[str, Any]:
+    """A raw Enable Banking-shaped transaction."""
+    return {
+        "entry_reference": entry_reference,
+        "transaction_amount": {"currency": "EUR", "amount": amount},
+        "credit_debit_indicator": "CRDT" if credit else "DBIT",
+        "status": status,
+        "booking_date": on.isoformat() if status == "BOOK" else None,
+        "transaction_date": on.isoformat(),
+        "remittance_information": [description],
+    }

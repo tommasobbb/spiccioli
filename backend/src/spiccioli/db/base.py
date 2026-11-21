@@ -1,7 +1,11 @@
-"""Declarative base for all ORM models."""
+"""Declarative base and the columns every synced table shares."""
 
-from sqlalchemy import MetaData
-from sqlalchemy.orm import DeclarativeBase
+import datetime as dt
+from enum import StrEnum
+from uuid import UUID, uuid7
+
+from sqlalchemy import DateTime, Enum, ForeignKey, MetaData, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Deterministic constraint names, so Alembic migrations can find and alter them later.
 NAMING_CONVENTION = {
@@ -15,3 +19,33 @@ NAMING_CONVENTION = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class TimestampedMixin:
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class OwnedMixin(TimestampedMixin):
+    """Every synced row: owner, timestamps and soft delete (data model, 'Ogni riga...')."""
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def enum_column[E: StrEnum](enum: type[E], name: str) -> Enum:
+    """Store a StrEnum as its value in a VARCHAR with a CHECK constraint (no Postgres ENUM type,
+    so adding a value is a plain migration)."""
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=32,
+        values_callable=lambda members: [member.value for member in members],
+    )

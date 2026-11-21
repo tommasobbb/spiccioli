@@ -1,8 +1,177 @@
-"""ORM models. Import every model here so Alembic autogenerate sees it.
+"""ORM models. Every model lives here, so Alembic autogenerate sees all of them.
 
-Empty for now: the tables of the data model arrive with the first feature.
+Names and meaning follow the data model on Notion (Modello dati). Money is
+numeric(19, 4) plus an ISO currency code; payment and booking dates are DATE.
 """
 
-from spiccioli.db.base import Base
+import datetime as dt
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
 
-__all__ = ["Base"]
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from spiccioli.db.base import Base, OwnedMixin, TimestampedMixin, enum_column
+from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
+from spiccioli.domain.bank_row import RowStatus
+from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
+from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
+
+AMOUNT = Numeric(19, 4)
+CURRENCY = String(3)
+
+
+class User(TimestampedMixin, Base):
+    __tablename__ = "users"
+
+    base_currency: Mapped[str] = mapped_column(CURRENCY, default="EUR")
+
+
+class Connection(OwnedMixin, Base):
+    """The permission given to a bank through a provider (collegamento)."""
+
+    __tablename__ = "connections"
+
+    provider: Mapped[str] = mapped_column(String(32))
+    institution: Mapped[str] = mapped_column(String(200))
+    country: Mapped[str] = mapped_column(String(2))
+    status: Mapped[ConnectionStatus] = mapped_column(
+        enum_column(ConnectionStatus, "connection_status")
+    )
+    auth_state: Mapped[str | None] = mapped_column(String(64), unique=True)
+    encrypted_session: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_synced_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    cutoff_date: Mapped[dt.date | None] = mapped_column(Date)  # import from here on
+
+    accounts: Mapped[list[Account]] = relationship(back_populates="connection")
+
+
+class Account(OwnedMixin, Base):
+    __tablename__ = "accounts"
+    __table_args__ = (
+        Index(
+            "uq_accounts_user_id_identification_hash",
+            "user_id",
+            "identification_hash",
+            unique=True,
+            postgresql_where=text("identification_hash IS NOT NULL"),
+        ),
+    )
+
+    connection_id: Mapped[UUID | None] = mapped_column(ForeignKey("connections.id"), index=True)
+    identification_hash: Mapped[str | None] = mapped_column(String(128))  # stable across renewals
+    provider_uid: Mapped[str | None] = mapped_column(String(128))  # changes at every renewal
+    name: Mapped[str] = mapped_column(String(200))
+    type: Mapped[AccountType] = mapped_column(enum_column(AccountType, "account_type"))
+    feed: Mapped[Feed] = mapped_column(enum_column(Feed, "account_feed"))
+    currency: Mapped[str] = mapped_column(CURRENCY)
+
+    connection: Mapped[Connection | None] = relationship(back_populates="accounts")
+
+
+class BalanceSnapshot(OwnedMixin, Base):
+    __tablename__ = "balance_snapshots"
+
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(AMOUNT)
+    currency: Mapped[str] = mapped_column(CURRENCY)
+    balance_type: Mapped[BalanceType] = mapped_column(enum_column(BalanceType, "balance_type"))
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SourceRecord(OwnedMixin, Base):
+    """A row exactly as the source sent it. Stays on the server."""
+
+    __tablename__ = "source_records"
+    __table_args__ = (
+        Index("uq_source_records_account_id_fingerprint", "account_id", "fingerprint", unique=True),
+        Index(
+            "uq_source_records_account_id_entry_reference",
+            "account_id",
+            "entry_reference",
+            unique=True,
+            postgresql_where=text("entry_reference IS NOT NULL"),
+        ),
+    )
+
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    entry_reference: Mapped[str | None] = mapped_column(String(128))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[RowStatus] = mapped_column(enum_column(RowStatus, "source_record_status"))
+    first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Movement(OwnedMixin, Base):
+    """The fact on the account. Facts from the source are never edited by the user."""
+
+    __tablename__ = "movements"
+    __table_args__ = (
+        Index("ix_movements_account_id_status", "account_id", "status"),
+        Index("ix_movements_user_id_date", "user_id", "date"),
+    )
+
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    source_record_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("source_records.id"), index=True
+    )
+    date: Mapped[dt.date] = mapped_column(Date)  # when I paid
+    booking_date: Mapped[dt.date | None] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(AMOUNT)  # in the account currency, signed
+    currency: Mapped[str] = mapped_column(CURRENCY)
+    original_amount: Mapped[Decimal | None] = mapped_column(AMOUNT)
+    original_currency: Mapped[str | None] = mapped_column(CURRENCY)
+    base_amount: Mapped[Decimal] = mapped_column(AMOUNT)  # in the user's base currency
+    counterparty: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(String(200))  # the only field the user writes
+    status: Mapped[MovementStatus] = mapped_column(enum_column(MovementStatus, "movement_status"))
+    origin: Mapped[Origin] = mapped_column(enum_column(Origin, "movement_origin"))
+    review: Mapped[Review] = mapped_column(enum_column(Review, "movement_review"))
+    merged_into: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
+    transfer_with: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
+
+    splits: Mapped[list[Split]] = relationship(back_populates="movement")
+
+
+class Split(OwnedMixin, Base):
+    """What a piece of a movement means to me. Category, event, person... come with features."""
+
+    __tablename__ = "splits"
+
+    movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(AMOUNT)
+    currency: Mapped[str] = mapped_column(CURRENCY)
+    kind: Mapped[SplitKind | None] = mapped_column(enum_column(SplitKind, "split_kind"))
+    classified_by: Mapped[ClassifiedBy] = mapped_column(
+        enum_column(ClassifiedBy, "split_classified_by")
+    )
+
+    movement: Mapped[Movement] = relationship(back_populates="splits")
+
+
+class SyncRun(OwnedMixin, Base):
+    """Every sync attempt, run or blocked. Fetches count toward the daily bank limit."""
+
+    __tablename__ = "sync_runs"
+    __table_args__ = (
+        Index("ix_sync_runs_connection_id_started_at", "connection_id", "started_at"),
+    )
+
+    connection_id: Mapped[UUID] = mapped_column(ForeignKey("connections.id"))
+    trigger: Mapped[SyncTrigger] = mapped_column(enum_column(SyncTrigger, "sync_trigger"))
+    outcome: Mapped[SyncOutcome] = mapped_column(enum_column(SyncOutcome, "sync_outcome"))
+    block: Mapped[SyncBlock | None] = mapped_column(enum_column(SyncBlock, "sync_block"))
+    fetched: Mapped[bool]  # did it call the bank? only these count toward the limit
+    error: Mapped[str | None] = mapped_column(String(200))  # never contains bank data
+    date_from: Mapped[dt.date | None] = mapped_column(Date)
+    new_movements: Mapped[int] = mapped_column(Integer, default=0)
+    updated_movements: Mapped[int] = mapped_column(Integer, default=0)
+    removed_movements: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_rows: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

@@ -22,6 +22,12 @@ class SyncTrigger(StrEnum):
     SCHEDULED = "scheduled"  # background job
 
 
+class SyncOutcome(StrEnum):
+    SUCCESS = "success"
+    BLOCKED = "blocked"  # not run: see SyncBlock
+    FAILED = "failed"  # the bank call failed
+
+
 class SyncBlock(StrEnum):
     CONSENT_EXPIRED = "consent_expired"
     DAILY_LIMIT_REACHED = "daily_limit_reached"

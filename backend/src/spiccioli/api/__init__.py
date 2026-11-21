@@ -2,7 +2,9 @@
 
 from fastapi import APIRouter
 
-from spiccioli.api import health
+from spiccioli.api import accounts, connections, health
 
 api_router = APIRouter(prefix="/v1")
 api_router.include_router(health.router)
+api_router.include_router(connections.router)
+api_router.include_router(accounts.router)
