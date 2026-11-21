@@ -1,6 +1,10 @@
 import Foundation
 import SpiccioliCore
 
+// Foundation also brings the Objective-C runtime's `Category`: a name declared in this module
+// wins over both imports.
+typealias Category = SpiccioliCore.Category
+
 // Generated API types → public models. Every string from the server is validated here, once.
 
 extension Components.Schemas.ConnectionOut {
@@ -77,11 +81,14 @@ extension Components.Schemas.ChangesOut {
         for row in accounts { parsedAccounts.append(try row.model()) }
         var parsedBalances: [Synced<BalanceSnapshot>] = []
         for row in balances { parsedBalances.append(try row.model()) }
+        var parsedCategories: [Synced<Category>] = []
+        for row in categories { parsedCategories.append(try row.model()) }
         var parsedMovements: [Synced<MovementBlock>] = []
         for row in movements { parsedMovements.append(try row.model()) }
         return ChangePage(
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
-            accounts: parsedAccounts, balances: parsedBalances, movements: parsedMovements)
+            accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
+            movements: parsedMovements)
     }
 }
 
@@ -118,6 +125,18 @@ extension Components.Schemas.SyncedBalance {
     }
 }
 
+extension Components.Schemas.SyncedCategory {
+    func model() throws(APIError) -> Synced<Category> {
+        Synced(
+            Category(
+                id: try parseID(id),
+                parentID: try parentId.map { (value) throws(APIError) in try parseID(value) },
+                kind: try mirror(kind), key: key, name: name, position: position,
+                archivedAt: archivedAt),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
 extension Components.Schemas.SyncedMovement {
     func model() throws(APIError) -> Synced<MovementBlock> {
         var original: Money?
@@ -150,7 +169,10 @@ extension Components.Schemas.SyncedMovement {
                 Split(
                     id: try parseID(split.id), amount: try parseMoney(split.amount, split.currency),
                     kind: try split.kind.map { (value) throws(APIError) in try mirror(value) },
-                    classifiedBy: try mirror(split.classifiedBy)))
+                    classifiedBy: try mirror(split.classifiedBy),
+                    categoryID: try split.categoryId.map { (value) throws(APIError) in
+                        try parseID(value)
+                    }))
         }
         return Synced(
             MovementBlock(
@@ -188,8 +210,16 @@ extension Mutation {
                         .init(
                             id: apiID(split.id), amount: split.amount.amount.description,
                             kind: split.kind.map(mirrorKnown),
-                            classifiedBy: mirrorKnown(split.classifiedBy))
+                            classifiedBy: mirrorKnown(split.classifiedBy),
+                            categoryId: split.categoryID.map(apiID))
                     }))
+        case .upsertCategory(let id, let category):
+            .upsertCategory(
+                .init(
+                    _type: .upsertCategory, id: apiID(id), categoryId: apiID(category.id),
+                    parentId: category.parentID.map(apiID), kind: mirrorKnown(category.kind),
+                    name: category.name, position: category.position,
+                    archived: category.isArchived))
         }
     }
 }

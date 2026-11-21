@@ -5,6 +5,10 @@ import SpiccioliAPI
 import SpiccioliCore
 import Testing
 
+// Foundation also brings the Objective-C runtime's `Category`: a name declared in this module
+// wins over both imports.
+typealias Category = SpiccioliCore.Category
+
 /// Answers every request with the same canned response, and lets the test inspect the request.
 private struct CannedTransport: ClientTransport {
     let status: Int
@@ -102,6 +106,16 @@ private let changesJSON = """
         "amount": "1234.56", "currency": "EUR", "balance_type": "booked",
         "observed_at": "2026-11-21T12:00:00Z", "version": 3, "deleted_at": null
       }],
+      "categories": [{
+        "id": "019aa1c2-0000-7000-8000-0000000000e1", "parent_id": null, "kind": "expense",
+        "key": "eating_out", "name": null, "position": 2, "archived_at": null,
+        "version": 1, "deleted_at": null
+      }, {
+        "id": "019aa1c2-0000-7000-8000-0000000000e2",
+        "parent_id": "019aa1c2-0000-7000-8000-0000000000e1", "kind": "expense",
+        "key": null, "name": "Pizza", "position": 0, "archived_at": "2026-11-20T10:00:00Z",
+        "version": 4, "deleted_at": null
+      }],
       "movements": [{
         "id": "019aa1c2-0000-7000-8000-000000000001",
         "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
@@ -114,7 +128,8 @@ private let changesJSON = """
         "merged_into": null, "transfer_with": null, "created_at": "2026-11-02T08:00:00Z",
         "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "-30.00", "currency": "USD",
-           "kind": "expense", "classified_by": "user"},
+           "kind": "expense", "classified_by": "user",
+           "category_id": "019aa1c2-0000-7000-8000-0000000000e2"},
           {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-2.10", "currency": "USD",
            "kind": null, "classified_by": "user"}
         ],
@@ -162,6 +177,55 @@ struct SpiccioliClientSyncTests {
                 try Money(parsing: "-2.10", currency: "USD"),
             ])
         #expect(block.value.splits.map(\.kind) == [.expense, nil])
+        #expect(
+            block.value.splits.map(\.categoryID) == [
+                UUID(uuidString: "019aa1c2-0000-7000-8000-0000000000e2"), nil,
+            ])
+    }
+
+    @Test func categoriesKeepTheirKeyOrName() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let categories = page.categories.map(\.value)
+        #expect(categories.map(\.key) == ["eating_out", nil])
+        #expect(categories.map(\.name) == [nil, "Pizza"])
+        #expect(categories[1].parentID == categories[0].id)
+        #expect(categories.map(\.isArchived) == [false, true])
+        #expect(page.categories.map(\.version) == [1, 4])
+    }
+
+    @Test func aCategoryIsPushedWhole() async throws {
+        let recorder = BodyRecorder()
+        let parent = UUID(uuidString: "019AA1C2-0000-7000-8000-0000000000E1")!
+        let pizza = Category(
+            id: UUID(), parentID: parent, kind: .expense, key: nil, name: "Pizza", position: 3,
+            archivedAt: Date())
+        let split = Split(
+            id: UUID(), amount: try Money(parsing: "-12.00", currency: "EUR"), kind: .expense,
+            classifiedBy: .user, categoryID: pizza.id)
+        let mutations: [Mutation] = [
+            .upsertCategory(id: UUID(), category: pizza),
+            .replaceSplits(id: UUID(), movementID: UUID(), baseSplitsVersion: 1, splits: [split]),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(sent[0]["type"] as? String == "upsert_category")
+        #expect(sent[0]["category_id"] as? String == pizza.id.uuidString.lowercased())
+        #expect(sent[0]["parent_id"] as? String == "019aa1c2-0000-7000-8000-0000000000e1")
+        #expect(sent[0]["kind"] as? String == "expense")
+        #expect(sent[0]["name"] as? String == "Pizza")
+        #expect(sent[0]["position"] as? Int == 3)
+        #expect(sent[0]["archived"] as? Bool == true)
+        let splits = try #require(sent[1]["splits"] as? [[String: Any]])
+        #expect(splits.first?["category_id"] as? String == pizza.id.uuidString.lowercased())
     }
 
     @Test func aDeletedRowSaysWhen() async throws {

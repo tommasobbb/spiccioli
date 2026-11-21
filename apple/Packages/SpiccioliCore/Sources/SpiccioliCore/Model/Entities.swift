@@ -124,11 +124,47 @@ public struct Split: Identifiable, Hashable, Sendable {
     /// Nil: not classified yet.
     public var kind: SplitKind?
     public var classifiedBy: ClassifiedBy
+    /// It must fit the kind: see `SplitKind.categoryKind`.
+    public var categoryID: UUID?
 
-    public init(id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy) {
+    public init(
+        id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
+        categoryID: UUID? = nil
+    ) {
         self.id = id
         self.amount = amount
         self.kind = kind
         self.classifiedBy = classifiedBy
+        self.categoryID = categoryID
+    }
+}
+
+/// A category of expenses or of income (categoria), at most two levels deep.
+/// Default ones have a fixed `key` and no `name` until renamed: the app translates the key.
+/// Categories are archived, never deleted: splits keep pointing to them.
+public struct Category: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var parentID: UUID?
+    /// Fixed once the category exists.
+    public let kind: CategoryKind
+    public let key: String?
+    public var name: String?
+    /// Order among siblings.
+    public var position: Int
+    public var archivedAt: Date?
+
+    public var isArchived: Bool { archivedAt != nil }
+
+    public init(
+        id: UUID, parentID: UUID?, kind: CategoryKind, key: String?, name: String?,
+        position: Int, archivedAt: Date?
+    ) {
+        self.id = id
+        self.parentID = parentID
+        self.kind = kind
+        self.key = key
+        self.name = name
+        self.position = position
+        self.archivedAt = archivedAt
     }
 }

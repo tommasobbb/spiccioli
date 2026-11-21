@@ -2,10 +2,10 @@ import Foundation
 import GRDB
 import SpiccioliCore
 
-// Edits waiting for the server, oldest first. A newer edit of the same kind on the same movement
-// replaces the older one (each mutation sets a value: only the last one matters). A new split
-// block keeps the base of the one it replaces: it was built on top of that edit, not on a newer
-// server block.
+// Edits waiting for the server, oldest first. A newer edit of the same kind on the same target
+// (a movement, a category) replaces the older one (each mutation sets a value: only the last
+// one matters). A new split block keeps the base of the one it replaces: it was built on top of
+// that edit, not on a newer server block.
 enum Outbox {
     static func all(_ db: Database) throws -> [Mutation] {
         try Row.fetchAll(db, sql: "SELECT * FROM outbox ORDER BY seq").map(mutation(from:))
@@ -13,12 +13,19 @@ enum Outbox {
 
     static func enqueue(_ mutation: Mutation, _ db: Database) throws {
         let kind = Kind(mutation)
+        let (targetKind, targetID) = target(of: mutation)
         try db.execute(
-            sql: "DELETE FROM outbox WHERE movement_id = ? AND kind = ?",
-            arguments: [mutation.movementID, kind.rawValue])
+            sql: "DELETE FROM outbox WHERE target_kind = ? AND target_id = ? AND kind = ?",
+            arguments: [targetKind, targetID, kind.rawValue])
         try db.execute(
-            sql: "INSERT INTO outbox (id, movement_id, kind, payload) VALUES (?, ?, ?, ?)",
-            arguments: [mutation.id, mutation.movementID, kind.rawValue, try payload(of: mutation)])
+            sql: """
+                INSERT INTO outbox (id, target_kind, target_id, kind, payload)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                mutation.id, targetKind, targetID, kind.rawValue, try payload(of: mutation),
+            ]
+        )
     }
 
     /// The base for a new split block: the pending block's, or the server's.
@@ -51,8 +58,9 @@ enum Outbox {
 
     private static func pendingSplits(movementID: UUID, _ db: Database) throws -> Mutation? {
         try Row.fetchOne(
-            db, sql: "SELECT * FROM outbox WHERE movement_id = ? AND kind = ?",
-            arguments: [movementID, Kind.replaceSplits.rawValue]
+            db,
+            sql: "SELECT * FROM outbox WHERE target_kind = ? AND target_id = ? AND kind = ?",
+            arguments: [TargetKind.movement, movementID, Kind.replaceSplits.rawValue]
         ).map(mutation(from:))
     }
 
@@ -62,22 +70,39 @@ enum Outbox {
         case setTitle = "set_title"
         case setReview = "set_review"
         case replaceSplits = "replace_splits"
+        case upsertCategory = "upsert_category"
 
         init(_ mutation: Mutation) {
             switch mutation {
             case .setTitle: self = .setTitle
             case .setReview: self = .setReview
             case .replaceSplits: self = .replaceSplits
+            case .upsertCategory: self = .upsertCategory
             }
         }
     }
 
+    /// `outbox.target_kind`.
+    private enum TargetKind {
+        static let movement = "movement"
+        static let category = "category"
+    }
+
+    private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
+        switch mutation.target {
+        case .movement(let id): (TargetKind.movement, id)
+        case .category(let id): (TargetKind.category, id)
+        }
+    }
+
     /// The JSON in `outbox.payload`. Amounts are strings, like everywhere else.
+    /// New fields are optional, so payloads written by an older version still decode.
     private struct Payload: Codable {
         var title: String?
         var review: String?
         var baseSplitsVersion: Int64?
         var splits: [SplitPayload]?
+        var category: CategoryPayload?
     }
 
     private struct SplitPayload: Codable {
@@ -86,6 +111,16 @@ enum Outbox {
         var currency: String
         var kind: String?
         var classifiedBy: String
+        var categoryID: UUID?
+    }
+
+    private struct CategoryPayload: Codable {
+        var parentID: UUID?
+        var kind: String
+        var key: String?
+        var name: String?
+        var position: Int
+        var archivedAt: Date?
     }
 
     private static func payload(of mutation: Mutation) throws -> String {
@@ -100,34 +135,49 @@ enum Outbox {
             payload.splits = splits.map {
                 SplitPayload(
                     id: $0.id, amount: text($0.amount.amount), currency: $0.amount.currency,
-                    kind: $0.kind?.rawValue, classifiedBy: $0.classifiedBy.rawValue)
+                    kind: $0.kind?.rawValue, classifiedBy: $0.classifiedBy.rawValue,
+                    categoryID: $0.categoryID)
             }
+        case .upsertCategory(_, let category):
+            payload.category = CategoryPayload(
+                parentID: category.parentID, kind: category.kind.rawValue, key: category.key,
+                name: category.name, position: category.position, archivedAt: category.archivedAt)
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
 
     private static func mutation(from row: Row) throws -> Mutation {
         let id: UUID = try row.value("id")
-        let movementID: UUID = try row.value("movement_id")
+        let targetID: UUID = try row.value("target_id")
         let json: String = try row.value("payload")
         guard let kind = Kind(rawValue: try row.value("kind")),
             let payload = try? JSONDecoder().decode(Payload.self, from: Data(json.utf8))
         else { throw StoreError.corrupt(column: "payload") }
         switch kind {
         case .setTitle:
-            return .setTitle(id: id, movementID: movementID, title: payload.title)
+            return .setTitle(id: id, movementID: targetID, title: payload.title)
         case .setReview:
             guard let review = payload.review.flatMap(Review.init(rawValue:)) else {
                 throw StoreError.corrupt(column: "payload")
             }
-            return .setReview(id: id, movementID: movementID, review: review)
+            return .setReview(id: id, movementID: targetID, review: review)
         case .replaceSplits:
             guard let base = payload.baseSplitsVersion, let splits = payload.splits else {
                 throw StoreError.corrupt(column: "payload")
             }
             return .replaceSplits(
-                id: id, movementID: movementID, baseSplitsVersion: base,
+                id: id, movementID: targetID, baseSplitsVersion: base,
                 splits: try splits.map(split(from:)))
+        case .upsertCategory:
+            guard let category = payload.category,
+                let categoryKind = CategoryKind(rawValue: category.kind)
+            else { throw StoreError.corrupt(column: "payload") }
+            return .upsertCategory(
+                id: id,
+                category: Category(
+                    id: targetID, parentID: category.parentID, kind: categoryKind,
+                    key: category.key, name: category.name, position: category.position,
+                    archivedAt: category.archivedAt))
         }
     }
 
@@ -141,6 +191,8 @@ enum Outbox {
             }
             return kind
         }
-        return Split(id: payload.id, amount: amount, kind: kind, classifiedBy: classifiedBy)
+        return Split(
+            id: payload.id, amount: amount, kind: kind, classifiedBy: classifiedBy,
+            categoryID: payload.categoryID)
     }
 }

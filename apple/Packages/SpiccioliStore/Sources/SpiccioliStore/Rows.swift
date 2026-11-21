@@ -2,6 +2,10 @@ import Foundation
 import GRDB
 import SpiccioliCore
 
+// Foundation also brings the Objective-C runtime's `Category`: a name declared in this module
+// wins over both imports.
+typealias Category = SpiccioliCore.Category
+
 // Core values ↔ database rows. Written by hand so every column is explicit.
 
 enum StoreError: Error, Equatable, Sendable {
@@ -9,6 +13,9 @@ enum StoreError: Error, Equatable, Sendable {
     case corrupt(column: String)
     case movementNotFound
     case invalidSplits(SplitsError)
+    case categoryNotFound
+    case invalidCategory(CategoryError)
+    case invalidClassification(ClassificationError)
 }
 
 extension Row {
@@ -119,6 +126,29 @@ extension BalanceSnapshot {
     }
 }
 
+extension Category {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), parentID: row["parent_id"], kind: try row.mirror("kind"),
+            key: row["key"], name: row["name"], position: try row.value("position"),
+            archivedAt: row["archived_at"])
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO categories
+                (id, parent_id, kind, key, name, position, archived_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [id, parentID, kind.rawValue, key, name, position, archivedAt])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [Category] {
+        try Row.fetchAll(db, sql: "SELECT * FROM categories").map(Category.init(row:))
+    }
+}
+
 extension Movement {
     init(row: Row) throws {
         self.init(
@@ -139,7 +169,8 @@ extension Split {
     init(row: Row) throws {
         self.init(
             id: try row.value("id"), amount: try row.money("amount", "currency"),
-            kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"))
+            kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"),
+            categoryID: row["category_id"])
     }
 }
 
@@ -180,12 +211,13 @@ extension MovementBlock {
             try db.execute(
                 sql: """
                     INSERT INTO splits
-                    (id, movement_id, position, amount, currency, kind, classified_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (id, movement_id, position, amount, currency, kind, classified_by,
+                     category_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     split.id, m.id, position, text(split.amount.amount), split.amount.currency,
-                    split.kind?.rawValue, split.classifiedBy.rawValue,
+                    split.kind?.rawValue, split.classifiedBy.rawValue, split.categoryID,
                 ])
         }
     }

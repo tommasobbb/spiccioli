@@ -21,6 +21,11 @@ public enum SplitKind: String, Sendable, CaseIterable {
     case expense, income, transfer, refund
 }
 
+/// Whether a category is for expenses or for income.
+public enum CategoryKind: String, Sendable, CaseIterable {
+    case expense, income
+}
+
 /// Who classified a split. Rules and suggestions change only `.auto` splits (rule 3).
 public enum ClassifiedBy: String, Sendable, CaseIterable {
     case auto, user

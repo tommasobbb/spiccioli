@@ -13,6 +13,7 @@ actor FakeServer: ChangesRemote {
     private var version: Int64 = 1
     private let accounts = [cash()]  // version 1
     private var blocks: [UUID: Synced<MovementBlock>] = [:]
+    private var categories: [UUID: Synced<Category>] = [:]
     private(set) var pushes: [[Mutation]] = []
     private(set) var pulls = 0
     private var offline = false
@@ -35,7 +36,15 @@ actor FakeServer: ChangesRemote {
         return block
     }
 
+    @discardableResult
+    func seed(_ category: Category) -> Category {
+        version += 1
+        categories[category.id] = Synced(category, version: version, deletedAt: nil)
+        return category
+    }
+
     func block(_ id: UUID) -> MovementBlock? { blocks[id]?.value }
+    func category(_ id: UUID) -> Category? { categories[id]?.value }
 
     /// Another device changes the movement.
     func editElsewhere(_ id: UUID, _ edit: @Sendable (inout MovementBlock) -> Void) {
@@ -51,14 +60,18 @@ actor FakeServer: ChangesRemote {
         pulls += 1
         if let beforePull { try await beforePull() }
         if offline { throw URLError(.notConnectedToInternet) }
-        let versions = Set(accounts.map(\.version) + blocks.values.map(\.version))
-            .filter { $0 > since }.sorted()
+        let versions = Set(
+            accounts.map(\.version) + blocks.values.map(\.version)
+                + categories.values.map(\.version)
+        )
+        .filter { $0 > since }.sorted()
         var taken: [Int64] = []
         var rows = 0
         for version in versions {
             let count =
                 accounts.count { $0.version == version }
                 + blocks.values.count { $0.version == version }
+                + categories.values.count { $0.version == version }
             if !taken.isEmpty && rows + count > limit { break }
             taken.append(version)
             rows += count
@@ -67,6 +80,7 @@ actor FakeServer: ChangesRemote {
         return ChangePage(
             until: taken.last ?? since, hasMore: taken.count < versions.count,
             accounts: accounts.filter { included.contains($0.version) },
+            categories: categories.values.filter { included.contains($0.version) },
             movements: blocks.values.filter { included.contains($0.version) }
                 .sorted { $0.version < $1.version })
     }
@@ -86,11 +100,26 @@ actor FakeServer: ChangesRemote {
     }
 
     private func apply(_ mutation: Mutation, stamp: Int64) -> MutationResult {
-        guard var block = blocks[mutation.movementID]?.value else {
+        if case .upsertCategory(_, var category) = mutation {
+            do {
+                try category.check(among: categories.values.map(\.value))
+            } catch {
+                return MutationResult(
+                    id: mutation.id, outcome: .rejected, rejection: error.rawValue)
+            }
+            category.archivedAt = category.isArchived ? Date(timeIntervalSince1970: 0) : nil
+            categories[category.id] = Synced(category, version: stamp, deletedAt: nil)
+            return MutationResult(id: mutation.id, outcome: .applied)
+        }
+        guard let movementID = mutation.movementID, var block = blocks[movementID]?.value else {
             return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
         }
         var splitsVersion: Int64?
         if case .replaceSplits(_, _, let base, let splits) = mutation {
+            if splits.contains(where: { $0.categoryID.map { categories[$0] == nil } ?? false }) {
+                return MutationResult(
+                    id: mutation.id, outcome: .rejected, rejection: "category_not_found")
+            }
             if splits == block.splits {  // the same block sent again
                 return MutationResult(
                     id: mutation.id, outcome: .applied, splitsVersion: block.splitsVersion)
@@ -265,5 +294,50 @@ struct SyncEngineTests {
         #expect(reports == [SyncReport(applied: 1), SyncReport(applied: 1)])
         #expect(await server.pushes.count == 1)
         #expect(await server.pulls == 2)  // the first sync, and one for both of these
+    }
+}
+
+@Suite("SyncEngine with categories")
+struct CategorySyncTests {
+    @Test func aCategoryCreatedOfflineClassifiesAMovementOnTheOtherDevice() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let eatingOut = await server.seed(category(nil, key: "eating_out"))
+        let (phone, phoneEngine) = try device(server)
+        let (mac, macEngine) = try device(server)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+        await server.goOffline()
+
+        let pizza = try phone.createCategory(name: "Pizza", kind: .expense, parentID: eatingOut.id)
+        let splits = try #require(try phone.movementBlocks().first)
+            .classified(as: .expense, category: pizza)
+        try phone.replaceSplits(splits, movementID: block.id)
+        await server.goOnline()
+        let report = try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        #expect(report == SyncReport(applied: 2, dropped: 0))
+        #expect(try mac.categories().first { $0.id == pizza.id }?.name == "Pizza")
+        #expect(try mac.movementBlocks().first?.splits.first?.categoryID == pizza.id)
+        #expect(try phone.pendingEditCount() == 0)
+    }
+
+    @Test func aRenameOnOneDeviceArrivesOnTheOther() async throws {
+        let server = FakeServer()
+        let groceries = await server.seed(category(nil, key: "groceries"))
+        let (phone, phoneEngine) = try device(server)
+        let (mac, macEngine) = try device(server)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        var renamed = groceries
+        renamed.name = "Supermercato"
+        try phone.updateCategory(renamed)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        #expect(try mac.categories().map(\.name) == ["Supermercato"])
+        #expect(try mac.categories().map(\.key) == ["groceries"])
     }
 }
