@@ -1,0 +1,269 @@
+import Foundation
+import SpiccioliCore
+import Testing
+
+@testable import SpiccioliStore
+
+// MARK: - A server in memory
+
+/// Behaves like `GET`/`POST /v1/changes`: one version per write, pages cut between versions,
+/// edits are "set this value", a split block built on an old version is a conflict, and the
+/// same block sent twice is applied once.
+actor FakeServer: ChangesRemote {
+    private var version: Int64 = 1
+    private let accounts = [cash()]  // version 1
+    private var blocks: [UUID: Synced<MovementBlock>] = [:]
+    private(set) var pushes: [[Mutation]] = []
+    private(set) var pulls = 0
+    private var offline = false
+    private var loseNextResponse = false
+    private var beforePull: (@Sendable () async throws -> Void)?
+
+    func goOffline() { offline = true }
+    func goOnline() { offline = false }
+    /// The next push is applied, then the answer never reaches the device.
+    func loseTheNextResponse() { loseNextResponse = true }
+    /// Runs when a pull arrives, before answering: e.g. the user edits meanwhile.
+    func onPull(_ hook: @escaping @Sendable () async throws -> Void) { beforePull = hook }
+
+    @discardableResult
+    func seed(_ block: MovementBlock) -> MovementBlock {
+        version += 1
+        var block = block
+        block.splitsVersion = version
+        blocks[block.id] = Synced(block, version: version, deletedAt: nil)
+        return block
+    }
+
+    func block(_ id: UUID) -> MovementBlock? { blocks[id]?.value }
+
+    /// Another device changes the movement.
+    func editElsewhere(_ id: UUID, _ edit: @Sendable (inout MovementBlock) -> Void) {
+        guard var block = blocks[id]?.value else { return }
+        let before = block.splits
+        edit(&block)
+        version += 1
+        if block.splits != before { block.splitsVersion = version }
+        blocks[id] = Synced(block, version: version, deletedAt: nil)
+    }
+
+    func changes(since: Int64, limit: Int) async throws -> ChangePage {
+        pulls += 1
+        if let beforePull { try await beforePull() }
+        if offline { throw URLError(.notConnectedToInternet) }
+        let versions = Set(accounts.map(\.version) + blocks.values.map(\.version))
+            .filter { $0 > since }.sorted()
+        var taken: [Int64] = []
+        var rows = 0
+        for version in versions {
+            let count =
+                accounts.count { $0.version == version }
+                + blocks.values.count { $0.version == version }
+            if !taken.isEmpty && rows + count > limit { break }
+            taken.append(version)
+            rows += count
+        }
+        let included = Set(taken)
+        return ChangePage(
+            until: taken.last ?? since, hasMore: taken.count < versions.count,
+            accounts: accounts.filter { included.contains($0.version) },
+            movements: blocks.values.filter { included.contains($0.version) }
+                .sorted { $0.version < $1.version })
+    }
+
+    func push(_ mutations: [Mutation]) async throws -> [MutationResult] {
+        if offline { throw URLError(.notConnectedToInternet) }
+        pushes.append(mutations)
+        let stamp = version + 1  // one version per batch, like one transaction on the server
+        var results: [MutationResult] = []
+        for mutation in mutations { results.append(apply(mutation, stamp: stamp)) }
+        if results.contains(where: { $0.outcome == .applied }) { version = stamp }
+        if loseNextResponse {
+            loseNextResponse = false
+            throw URLError(.networkConnectionLost)
+        }
+        return results
+    }
+
+    private func apply(_ mutation: Mutation, stamp: Int64) -> MutationResult {
+        guard var block = blocks[mutation.movementID]?.value else {
+            return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+        }
+        var splitsVersion: Int64?
+        if case .replaceSplits(_, _, let base, let splits) = mutation {
+            if splits == block.splits {  // the same block sent again
+                return MutationResult(
+                    id: mutation.id, outcome: .applied, splitsVersion: block.splitsVersion)
+            }
+            guard base == block.splitsVersion else {
+                return MutationResult(id: mutation.id, outcome: .conflict)
+            }
+            splitsVersion = stamp
+        }
+        block = block.applying(mutation)
+        if let splitsVersion { block.splitsVersion = splitsVersion }
+        blocks[block.id] = Synced(block, version: stamp, deletedAt: nil)
+        return MutationResult(id: mutation.id, outcome: .applied, splitsVersion: splitsVersion)
+    }
+}
+
+/// Always says "there is more" without moving on.
+private struct StuckServer: ChangesRemote {
+    func changes(since: Int64, limit: Int) async throws -> ChangePage {
+        ChangePage(until: since, hasMore: true)
+    }
+    func push(_ mutations: [Mutation]) async throws -> [MutationResult] { [] }
+}
+
+/// A device: its own store, talking to the shared server.
+private func device(_ server: FakeServer, pageSize: Int = 500) throws -> (LocalStore, SyncEngine) {
+    let store = try LocalStore.inMemory()
+    return (store, SyncEngine(store: store, remote: server, pageSize: pageSize))
+}
+
+// MARK: - Tests
+
+@Suite("SyncEngine")
+struct SyncEngineTests {
+    @Test func anOfflineEditReachesTheServerAtTheNextSync() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        await server.goOffline()
+
+        try store.setTitle("Colazione", movementID: block.id)
+        await #expect(throws: URLError.self) { try await engine.sync() }
+        await server.goOnline()
+        let report = try await engine.sync()
+
+        #expect(report == SyncReport(applied: 1, dropped: 0))
+        #expect(await server.block(block.id)?.movement.title == "Colazione")
+        #expect(try store.pendingEditCount() == 0)
+        #expect(try stored(store, block.id)?.movement.title == "Colazione")
+    }
+
+    @Test func anEditOnOneDeviceArrivesOnTheOther() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (phone, phoneEngine) = try device(server)
+        let (mac, macEngine) = try device(server)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        try phone.setTitle("Colazione", movementID: block.id)
+        try phone.setReview(.seen, movementID: block.id)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        let onMac = try #require(try mac.movementBlocks().first)
+        #expect(onMac.movement.title == "Colazione")
+        #expect(onMac.movement.review == .seen)
+    }
+
+    @Test func splitsChangedOnAnotherDeviceWinAndOurEditIsDropped() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        let macSplits = [split("-1.00"), split("-0.20", kind: .refund)]
+        await server.editElsewhere(block.id) { $0.splits = macSplits }
+
+        try store.replaceSplits([split("-0.60"), split("-0.60")], movementID: block.id)
+        let report = try await engine.sync()
+
+        #expect(report == SyncReport(applied: 0, dropped: 1))
+        #expect(try store.movementBlocks().first?.splits == macSplits)
+        #expect(try store.pendingEditCount() == 0)
+    }
+
+    @Test func aLostAnswerIsSafeToSendAgain() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        try store.setTitle("Colazione", movementID: block.id)
+        try store.replaceSplits([split("-1.00"), split("-0.20")], movementID: block.id)
+        await server.loseTheNextResponse()
+
+        await #expect(throws: URLError.self) { try await engine.sync() }
+        #expect(try store.pendingEditCount() == 2)  // the device cannot know it arrived
+        let report = try await engine.sync()
+
+        let pushes = await server.pushes
+        #expect(pushes.count == 2)
+        #expect(pushes[0].map(\.id) == pushes[1].map(\.id))  // the same edits, sent again
+        #expect(report == SyncReport(applied: 2, dropped: 0))
+        let onServer = try #require(await server.block(block.id))
+        #expect(onServer.movement.title == "Colazione")
+        #expect(onServer.splits.map(\.amount) == [eur("-1.00"), eur("-0.20")])
+        #expect(try store.movementBlocks() == [onServer])
+    }
+
+    @Test func anEditMadeDuringThePullIsNotCoveredByIt() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        await server.editElsewhere(block.id) { $0.movement.title = "From the Mac" }
+        await server.onPull { try store.setTitle("Colazione", movementID: block.id) }
+
+        try await engine.sync()
+
+        #expect(try stored(store, block.id)?.movement.title == "From the Mac")
+        #expect(try store.movementBlocks().first?.movement.title == "Colazione")
+        #expect(try store.pendingEditCount() == 1)
+    }
+
+    @Test func offlineNothingIsLost() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        let version = try store.lastVersion()
+        try store.setTitle("Colazione", movementID: block.id)
+        await server.goOffline()
+
+        await #expect(throws: URLError.self) { try await engine.sync() }
+
+        #expect(try store.pendingEditCount() == 1)
+        #expect(try store.lastVersion() == version)
+        #expect(try store.movementBlocks().first?.movement.title == "Colazione")
+    }
+
+    @Test func everyPageArrives() async throws {
+        let server = FakeServer()
+        for _ in 0..<3 { await server.seed(coffee()) }  // with the account: versions 1...4
+        let (store, engine) = try device(server, pageSize: 2)
+
+        try await engine.sync()
+
+        #expect(await server.pulls == 2)
+        #expect(try store.movementBlocks().count == 3)
+        #expect(try store.accounts().count == 1)
+        #expect(try store.lastVersion() == 4)
+    }
+
+    @Test func aServerThatDoesNotMoveOnStopsTheSync() async throws {
+        let engine = SyncEngine(store: try LocalStore.inMemory(), remote: StuckServer())
+
+        await #expect(throws: SyncError.serverDidNotAdvance(since: 0)) { try await engine.sync() }
+    }
+
+    @Test func twoSyncsAtOnceRunOnce() async throws {
+        let server = FakeServer()
+        let block = await server.seed(coffee())
+        let (store, engine) = try device(server)
+        try await engine.sync()
+        try store.setTitle("Colazione", movementID: block.id)
+        await server.onPull { try await Task.sleep(for: .milliseconds(50)) }
+
+        async let first = engine.sync()
+        async let second = engine.sync()
+        let reports = try await [first, second]
+
+        #expect(reports == [SyncReport(applied: 1), SyncReport(applied: 1)])
+        #expect(await server.pushes.count == 1)
+        #expect(await server.pulls == 2)  // the first sync, and one for both of these
+    }
+}

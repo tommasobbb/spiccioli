@@ -1,0 +1,98 @@
+import Foundation
+import SpiccioliCore
+
+/// The server, as the sync needs it: `GET` and `POST /v1/changes`.
+///
+/// A protocol so the store does not know about HTTP: the app makes `SpiccioliClient` conform,
+/// tests use a fake server in memory.
+public protocol ChangesRemote: Sendable {
+    /// The rows changed after version `since`, at most about `limit` (a version is never split).
+    func changes(since: Int64, limit: Int) async throws -> ChangePage
+    /// This device's edits, in order. One result per edit.
+    func push(_ mutations: [Mutation]) async throws -> [MutationResult]
+}
+
+/// What one sync did with this device's edits.
+public struct SyncReport: Hashable, Sendable {
+    /// Edits the server took.
+    public var applied = 0
+    /// Edits the server refused (changed first on another device, or gone): the server's value
+    /// shows again.
+    public var dropped = 0
+
+    public init(applied: Int = 0, dropped: Int = 0) {
+        self.applied = applied
+        self.dropped = dropped
+    }
+}
+
+public enum SyncError: Error, Equatable, Sendable {
+    /// The server said there is more but did not move past `since`: stop instead of looping.
+    case serverDidNotAdvance(since: Int64)
+}
+
+/// Brings this device and the server level: first it sends the edits waiting in the outbox,
+/// then it downloads what changed since the last sync, page by page.
+///
+/// Safe to stop at any point: every page is stored with its version in one transaction, and
+/// every edit is "set this value", so the next sync resumes where this one stopped.
+public actor SyncEngine {
+    /// The most edits `POST /v1/changes` takes at once.
+    static let pushBatchSize = 500
+
+    private let store: LocalStore
+    private let remote: any ChangesRemote
+    private let pageSize: Int
+    /// The sync in progress: a second caller waits for it instead of starting another.
+    private var running: Task<SyncReport, any Error>?
+
+    public init(store: LocalStore, remote: any ChangesRemote, pageSize: Int = 500) {
+        self.store = store
+        self.remote = remote
+        self.pageSize = pageSize
+    }
+
+    /// Runs one sync, or joins the one already running. Throws if the server cannot be reached:
+    /// nothing is lost, edits stay in the outbox.
+    @discardableResult
+    public func sync() async throws -> SyncReport {
+        if let running { return try await running.value }
+        let task = Task {
+            defer { running = nil }
+            return try await run()
+        }
+        running = task
+        return try await task.value
+    }
+
+    private func run() async throws -> SyncReport {
+        let report = try await pushPending()
+        try await pullChanges()
+        return report
+    }
+
+    private func pushPending() async throws -> SyncReport {
+        var report = SyncReport()
+        let pending = try store.pendingMutations()
+        for start in stride(from: 0, to: pending.count, by: Self.pushBatchSize) {
+            let batch = Array(pending[start..<min(start + Self.pushBatchSize, pending.count)])
+            let results = try await remote.push(batch)
+            try store.acknowledge(pushed: batch, results: results)
+            for result in results {
+                if result.outcome == .applied { report.applied += 1 } else { report.dropped += 1 }
+            }
+        }
+        return report
+    }
+
+    private func pullChanges() async throws {
+        var since = try store.lastVersion()
+        while true {
+            let page = try await remote.changes(since: since, limit: pageSize)
+            try store.apply(page)
+            guard page.hasMore else { return }
+            guard page.until > since else { throw SyncError.serverDidNotAdvance(since: since) }
+            since = page.until
+        }
+    }
+}
