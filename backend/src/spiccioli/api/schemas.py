@@ -5,6 +5,7 @@ Amounts are strings ("-32.10"), never JSON numbers.
 
 import datetime as dt
 from decimal import Decimal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -19,6 +20,7 @@ from spiccioli.domain.movement import (
     SplitKind,
 )
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome
+from spiccioli.services.changes import Outcome, Rejection
 
 _CENT = Decimal("0.01")
 
@@ -172,6 +174,7 @@ class SyncedMovement(BaseModel):
     transfer_with: UUID | None
     created_at: dt.datetime
     splits: list[SyncedSplit]
+    splits_version: int = Field(description="Send it back as `base_splits_version`.")
     version: int
     deleted_at: dt.datetime | None
 
@@ -183,3 +186,58 @@ class ChangesOut(BaseModel):
     accounts: list[SyncedAccount]
     balances: list[SyncedBalance]
     movements: list[SyncedMovement]
+
+
+# --- device sync: POST /v1/changes -----------------------------------------------------------
+# Every mutation sets a value, so a batch sent twice does no harm. Results come in the same order.
+
+AmountIn = Annotated[str, Field(pattern=r"^-?\d{1,15}(\.\d{1,4})?$", examples=["-32.10"])]
+
+
+class SetTitleIn(BaseModel):
+    type: Literal["set_title"]
+    id: UUID
+    movement_id: UUID
+    title: str | None = Field(max_length=200)
+
+
+class SetReviewIn(BaseModel):
+    type: Literal["set_review"]
+    id: UUID
+    movement_id: UUID
+    review: Review
+
+
+class SplitIn(BaseModel):
+    id: UUID
+    amount: AmountIn
+    kind: SplitKind | None
+    classified_by: ClassifiedBy
+
+
+class ReplaceSplitsIn(BaseModel):
+    """The whole block: splits left out are removed. In the movement's currency."""
+
+    type: Literal["replace_splits"]
+    id: UUID
+    movement_id: UUID
+    base_splits_version: int
+    splits: list[SplitIn] = Field(min_length=1, max_length=100)
+
+
+MutationIn = Annotated[SetTitleIn | SetReviewIn | ReplaceSplitsIn, Field(discriminator="type")]
+
+
+class PushIn(BaseModel):
+    mutations: list[MutationIn] = Field(max_length=500)
+
+
+class MutationResultOut(BaseModel):
+    id: UUID
+    outcome: Outcome
+    rejection: Rejection | None
+    splits_version: int | None
+
+
+class PushOut(BaseModel):
+    results: list[MutationResultOut]

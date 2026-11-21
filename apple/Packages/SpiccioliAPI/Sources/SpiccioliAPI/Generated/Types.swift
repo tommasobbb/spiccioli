@@ -66,6 +66,15 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/changes`.
     /// - Remark: Generated from `#/paths//v1/changes/get(get_changes)`.
     func getChanges(_ input: Operations.GetChanges.Input) async throws -> Operations.GetChanges.Output
+    /// Push Changes
+    ///
+    /// Apply a device's edits in order. Each one is `applied`, a `conflict` (another device
+    /// changed it first: drop the edit, the next pull brings the winner) or `rejected` (it can never
+    /// apply: drop it). Sending the same batch again is safe.
+    ///
+    /// - Remark: HTTP `POST /v1/changes`.
+    /// - Remark: Generated from `#/paths//v1/changes/post(push_changes)`.
+    func pushChanges(_ input: Operations.PushChanges.Input) async throws -> Operations.PushChanges.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -195,6 +204,23 @@ extension APIProtocol {
         try await getChanges(Operations.GetChanges.Input(
             query: query,
             headers: headers
+        ))
+    }
+    /// Push Changes
+    ///
+    /// Apply a device's edits in order. Each one is `applied`, a `conflict` (another device
+    /// changed it first: drop the edit, the next pull brings the winner) or `rejected` (it can never
+    /// apply: drop it). Sending the same batch again is safe.
+    ///
+    /// - Remark: HTTP `POST /v1/changes`.
+    /// - Remark: Generated from `#/paths//v1/changes/post(push_changes)`.
+    internal func pushChanges(
+        headers: Operations.PushChanges.Input.Headers = .init(),
+        body: Operations.PushChanges.Input.Body
+    ) async throws -> Operations.PushChanges.Output {
+        try await pushChanges(Operations.PushChanges.Input(
+            headers: headers,
+            body: body
         ))
     }
 }

@@ -1,5 +1,7 @@
 """GET /v1/changes: the device sync contract."""
 
+from uuid import uuid7
+
 from fastapi.testclient import TestClient
 
 from spiccioli.domain.account import BalanceType
@@ -47,3 +49,74 @@ def test_asking_again_from_until_returns_nothing(
     assert again["until"] == until
     assert again["movements"] == []
     assert again["accounts"] == []
+
+
+def test_a_device_edits_and_the_next_pull_brings_it_back(
+    client: TestClient, provider: FakeProvider
+) -> None:
+    provider.transactions[FAKE_ACCOUNT.uid] = [sample_row("r1", "32.10", NOW.date(), "Esselunga")]
+    connect(client)
+    first = client.get("/v1/changes").json()
+    [movement] = first["movements"]
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "set_title",
+                    "id": str(uuid7()),
+                    "movement_id": movement["id"],
+                    "title": "Spesa",
+                },
+                {
+                    "type": "replace_splits",
+                    "id": str(uuid7()),
+                    "movement_id": movement["id"],
+                    "base_splits_version": movement["splits_version"],
+                    "splits": [
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-30.00",
+                            "kind": "expense",
+                            "classified_by": "user",
+                        },
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-2.10",
+                            "kind": "expense",
+                            "classified_by": "user",
+                        },
+                    ],
+                },
+            ]
+        },
+    ).json()
+    after = client.get("/v1/changes", params={"since": first["until"]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied", "applied"]
+    [edited] = after["movements"]
+    assert edited["title"] == "Spesa"
+    assert sorted(s["amount"] for s in edited["splits"]) == ["-2.10", "-30.00"]
+    assert edited["splits_version"] == pushed["results"][1]["splits_version"]
+
+
+def test_a_numeric_amount_is_refused(client: TestClient) -> None:
+    response = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "replace_splits",
+                    "id": str(uuid7()),
+                    "movement_id": str(uuid7()),
+                    "base_splits_version": 1,
+                    "splits": [
+                        {"id": str(uuid7()), "amount": -1.2, "kind": None, "classified_by": "user"}
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 422

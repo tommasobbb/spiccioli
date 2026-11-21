@@ -460,6 +460,41 @@ extension Components {
             case pending = "pending"
             case booked = "booked"
         }
+        /// - Remark: Generated from `#/components/schemas/MutationResultOut`.
+        internal struct MutationResultOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MutationResultOut/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MutationResultOut/outcome`.
+            internal var outcome: Components.Schemas.Outcome
+            /// - Remark: Generated from `#/components/schemas/MutationResultOut/rejection`.
+            internal var rejection: Components.Schemas.Rejection?
+            /// - Remark: Generated from `#/components/schemas/MutationResultOut/splits_version`.
+            internal var splitsVersion: Swift.Int?
+            /// Creates a new `MutationResultOut`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - outcome:
+            ///   - rejection:
+            ///   - splitsVersion:
+            internal init(
+                id: Swift.String,
+                outcome: Components.Schemas.Outcome,
+                rejection: Components.Schemas.Rejection? = nil,
+                splitsVersion: Swift.Int? = nil
+            ) {
+                self.id = id
+                self.outcome = outcome
+                self.rejection = rejection
+                self.splitsVersion = splitsVersion
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case outcome
+                case rejection
+                case splitsVersion = "splits_version"
+            }
+        }
         /// How a movement was born. Never changes, not even after reconciliation.
         ///
         /// - Remark: Generated from `#/components/schemas/Origin`.
@@ -468,11 +503,258 @@ extension Components {
             case manual = "manual"
             case generated = "generated"
         }
+        /// - Remark: Generated from `#/components/schemas/Outcome`.
+        internal enum Outcome: String, Codable, Hashable, Sendable, CaseIterable {
+            case applied = "applied"
+            case conflict = "conflict"
+            case rejected = "rejected"
+        }
+        /// - Remark: Generated from `#/components/schemas/PushIn`.
+        internal struct PushIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload`.
+            internal enum MutationsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
+                case replaceSplits(Components.Schemas.ReplaceSplitsIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetReviewIn`.
+                case setReview(Components.Schemas.SetReviewIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
+                case setTitle(Components.Schemas.SetTitleIn)
+                internal enum CodingKeys: String, CodingKey {
+                    case _type = "type"
+                }
+                internal init(from decoder: any Swift.Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    let discriminator = try container.decode(
+                        Swift.String.self,
+                        forKey: ._type
+                    )
+                    switch discriminator {
+                    case "replace_splits":
+                        self = .replaceSplits(try .init(from: decoder))
+                    case "set_review":
+                        self = .setReview(try .init(from: decoder))
+                    case "set_title":
+                        self = .setTitle(try .init(from: decoder))
+                    default:
+                        throw Swift.DecodingError.unknownOneOfDiscriminator(
+                            discriminatorKey: CodingKeys._type,
+                            discriminatorValue: discriminator,
+                            codingPath: decoder.codingPath
+                        )
+                    }
+                }
+                internal func encode(to encoder: any Swift.Encoder) throws {
+                    switch self {
+                    case let .replaceSplits(value):
+                        try value.encode(to: encoder)
+                    case let .setReview(value):
+                        try value.encode(to: encoder)
+                    case let .setTitle(value):
+                        try value.encode(to: encoder)
+                    }
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PushIn/mutations`.
+            internal typealias MutationsPayload = [Components.Schemas.PushIn.MutationsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/PushIn/mutations`.
+            internal var mutations: Components.Schemas.PushIn.MutationsPayload
+            /// Creates a new `PushIn`.
+            ///
+            /// - Parameters:
+            ///   - mutations:
+            internal init(mutations: Components.Schemas.PushIn.MutationsPayload) {
+                self.mutations = mutations
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mutations
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PushOut`.
+        internal struct PushOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PushOut/results`.
+            internal var results: [Components.Schemas.MutationResultOut]
+            /// Creates a new `PushOut`.
+            ///
+            /// - Parameters:
+            ///   - results:
+            internal init(results: [Components.Schemas.MutationResultOut]) {
+                self.results = results
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case results
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Rejection`.
+        internal enum Rejection: String, Codable, Hashable, Sendable, CaseIterable {
+            case notFound = "not_found"
+            case splitsDoNotAddUp = "splits_do_not_add_up"
+            case splitOfAnotherMovement = "split_of_another_movement"
+        }
+        /// The whole block: splits left out are removed. In the movement's currency.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn`.
+        internal struct ReplaceSplitsIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case replaceSplits = "replace_splits"
+            }
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/type`.
+            internal var _type: Components.Schemas.ReplaceSplitsIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/movement_id`.
+            internal var movementId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/base_splits_version`.
+            internal var baseSplitsVersion: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/ReplaceSplitsIn/splits`.
+            internal var splits: [Components.Schemas.SplitIn]
+            /// Creates a new `ReplaceSplitsIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            ///   - baseSplitsVersion:
+            ///   - splits:
+            internal init(
+                _type: Components.Schemas.ReplaceSplitsIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String,
+                baseSplitsVersion: Swift.Int,
+                splits: [Components.Schemas.SplitIn]
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+                self.baseSplitsVersion = baseSplitsVersion
+                self.splits = splits
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+                case baseSplitsVersion = "base_splits_version"
+                case splits
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Review`.
         internal enum Review: String, Codable, Hashable, Sendable, CaseIterable {
             case new = "new"
             case seen = "seen"
             case needsReview = "needs_review"
+        }
+        /// - Remark: Generated from `#/components/schemas/SetReviewIn`.
+        internal struct SetReviewIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetReviewIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case setReview = "set_review"
+            }
+            /// - Remark: Generated from `#/components/schemas/SetReviewIn/type`.
+            internal var _type: Components.Schemas.SetReviewIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/SetReviewIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetReviewIn/movement_id`.
+            internal var movementId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetReviewIn/review`.
+            internal var review: Components.Schemas.Review
+            /// Creates a new `SetReviewIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            ///   - review:
+            internal init(
+                _type: Components.Schemas.SetReviewIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String,
+                review: Components.Schemas.Review
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+                self.review = review
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+                case review
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SetTitleIn`.
+        internal struct SetTitleIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetTitleIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case setTitle = "set_title"
+            }
+            /// - Remark: Generated from `#/components/schemas/SetTitleIn/type`.
+            internal var _type: Components.Schemas.SetTitleIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/SetTitleIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetTitleIn/movement_id`.
+            internal var movementId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetTitleIn/title`.
+            internal var title: Swift.String?
+            /// Creates a new `SetTitleIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            ///   - title:
+            internal init(
+                _type: Components.Schemas.SetTitleIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String,
+                title: Swift.String? = nil
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+                self.title = title
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+                case title
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SplitIn`.
+        internal struct SplitIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SplitIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SplitIn/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SplitIn/kind`.
+            internal var kind: Components.Schemas.SplitKind?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/classified_by`.
+            internal var classifiedBy: Components.Schemas.ClassifiedBy
+            /// Creates a new `SplitIn`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - amount:
+            ///   - kind:
+            ///   - classifiedBy:
+            internal init(
+                id: Swift.String,
+                amount: Swift.String,
+                kind: Components.Schemas.SplitKind? = nil,
+                classifiedBy: Components.Schemas.ClassifiedBy
+            ) {
+                self.id = id
+                self.amount = amount
+                self.kind = kind
+                self.classifiedBy = classifiedBy
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case amount
+                case kind
+                case classifiedBy = "classified_by"
+            }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
         internal enum SplitKind: String, Codable, Hashable, Sendable, CaseIterable {
@@ -775,6 +1057,10 @@ extension Components {
             internal var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/splits`.
             internal var splits: [Components.Schemas.SyncedSplit]
+            /// Send it back as `base_splits_version`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/splits_version`.
+            internal var splitsVersion: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/version`.
             internal var version: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/deleted_at`.
@@ -802,6 +1088,7 @@ extension Components {
             ///   - transferWith:
             ///   - createdAt:
             ///   - splits:
+            ///   - splitsVersion: Send it back as `base_splits_version`.
             ///   - version:
             ///   - deletedAt:
             internal init(
@@ -825,6 +1112,7 @@ extension Components {
                 transferWith: Swift.String? = nil,
                 createdAt: Foundation.Date,
                 splits: [Components.Schemas.SyncedSplit],
+                splitsVersion: Swift.Int,
                 version: Swift.Int,
                 deletedAt: Foundation.Date? = nil
             ) {
@@ -848,6 +1136,7 @@ extension Components {
                 self.transferWith = transferWith
                 self.createdAt = createdAt
                 self.splits = splits
+                self.splitsVersion = splitsVersion
                 self.version = version
                 self.deletedAt = deletedAt
             }
@@ -872,6 +1161,7 @@ extension Components {
                 case transferWith = "transfer_with"
                 case createdAt = "created_at"
                 case splits
+                case splitsVersion = "splits_version"
                 case version
                 case deletedAt = "deleted_at"
             }
