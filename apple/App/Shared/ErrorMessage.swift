@@ -25,3 +25,21 @@ func syncMessage(for error: any Error) -> String {
     default: "Sincronizzazione non riuscita."
     }
 }
+
+/// Syncs this device. Nil when it went fine and nothing was dropped; otherwise a note to show.
+/// Right after an edit, pass `reportingUnreachable: false`: offline the edit simply waits.
+@MainActor
+func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> String? {
+    do {
+        let report = try await engine.sync()
+        return switch report.dropped {
+        case 0: nil
+        case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
+        case let dropped: "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
+        }
+    } catch APIError.unreachable where !reportingUnreachable {
+        return nil
+    } catch {
+        return syncMessage(for: error)
+    }
+}

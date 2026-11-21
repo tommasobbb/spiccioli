@@ -1,0 +1,342 @@
+{
+  "sourceLanguage": "it",
+  "strings": {
+    "category.bank_fees": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commissioni bancarie"
+          }
+        }
+      }
+    },
+    "category.car": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        }
+      }
+    },
+    "category.clothing": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbigliamento"
+          }
+        }
+      }
+    },
+    "category.eating_out": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ristoranti e bar"
+          }
+        }
+      }
+    },
+    "category.education": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istruzione"
+          }
+        }
+      }
+    },
+    "category.electronics": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elettronica"
+          }
+        }
+      }
+    },
+    "category.fuel": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carburante"
+          }
+        }
+      }
+    },
+    "category.gifts": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regali"
+          }
+        }
+      }
+    },
+    "category.groceries": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spesa"
+          }
+        }
+      }
+    },
+    "category.health": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salute"
+          }
+        }
+      }
+    },
+    "category.home": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casa"
+          }
+        }
+      }
+    },
+    "category.home_maintenance": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manutenzione"
+          }
+        }
+      }
+    },
+    "category.interest": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interessi"
+          }
+        }
+      }
+    },
+    "category.leisure": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Svago"
+          }
+        }
+      }
+    },
+    "category.meal_vouchers": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buoni pasto"
+          }
+        }
+      }
+    },
+    "category.other_expense": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altre spese"
+          }
+        }
+      }
+    },
+    "category.other_income": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altre entrate"
+          }
+        }
+      }
+    },
+    "category.public_transport": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezzi pubblici"
+          }
+        }
+      }
+    },
+    "category.rent": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affitto e mutuo"
+          }
+        }
+      }
+    },
+    "category.salary": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stipendio"
+          }
+        }
+      }
+    },
+    "category.shopping": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping"
+          }
+        }
+      }
+    },
+    "category.sport": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sport"
+          }
+        }
+      }
+    },
+    "category.subscriptions": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbonamenti"
+          }
+        }
+      }
+    },
+    "category.taxes": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasse"
+          }
+        }
+      }
+    },
+    "category.taxes_fees": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasse e commissioni"
+          }
+        }
+      }
+    },
+    "category.transport": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trasporti"
+          }
+        }
+      }
+    },
+    "category.travel": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viaggi"
+          }
+        }
+      }
+    },
+    "category.utilities": {
+      "comment": "Name of a default category (key from the server's default set).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bollette"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

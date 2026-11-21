@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MovementsView: View {
     @State var model: MovementsModel
+    let categories: CategoriesModel
 
     var body: some View {
         NavigationStack {
@@ -14,7 +15,7 @@ struct MovementsView: View {
                     Section(group.day.startOfDay().formatted(date: .complete, time: .omitted)) {
                         ForEach(group.blocks) { block in
                             NavigationLink(value: block.id) {
-                                MovementRow(movement: block.movement)
+                                MovementRow(block: block, categories: categories)
                             }
                         }
                     }
@@ -36,7 +37,7 @@ struct MovementsView: View {
             }
             .navigationTitle("Movimenti")
             .navigationDestination(for: UUID.self) { id in
-                MovementDetailView(model: model, id: id)
+                MovementDetailView(model: model, categories: categories, id: id)
             }
             .refreshable { await model.refresh() }
             .toolbar {
@@ -55,7 +56,18 @@ struct MovementsView: View {
 }
 
 private struct MovementRow: View {
-    let movement: Movement
+    let block: MovementBlock
+    let categories: CategoriesModel
+
+    private var movement: Movement { block.movement }
+
+    /// "Ristoranti e bar", "Giroconto", "Ripartito"; nil while not classified.
+    private var meaning: String? {
+        guard let split = block.splits.first else { return nil }
+        if block.splits.count > 1 { return "Ripartito" }
+        return categories.category(id: split.categoryID)?.displayName
+            ?? split.kind.map { Optional($0).label }
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -63,8 +75,10 @@ private struct MovementRow: View {
                 Text(movement.displayTitle)
                     .lineLimit(1)
                     .fontWeight(movement.review == .seen ? .regular : .semibold)
-                if movement.status == .pending {
-                    Text("In attesa").font(.caption).foregroundStyle(.secondary)
+                let notes = [meaning, movement.status == .pending ? "In attesa" : nil]
+                    .compactMap { $0 }
+                if !notes.isEmpty {
+                    Text(notes.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
