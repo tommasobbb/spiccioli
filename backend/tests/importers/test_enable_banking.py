@@ -80,6 +80,30 @@ def test_missing_entry_reference_is_none() -> None:
     assert to_bank_row(entry(entry_reference="")).entry_reference is None
 
 
+@pytest.mark.parametrize(
+    ("booking_date", "value_date", "expected"),
+    [
+        ("2026-11-20", "2026-11-21", date(2026, 11, 20)),  # Revolut: value date the day after
+        ("2026-11-23", "2026-11-20", date(2026, 11, 20)),  # Italian bank: booked days later
+        (None, "2026-11-20", date(2026, 11, 20)),  # pending: no booking date yet
+    ],
+)
+def test_without_transaction_date_the_payment_is_the_earliest_date(
+    booking_date: str | None, value_date: str, expected: date
+) -> None:
+    row = to_bank_row(
+        entry(transaction_date=None, booking_date=booking_date, value_date=value_date)
+    )
+
+    assert row.date == expected
+
+
+def test_transaction_date_wins_when_present() -> None:
+    row = to_bank_row(entry(transaction_date="2026-11-19", booking_date="2026-11-18"))
+
+    assert row.date == date(2026, 11, 19)
+
+
 def test_datetime_dates_are_cut_to_the_day() -> None:
     assert to_bank_row(entry(transaction_date="2026-11-19T23:30:00+01:00")).date == date(
         2026, 11, 19
