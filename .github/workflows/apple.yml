@@ -23,8 +23,14 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Format
-        run: xcrun swift-format lint --strict -r apple/App apple/Packages/SpiccioliCore
+        run: make lint-swift
+      - name: Generated client matches the committed spec
+        run: |
+          make generate-client
+          git diff --exit-code apple/Packages/SpiccioliAPI/Sources/SpiccioliAPI/Generated
       - name: Core tests
         run: swift test --package-path apple/Packages/SpiccioliCore
+      - name: API client tests
+        run: swift test --package-path apple/Packages/SpiccioliAPI
       - name: Build app (iOS simulator + macOS)
         run: make app
