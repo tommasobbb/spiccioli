@@ -70,7 +70,7 @@ private struct RuleRow: View {
     private var conditions: String {
         var parts: [String] = []
         if let text = rule.text { parts.append("«\(text)»") }
-        if let account = model.account(id: rule.accountID) { parts.append(account.name) }
+        if let account = model.account(id: rule.accountID) { parts.append(account.displayName) }
         if rule.direction != .any { parts.append(rule.direction.label.lowercased()) }
         switch (rule.amountMin, rule.amountMax) {
         case (let low?, let high?): parts.append("da \(low) a \(high)")

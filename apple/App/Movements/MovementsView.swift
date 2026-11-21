@@ -5,6 +5,8 @@ struct MovementsView: View {
     @State var model: MovementsModel
     let categories: CategoriesModel
     let rules: RulesModel
+    let accounts: AccountsModel
+    @State private var typing: TypedDraft?
 
     var body: some View {
         NavigationStack {
@@ -33,12 +35,14 @@ struct MovementsView: View {
                 if model.hasLoaded && model.blocks.isEmpty && model.message == nil {
                     ContentUnavailableView(
                         "Nessun movimento", systemImage: "tray",
-                        description: Text("Collega una banca dalla scheda Banche."))
+                        description: Text(
+                            "Collega una banca dalla scheda Banche, o segna una spesa con +."))
                 }
             }
             .navigationTitle("Movimenti")
             .navigationDestination(for: UUID.self) { id in
-                MovementDetailView(model: model, categories: categories, rules: rules, id: id)
+                MovementDetailView(
+                    model: model, categories: categories, rules: rules, accounts: accounts, id: id)
             }
             .refreshable { await model.refresh() }
             .toolbar {
@@ -47,6 +51,18 @@ struct MovementsView: View {
                     Task { await model.refresh() }
                 }
                 .keyboardShortcut("r")
+                Button("Nuovo movimento", systemImage: "plus") {
+                    typing = TypedDraft(
+                        accountID: accounts.active.first { $0.key == "cash" }?.id
+                            ?? accounts.active.first(where: \.isManual)?.id)
+                }
+                .keyboardShortcut("n")
+            }
+            .sheet(item: $typing) { draft in
+                NavigationStack {
+                    TypedMovementView(
+                        model: model, accounts: accounts, categories: categories, draft: draft)
+                }
             }
         }
         // On the stack, not on the list: the list counts as gone while a detail is open, and

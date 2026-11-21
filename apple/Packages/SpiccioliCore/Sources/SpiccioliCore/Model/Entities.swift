@@ -25,25 +25,35 @@ public struct Connection: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A place where money is (conto).
+/// A place where money is (conto). Accounts the server creates on its own (cash) have a fixed
+/// `key` and no `name` until renamed: the app translates the key.
 public struct Account: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let connectionID: UUID?
-    public let name: String
+    public let key: String?
+    public var name: String?
+    /// Fixed once the account exists.
     public let type: AccountType
     public let feed: Feed
     public let currency: String
+    public var archivedAt: Date?
+
+    public var isArchived: Bool { archivedAt != nil }
+    /// The user types its movements (cash, meal vouchers...).
+    public var isManual: Bool { feed == .manual }
 
     public init(
-        id: UUID, connectionID: UUID?, name: String, type: AccountType, feed: Feed,
-        currency: String
+        id: UUID, connectionID: UUID?, key: String? = nil, name: String?, type: AccountType,
+        feed: Feed, currency: String, archivedAt: Date? = nil
     ) {
         self.id = id
         self.connectionID = connectionID
+        self.key = key
         self.name = name
         self.type = type
         self.feed = feed
         self.currency = currency
+        self.archivedAt = archivedAt
     }
 }
 
@@ -86,7 +96,8 @@ public struct Movement: Identifiable, Hashable, Sendable {
     public let status: MovementStatus
     public let origin: Origin
     public var review: Review
-    public let mergedInto: UUID?
+    /// Set when this movement turned out to be the same payment as another (rule 6).
+    public var mergedInto: UUID?
     public let transferWith: UUID?
     public let createdAt: Date
 

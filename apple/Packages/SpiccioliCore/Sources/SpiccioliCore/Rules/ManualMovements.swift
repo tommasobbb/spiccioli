@@ -1,0 +1,151 @@
+import Foundation
+
+// Movements I type (cash, a coffee paid by card before the bank says so), balances, and
+// counting the cash. Facts I type are mine until a source row replaces them (reconciliation).
+
+/// Why a typed movement cannot be saved as it is.
+public enum ManualMovementError: Error, Equatable, Sendable {
+    case zeroAmount
+    /// Until foreign currencies: typed movements are in the base currency.
+    case wrongCurrency
+    /// The bank's facts are not mine to change (rule 2): only typed, unreconciled movements.
+    case notEditable
+    case categoryDoesNotFitKind
+}
+
+extension MovementBlock {
+    /// A movement I just typed: booked the day I paid, seen, with one split of mine.
+    public static func typed(
+        id: UUID = UUID.v7(), account: Account, date: CalendarDay, amount: Money,
+        counterparty: String?, description: String = "", title: String? = nil,
+        kind: SplitKind?, category: Category?, now: Date = Date()
+    ) throws(ManualMovementError) -> MovementBlock {
+        guard amount.amount != 0 else { throw .zeroAmount }
+        guard amount.currency == account.currency else { throw .wrongCurrency }
+        let split = Split(
+            id: UUID.v7(now: now), amount: amount, kind: kind, classifiedBy: .user,
+            categoryID: category?.id)
+        do throws(ClassificationError) {
+            try split.checkCategory(category)
+        } catch {
+            throw .categoryDoesNotFitKind
+        }
+        return MovementBlock(
+            movement: Movement(
+                id: id, accountID: account.id, sourceRecordID: nil, date: date, bookingDate: date,
+                amount: amount, originalAmount: nil, baseAmount: amount,
+                counterparty: Self.clean(counterparty), description: description, title: title,
+                status: .booked, origin: .manual, review: .seen, mergedInto: nil,
+                transferWith: nil, createdAt: now),
+            splits: [split], splitsVersion: 0)
+    }
+
+    /// Whether I may still change its facts: typed by me and no source row has replaced them.
+    public var isEditableByHand: Bool {
+        movement.origin == .manual && movement.sourceRecordID == nil
+            && movement.mergedInto == nil
+    }
+
+    /// The same typed movement with new facts. The splits follow the new amount (rule 1).
+    public func editedByHand(
+        account: Account, date: CalendarDay, amount: Money, counterparty: String?,
+        description: String
+    ) throws(ManualMovementError) -> MovementBlock {
+        guard isEditableByHand else { throw .notEditable }
+        guard amount.amount != 0 else { throw .zeroAmount }
+        guard amount.currency == account.currency else { throw .wrongCurrency }
+        let old = movement
+        var block = self
+        block.movement = Movement(
+            id: old.id, accountID: account.id, sourceRecordID: nil, date: date, bookingDate: date,
+            amount: amount, originalAmount: nil, baseAmount: amount,
+            counterparty: Self.clean(counterparty), description: description, title: old.title,
+            status: .booked, origin: .manual, review: old.review, mergedInto: nil,
+            transferWith: old.transferWith, createdAt: old.createdAt)
+        let realigned = realigned(to: amount)
+        block.splits = realigned.splits
+        if realigned.needsReview { block.movement.review = .needsReview }
+        return block
+    }
+
+    /// Rule 1 after the amount changed (a tip, a pre-authorization settling, a typo fixed):
+    /// a single split follows the amount silently; otherwise the difference goes on the
+    /// largest split and the movement needs a look.
+    public func realigned(to amount: Money) -> (splits: [Split], needsReview: Bool) {
+        let total = splits.reduce(Decimal.zero) { $0 + $1.amount.amount }
+        let difference = amount.amount - total
+        guard difference != 0, !splits.isEmpty else { return (splits, false) }
+        var realigned = splits
+        guard splits.count > 1 else {
+            realigned[0].amount = amount
+            return (realigned, false)
+        }
+        let largest = realigned.indices.max {
+            (abs(realigned[$0].amount.amount), realigned[$1].id.uuidString)
+                < (abs(realigned[$1].amount.amount), realigned[$0].id.uuidString)
+        }!
+        let current = realigned[largest].amount
+        realigned[largest].amount =
+            (try? Money(current.amount + difference, currency: current.currency))
+            ?? current
+        return (realigned, true)
+    }
+
+    private static func clean(_ text: String?) -> String? {
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// Balances (rule 4): the last known balance plus the booked movements after it.
+public enum Balances {
+    /// The balance of `account` now. Movements count by booking day: a movement booked the
+    /// same day as the snapshot is taken as already in it. Pending movements never count.
+    /// Without a snapshot a manual account starts from zero; a bank account has no balance.
+    public static func balance(
+        of account: Account, snapshots: [BalanceSnapshot], movements: [Movement],
+        calendar: Calendar = .current
+    ) -> Money? {
+        let last = snapshots.filter { $0.accountID == account.id && $0.type == .booked }
+            .max { ($0.observedAt, $0.id.uuidString) < ($1.observedAt, $1.id.uuidString) }
+        guard last != nil || account.isManual else { return nil }
+        let start = last.map { CalendarDay($0.observedAt, calendar: calendar) }
+        var total = last?.amount.amount ?? 0
+        for movement in movements
+        where movement.accountID == account.id && movement.mergedInto == nil {
+            guard let booked = movement.bookingDate else { continue }
+            if let start, booked <= start { continue }
+            total += movement.amount.amount
+        }
+        return try? Money(total, currency: account.currency)
+    }
+}
+
+/// "Conta i contanti": I say how much cash I have; the difference from what the app expected
+/// becomes a movement, and what I counted becomes the new balance.
+public struct CashCount: Sendable {
+    public let snapshot: BalanceSnapshot
+    /// Nil when the count matches. An expense when I have less than expected; when I have more,
+    /// "not classified yet": I say what it was.
+    public let difference: MovementBlock?
+
+    public init(
+        account: Account, counted: Money, expected: Money?, now: Date = Date(),
+        today: CalendarDay
+    ) throws(ManualMovementError) {
+        guard account.isManual else { throw .notEditable }
+        guard counted.currency == account.currency else { throw .wrongCurrency }
+        snapshot = BalanceSnapshot(
+            id: UUID.v7(now: now), accountID: account.id, amount: counted, type: .booked,
+            observedAt: now)
+        let gap = counted.amount - (expected?.amount ?? counted.amount)
+        guard gap != 0, let amount = try? Money(gap, currency: account.currency) else {
+            difference = nil
+            return
+        }
+        difference = try MovementBlock.typed(
+            account: account, date: today, amount: amount, counterparty: nil,
+            description: "Conta dei contanti", kind: gap < 0 ? .expense : nil, category: nil,
+            now: now)
+    }
+}

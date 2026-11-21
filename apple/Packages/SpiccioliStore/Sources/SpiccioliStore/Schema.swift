@@ -119,6 +119,27 @@ enum Schema {
                 t.column("sure", .boolean).notNull()
             }
         }
+        // Accounts the server creates on its own (cash) have a key and no name; manual
+        // accounts can be archived. SQLite cannot drop NOT NULL: the table is rebuilt.
+        migrator.registerMigration("v4") { db in
+            try db.create(table: "accounts_v4") { t in
+                t.primaryKey("id", .blob)
+                t.column("connection_id", .blob)
+                t.column("key", .text)
+                t.column("name", .text)
+                t.column("type", .text).notNull()
+                t.column("feed", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.column("archived_at", .datetime)
+            }
+            try db.execute(
+                sql: """
+                    INSERT INTO accounts_v4 (id, connection_id, name, type, feed, currency)
+                    SELECT id, connection_id, name, type, feed, currency FROM accounts
+                    """)
+            try db.drop(table: "accounts")
+            try db.rename(table: "accounts_v4", to: "accounts")
+        }
         return migrator
     }
 }

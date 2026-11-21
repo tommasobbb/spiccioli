@@ -75,18 +75,33 @@ public enum Mutation: Hashable, Sendable {
     /// The whole rule, new or changed. Last writer wins.
     case upsertRule(id: UUID, rule: Rule)
     case deleteRule(id: UUID, ruleID: UUID)
+    /// A manual account, new or changed. Last writer wins; the type is fixed.
+    case upsertAccount(id: UUID, account: Account)
+    /// A movement I typed with its whole split block, new (`baseSplitsVersion` 0) or changed.
+    case upsertManualMovement(id: UUID, block: MovementBlock, baseSplitsVersion: Int64)
+    /// Only a movement I typed and not reconciled yet.
+    case deleteMovement(id: UUID, movementID: UUID)
+    /// A balance counted on a manual account.
+    case addBalanceSnapshot(id: UUID, snapshot: BalanceSnapshot)
+    /// The same payment in two movements: the server moves the facts (rule 6).
+    case mergeMovements(id: UUID, survivorID: UUID, mergedID: UUID)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
         case movement(UUID)
         case category(UUID)
         case rule(UUID)
+        case account(UUID)
+        case balance(UUID)
     }
 
     public var id: UUID {
         switch self {
         case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
-            .upsertCategory(let id, _), .upsertRule(let id, _), .deleteRule(let id, _):
+            .upsertCategory(let id, _), .upsertRule(let id, _), .deleteRule(let id, _),
+            .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
+            .deleteMovement(let id, _), .addBalanceSnapshot(let id, _),
+            .mergeMovements(let id, _, _):
             id
         }
     }
@@ -94,8 +109,15 @@ public enum Mutation: Hashable, Sendable {
     public var target: Target {
         switch self {
         case .setTitle(_, let movementID, _), .setReview(_, let movementID, _),
-            .replaceSplits(_, let movementID, _, _):
+            .replaceSplits(_, let movementID, _, _), .deleteMovement(_, let movementID),
+            .mergeMovements(_, _, let movementID):
             .movement(movementID)
+        case .upsertManualMovement(_, let block, _):
+            .movement(block.id)
+        case .upsertAccount(_, let account):
+            .account(account.id)
+        case .addBalanceSnapshot(_, let snapshot):
+            .balance(snapshot.id)
         case .upsertCategory(_, let category):
             .category(category.id)
         case .upsertRule(_, let rule):
@@ -105,7 +127,7 @@ public enum Mutation: Hashable, Sendable {
         }
     }
 
-    /// The movement it changes; nil for a category or a rule.
+    /// The movement it changes (the merged one, for a merge); nil for anything else.
     public var movementID: UUID? {
         if case .movement(let id) = target { id } else { nil }
     }

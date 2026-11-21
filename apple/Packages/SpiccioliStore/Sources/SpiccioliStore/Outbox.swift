@@ -28,15 +28,34 @@ enum Outbox {
         )
     }
 
-    /// The base for a new split block: the pending block's, or the server's.
+    /// The base for a new split block: the pending block's, or the server's. Nil: the server
+    /// does not know the movement (yet).
     static func splitsBase(movementID: UUID, _ db: Database) throws -> Int64? {
-        if let pending = try pendingSplits(movementID: movementID, db),
-            case .replaceSplits(_, _, let base, _) = pending
-        {
-            return base
+        for pending in try pendingBlocks(movementID: movementID, db) {
+            switch pending {
+            case .replaceSplits(_, _, let base, _), .upsertManualMovement(_, _, let base):
+                return base
+            default:
+                continue
+            }
         }
         return try Int64.fetchOne(
             db, sql: "SELECT splits_version FROM movements WHERE id = ?", arguments: [movementID])
+    }
+
+    /// Every pending edit of one movement: e.g. a typed movement deleted before it was sent.
+    static func removeAll(movementID: UUID, _ db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM outbox WHERE target_kind = ? AND target_id = ?",
+            arguments: [TargetKind.movement, movementID])
+    }
+
+    /// Whether a typed movement is still only on this device.
+    static func isNewTypedMovement(_ movementID: UUID, _ db: Database) throws -> Bool {
+        let inTable =
+            try Bool.fetchOne(
+                db, sql: "SELECT 1 FROM movements WHERE id = ?", arguments: [movementID]) ?? false
+        return !inTable
     }
 
     static func remove(id: UUID, _ db: Database) throws {
@@ -46,21 +65,35 @@ enum Outbox {
     /// The server took a split block from this device: a pending block for the same movement
     /// now builds on the new version.
     static func rebaseSplits(movementID: UUID, onto version: Int64, _ db: Database) throws {
-        guard let pending = try pendingSplits(movementID: movementID, db),
-            case .replaceSplits(let id, _, _, let splits) = pending
-        else { return }
-        let rebased = Mutation.replaceSplits(
-            id: id, movementID: movementID, baseSplitsVersion: version, splits: splits)
-        try db.execute(
-            sql: "UPDATE outbox SET payload = ? WHERE id = ?",
-            arguments: [try payload(of: rebased), id])
+        for pending in try pendingBlocks(movementID: movementID, db) {
+            let rebased: Mutation
+            switch pending {
+            case .replaceSplits(let id, _, _, let splits):
+                rebased = .replaceSplits(
+                    id: id, movementID: movementID, baseSplitsVersion: version, splits: splits)
+            case .upsertManualMovement(let id, let block, _):
+                rebased = .upsertManualMovement(id: id, block: block, baseSplitsVersion: version)
+            default:
+                continue
+            }
+            try db.execute(
+                sql: "UPDATE outbox SET payload = ? WHERE id = ?",
+                arguments: [try payload(of: rebased), rebased.id])
+        }
     }
 
-    private static func pendingSplits(movementID: UUID, _ db: Database) throws -> Mutation? {
-        try Row.fetchOne(
+    /// Pending edits that carry a split block for this movement.
+    private static func pendingBlocks(movementID: UUID, _ db: Database) throws -> [Mutation] {
+        try Row.fetchAll(
             db,
-            sql: "SELECT * FROM outbox WHERE target_kind = ? AND target_id = ? AND kind = ?",
-            arguments: [TargetKind.movement, movementID, Kind.replaceSplits.rawValue]
+            sql: """
+                SELECT * FROM outbox WHERE target_kind = ? AND target_id = ? AND kind IN (?, ?)
+                ORDER BY seq DESC
+                """,
+            arguments: [
+                TargetKind.movement, movementID, Kind.replaceSplits.rawValue,
+                Kind.upsertManualMovement.rawValue,
+            ]
         ).map(mutation(from:))
     }
 
@@ -73,6 +106,11 @@ enum Outbox {
         case upsertCategory = "upsert_category"
         case upsertRule = "upsert_rule"
         case deleteRule = "delete_rule"
+        case upsertAccount = "upsert_account"
+        case upsertManualMovement = "upsert_manual_movement"
+        case deleteMovement = "delete_movement"
+        case addBalanceSnapshot = "add_balance_snapshot"
+        case mergeMovements = "merge_movements"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -82,6 +120,11 @@ enum Outbox {
             case .upsertCategory: self = .upsertCategory
             case .upsertRule: self = .upsertRule
             case .deleteRule: self = .deleteRule
+            case .upsertAccount: self = .upsertAccount
+            case .upsertManualMovement: self = .upsertManualMovement
+            case .deleteMovement: self = .deleteMovement
+            case .addBalanceSnapshot: self = .addBalanceSnapshot
+            case .mergeMovements: self = .mergeMovements
             }
         }
     }
@@ -91,6 +134,8 @@ enum Outbox {
         static let movement = "movement"
         static let category = "category"
         static let rule = "rule"
+        static let account = "account"
+        static let balance = "balance"
     }
 
     private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
@@ -98,6 +143,8 @@ enum Outbox {
         case .movement(let id): (TargetKind.movement, id)
         case .category(let id): (TargetKind.category, id)
         case .rule(let id): (TargetKind.rule, id)
+        case .account(let id): (TargetKind.account, id)
+        case .balance(let id): (TargetKind.balance, id)
         }
     }
 
@@ -110,6 +157,40 @@ enum Outbox {
         var splits: [SplitPayload]?
         var category: CategoryPayload?
         var rule: RulePayload?
+        var account: AccountPayload?
+        var movement: MovementPayload?
+        var snapshot: SnapshotPayload?
+        var survivorID: UUID?
+    }
+
+    private struct AccountPayload: Codable {
+        var key: String?
+        var name: String?
+        var type: String
+        var feed: String
+        var currency: String
+        var connectionID: UUID?
+        var archivedAt: Date?
+    }
+
+    /// A typed movement's facts. Splits travel in `Payload.splits`.
+    private struct MovementPayload: Codable {
+        var accountID: UUID
+        var date: String
+        var amount: String
+        var currency: String
+        var counterparty: String?
+        var description: String
+        var title: String?
+        var review: String
+        var createdAt: Date
+    }
+
+    private struct SnapshotPayload: Codable {
+        var accountID: UUID
+        var amount: String
+        var currency: String
+        var observedAt: Date
     }
 
     private struct RulePayload: Codable {
@@ -151,12 +232,7 @@ enum Outbox {
             payload.review = review.rawValue
         case .replaceSplits(_, _, let base, let splits):
             payload.baseSplitsVersion = base
-            payload.splits = splits.map {
-                SplitPayload(
-                    id: $0.id, amount: text($0.amount.amount), currency: $0.amount.currency,
-                    kind: $0.kind?.rawValue, classifiedBy: $0.classifiedBy.rawValue,
-                    categoryID: $0.categoryID)
-            }
+            payload.splits = splits.map(splitPayload)
         case .upsertCategory(_, let category):
             payload.category = CategoryPayload(
                 parentID: category.parentID, kind: category.kind.rawValue, key: category.key,
@@ -167,8 +243,28 @@ enum Outbox {
                 direction: rule.direction.rawValue, amountMin: rule.amountMin.map(text),
                 amountMax: rule.amountMax.map(text), kind: rule.kind.rawValue,
                 categoryID: rule.categoryID, sure: rule.sure)
-        case .deleteRule:
+        case .deleteRule, .deleteMovement:
             break
+        case .upsertAccount(_, let account):
+            payload.account = AccountPayload(
+                key: account.key, name: account.name, type: account.type.rawValue,
+                feed: account.feed.rawValue, currency: account.currency,
+                connectionID: account.connectionID, archivedAt: account.archivedAt)
+        case .upsertManualMovement(_, let block, let base):
+            let m = block.movement
+            payload.baseSplitsVersion = base
+            payload.splits = block.splits.map(splitPayload)
+            payload.movement = MovementPayload(
+                accountID: m.accountID, date: m.date.iso, amount: text(m.amount.amount),
+                currency: m.amount.currency, counterparty: m.counterparty,
+                description: m.description, title: m.title, review: m.review.rawValue,
+                createdAt: m.createdAt)
+        case .addBalanceSnapshot(_, let snapshot):
+            payload.snapshot = SnapshotPayload(
+                accountID: snapshot.accountID, amount: text(snapshot.amount.amount),
+                currency: snapshot.amount.currency, observedAt: snapshot.observedAt)
+        case .mergeMovements(_, let survivorID, _):
+            payload.survivorID = survivorID
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
@@ -222,7 +318,57 @@ enum Outbox {
                     amountMax: bounds[1], kind: kind, categoryID: rule.categoryID, sure: rule.sure))
         case .deleteRule:
             return .deleteRule(id: id, ruleID: targetID)
+        case .upsertAccount:
+            guard let account = payload.account, let type = AccountType(rawValue: account.type),
+                let feed = Feed(rawValue: account.feed)
+            else { throw StoreError.corrupt(column: "payload") }
+            return .upsertAccount(
+                id: id,
+                account: Account(
+                    id: targetID, connectionID: account.connectionID, key: account.key,
+                    name: account.name, type: type, feed: feed, currency: account.currency,
+                    archivedAt: account.archivedAt))
+        case .upsertManualMovement:
+            guard let m = payload.movement, let base = payload.baseSplitsVersion,
+                let splits = payload.splits, let date = try? CalendarDay(iso: m.date),
+                let amount = try? Money(parsing: m.amount, currency: m.currency),
+                let review = Review(rawValue: m.review)
+            else { throw StoreError.corrupt(column: "payload") }
+            let movement = Movement(
+                id: targetID, accountID: m.accountID, sourceRecordID: nil, date: date,
+                bookingDate: date, amount: amount, originalAmount: nil, baseAmount: amount,
+                counterparty: m.counterparty, description: m.description, title: m.title,
+                status: .booked, origin: .manual, review: review, mergedInto: nil,
+                transferWith: nil, createdAt: m.createdAt)
+            return .upsertManualMovement(
+                id: id,
+                block: MovementBlock(
+                    movement: movement, splits: try splits.map(split(from:)), splitsVersion: base),
+                baseSplitsVersion: base)
+        case .deleteMovement:
+            return .deleteMovement(id: id, movementID: targetID)
+        case .addBalanceSnapshot:
+            guard let snapshot = payload.snapshot,
+                let amount = try? Money(parsing: snapshot.amount, currency: snapshot.currency)
+            else { throw StoreError.corrupt(column: "payload") }
+            return .addBalanceSnapshot(
+                id: id,
+                snapshot: BalanceSnapshot(
+                    id: targetID, accountID: snapshot.accountID, amount: amount, type: .booked,
+                    observedAt: snapshot.observedAt))
+        case .mergeMovements:
+            guard let survivorID = payload.survivorID else {
+                throw StoreError.corrupt(column: "payload")
+            }
+            return .mergeMovements(id: id, survivorID: survivorID, mergedID: targetID)
         }
+    }
+
+    private static func splitPayload(_ split: Split) -> SplitPayload {
+        SplitPayload(
+            id: split.id, amount: text(split.amount.amount), currency: split.amount.currency,
+            kind: split.kind?.rawValue, classifiedBy: split.classifiedBy.rawValue,
+            categoryID: split.categoryID)
     }
 
     private static func split(from payload: SplitPayload) throws -> Split {

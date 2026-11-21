@@ -11,7 +11,8 @@ import Testing
 /// same block sent twice is applied once.
 actor FakeServer: ChangesRemote {
     private var version: Int64 = 1
-    private let accounts = [cash()]  // version 1
+    private var accounts = [cash()]  // version 1
+    private var balances: [Synced<BalanceSnapshot>] = []
     private var blocks: [UUID: Synced<MovementBlock>] = [:]
     private var categories: [UUID: Synced<Category>] = [:]
     private var rules: [UUID: Synced<Rule>] = [:]
@@ -47,6 +48,17 @@ actor FakeServer: ChangesRemote {
     func block(_ id: UUID) -> MovementBlock? { blocks[id]?.value }
     func category(_ id: UUID) -> Category? { categories[id]?.value }
     func rule(_ id: UUID) -> Synced<Rule>? { rules[id] }
+    func synced(_ id: UUID) -> Synced<MovementBlock>? { blocks[id] }
+    func balanceCount() -> Int { balances.count }
+
+    /// The bank's row arrives: a movement from a source, not classified yet.
+    @discardableResult
+    func arriveFromBank(_ block: MovementBlock) -> MovementBlock { seed(block) }
+
+    func add(_ account: Account) {
+        version += 1
+        accounts.append(Synced(account, version: version, deletedAt: nil))
+    }
 
     /// Another device changes the movement.
     func editElsewhere(_ id: UUID, _ edit: @Sendable (inout MovementBlock) -> Void) {
@@ -65,6 +77,7 @@ actor FakeServer: ChangesRemote {
         let versions = Set(
             accounts.map(\.version) + blocks.values.map(\.version)
                 + categories.values.map(\.version) + rules.values.map(\.version)
+                + balances.map(\.version)
         )
         .filter { $0 > since }.sorted()
         var taken: [Int64] = []
@@ -75,6 +88,7 @@ actor FakeServer: ChangesRemote {
                 + blocks.values.count { $0.version == version }
                 + categories.values.count { $0.version == version }
                 + rules.values.count { $0.version == version }
+                + balances.count { $0.version == version }
             if !taken.isEmpty && rows + count > limit { break }
             taken.append(version)
             rows += count
@@ -83,6 +97,7 @@ actor FakeServer: ChangesRemote {
         return ChangePage(
             until: taken.last ?? since, hasMore: taken.count < versions.count,
             accounts: accounts.filter { included.contains($0.version) },
+            balances: balances.filter { included.contains($0.version) },
             categories: categories.values.filter { included.contains($0.version) },
             rules: rules.values.filter { included.contains($0.version) },
             movements: blocks.values.filter { included.contains($0.version) }
@@ -123,6 +138,43 @@ actor FakeServer: ChangesRemote {
             if let rule = rules[ruleID] {
                 rules[ruleID] = Synced(rule.value, version: stamp, deletedAt: Date())
             }
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .upsertAccount(_, let account):
+            accounts.removeAll { $0.value.id == account.id }
+            accounts.append(Synced(account, version: stamp, deletedAt: nil))
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .addBalanceSnapshot(_, let snapshot):
+            balances.append(Synced(snapshot, version: stamp, deletedAt: nil))
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .upsertManualMovement(_, var typed, let base):
+            if let current = blocks[typed.id]?.value {
+                guard current.movement.sourceRecordID == nil else {
+                    return MutationResult(
+                        id: mutation.id, outcome: .rejected, rejection: "not_manual")
+                }
+                guard base == current.splitsVersion else {
+                    return MutationResult(id: mutation.id, outcome: .conflict)
+                }
+            }
+            typed.splitsVersion = stamp
+            blocks[typed.id] = Synced(typed, version: stamp, deletedAt: nil)
+            return MutationResult(id: mutation.id, outcome: .applied, splitsVersion: stamp)
+        case .deleteMovement(_, let movementID):
+            guard let block = blocks[movementID]?.value else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+            }
+            blocks[movementID] = Synced(block, version: stamp, deletedAt: Date())
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .mergeMovements(_, let survivorID, let mergedID):
+            guard let survivor = blocks[survivorID]?.value, var merged = blocks[mergedID]?.value
+            else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+            }
+            blocks[survivorID] = Synced(
+                Reconciliation.merged(survivor: survivor, other: merged), version: stamp,
+                deletedAt: nil)
+            merged.movement.mergedInto = survivorID
+            blocks[mergedID] = Synced(merged, version: stamp, deletedAt: Date())
             return MutationResult(id: mutation.id, outcome: .applied)
         default:
             break

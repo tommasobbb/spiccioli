@@ -18,7 +18,7 @@ struct RuleEditorView: View {
                 Picker("Conto", selection: $draft.accountID) {
                     Text("Qualsiasi conto").tag(UUID?.none)
                     ForEach(model.accounts) { account in
-                        Text(account.name).tag(UUID?.some(account.id))
+                        Text(account.displayName).tag(UUID?.some(account.id))
                     }
                 }
                 Picker("Segno", selection: $draft.direction) {

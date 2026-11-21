@@ -58,7 +58,9 @@ public enum SyncBlock: String, Sendable {
 public struct RemoteAccount: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let connectionID: UUID?
-    public let name: String
+    /// Set on accounts the server creates on its own (cash): translate it when `name` is nil.
+    public let key: String?
+    public let name: String?
     public let type: AccountType
     public let currency: String
     public let balances: [Balance]

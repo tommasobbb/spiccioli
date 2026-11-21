@@ -1,0 +1,107 @@
+import Foundation
+
+// Level 2 of deduplication, on the device: "are these two movements the same payment?"
+// (Modello dati, "Doppioni e sincronizzazione"; rules 6 and 9; case 4).
+//
+// A movement I typed (no source row) and one that came from a source are the same payment when
+// they are on the same account, with the same amount, a few days apart. The app merges them on
+// its own only when there is no doubt: each has exactly one candidate, and at most one of the two
+// carries classifications of mine. Two movements from the same source are never merged here:
+// Level 1 on the server already said they are different (two coffees on two days).
+
+public enum Reconciliation {
+    /// How far apart the payment day and the bank's day may be.
+    public static let maxDaysApart = 3
+
+    /// The merges to make, as mutations: the survivor is the smaller id (rule 6), so every
+    /// device picks the same one. When the bank's movement survives and only the typed one
+    /// carries my meaning, that meaning moves over with a split block of its own.
+    public static func mutations(for blocks: [MovementBlock], newID: () -> UUID) -> [Mutation] {
+        var mutations: [Mutation] = []
+        for (typed, sourced) in pairs(in: blocks) {
+            let (survivor, merged) =
+                typed.id.uuidString < sourced.id.uuidString ? (typed, sourced) : (sourced, typed)
+            mutations.append(
+                .mergeMovements(id: newID(), survivorID: survivor.id, mergedID: merged.id))
+            // The meaning survives with the movement (rule 6): when only the one going away
+            // carries my classification, it moves to the survivor as a block of its own.
+            if merged.isMine, !survivor.isMine {
+                let carried = merged.splits.map { split in
+                    Split(
+                        id: newID(), amount: split.amount, kind: split.kind,
+                        classifiedBy: split.classifiedBy, categoryID: split.categoryID)
+                }
+                mutations.append(
+                    .replaceSplits(
+                        id: newID(), movementID: survivor.id,
+                        baseSplitsVersion: survivor.splitsVersion, splits: carried))
+            }
+        }
+        return mutations
+    }
+
+    /// Typed and sourced movements that are surely the same payment.
+    static func pairs(in blocks: [MovementBlock]) -> [(
+        typed: MovementBlock, sourced: MovementBlock
+    )] {
+        let live = blocks.filter { $0.movement.mergedInto == nil }
+        let typed = live.filter {
+            $0.movement.origin == .manual && $0.movement.sourceRecordID == nil
+        }
+        let sourced = live.filter { $0.movement.sourceRecordID != nil }
+        var result: [(MovementBlock, MovementBlock)] = []
+        for candidate in typed {
+            let matches = sourced.filter { candidate.isSamePayment(as: $0) }
+            guard matches.count == 1, let match = matches.first else { continue }
+            // The other way round too: the bank's row must have only this typed candidate.
+            guard typed.count(where: { $0.isSamePayment(as: match) }) == 1 else { continue }
+            guard !(candidate.isMine && match.isMine) else { continue }
+            result.append((candidate, match))
+        }
+        return result
+    }
+
+    /// The survivor as it will look once the server wrote the facts: the source's facts, the
+    /// survivor's meaning. For showing a merge before the server confirms it.
+    public static func merged(survivor: MovementBlock, other: MovementBlock) -> MovementBlock {
+        guard survivor.movement.sourceRecordID == nil, other.movement.sourceRecordID != nil else {
+            return survivor
+        }
+        let facts = other.movement
+        let mine = survivor.movement
+        var block = survivor
+        block.movement = Movement(
+            id: mine.id, accountID: facts.accountID, sourceRecordID: facts.sourceRecordID,
+            date: facts.date, bookingDate: facts.bookingDate, amount: facts.amount,
+            originalAmount: facts.originalAmount, baseAmount: facts.baseAmount,
+            counterparty: facts.counterparty, description: facts.description, title: mine.title,
+            status: facts.status, origin: mine.origin, review: mine.review, mergedInto: nil,
+            transferWith: mine.transferWith ?? facts.transferWith, createdAt: mine.createdAt)
+        return block
+    }
+}
+
+extension MovementBlock {
+    /// Same account, same amount, at most `maxDaysApart` days apart.
+    func isSamePayment(as other: MovementBlock) -> Bool {
+        movement.accountID == other.movement.accountID && movement.amount == other.movement.amount
+            && movement.date.daysApart(from: other.movement.date) <= Reconciliation.maxDaysApart
+    }
+
+    /// Whether I classified any of it myself.
+    var isMine: Bool { splits.contains { $0.classifiedBy == .user } }
+}
+
+extension CalendarDay {
+    /// Whole days between two calendar days, whatever the order.
+    func daysApart(from other: CalendarDay) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let utc = TimeZone(identifier: "UTC")!
+        let days =
+            calendar.dateComponents(
+                [.day], from: startOfDay(in: utc), to: other.startOfDay(in: utc)
+            ).day ?? 0
+        return abs(days)
+    }
+}

@@ -98,7 +98,7 @@ final class RulesModel {
     private func edit(_ change: () throws -> Void) -> Bool {
         do {
             try change()
-            try store.applyRules()
+            try store.applyAutomations()
             message = nil
         } catch StoreError.invalidRule(let error) {
             message = error.message

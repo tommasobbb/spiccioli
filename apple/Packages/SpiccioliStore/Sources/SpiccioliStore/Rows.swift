@@ -19,6 +19,10 @@ public enum StoreError: Error, Equatable, Sendable {
     case invalidClassification(ClassificationError)
     case ruleNotFound
     case invalidRule(RuleError)
+    case accountNotFound
+    /// Only manual accounts are edited on the device, with a name (or a key) and a fixed type.
+    case invalidAccount
+    case invalidManualMovement(ManualMovementError)
 }
 
 extension Row {
@@ -103,19 +107,25 @@ extension Connection {
 extension Account {
     init(row: Row) throws {
         self.init(
-            id: try row.value("id"), connectionID: row["connection_id"],
-            name: try row.value("name"),
-            type: try row.mirror("type"), feed: try row.mirror("feed"),
-            currency: try row.value("currency"))
+            id: try row.value("id"), connectionID: row["connection_id"], key: row["key"],
+            name: row["name"], type: try row.mirror("type"), feed: try row.mirror("feed"),
+            currency: try row.value("currency"), archivedAt: row["archived_at"])
     }
 
     func save(_ db: Database) throws {
         try db.execute(
             sql: """
-                INSERT OR REPLACE INTO accounts (id, connection_id, name, type, feed, currency)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO accounts
+                (id, connection_id, key, name, type, feed, currency, archived_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-            arguments: [id, connectionID, name, type.rawValue, feed.rawValue, currency])
+            arguments: [
+                id, connectionID, key, name, type.rawValue, feed.rawValue, currency, archivedAt,
+            ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [Account] {
+        try Row.fetchAll(db, sql: "SELECT * FROM accounts").map(Account.init(row:))
     }
 }
 
@@ -137,6 +147,10 @@ extension BalanceSnapshot {
             arguments: [
                 id, accountID, text(amount.amount), amount.currency, type.rawValue, observedAt,
             ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [BalanceSnapshot] {
+        try Row.fetchAll(db, sql: "SELECT * FROM balance_snapshots").map(BalanceSnapshot.init(row:))
     }
 }
 

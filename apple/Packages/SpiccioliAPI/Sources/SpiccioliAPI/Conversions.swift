@@ -35,6 +35,7 @@ extension Components.Schemas.AccountOut {
         return RemoteAccount(
             id: try parseID(id),
             connectionID: try connectionId.map { (value) throws(APIError) in try parseID(value) },
+            key: key,
             name: name,
             type: try mirror(_type),
             currency: currency,
@@ -111,7 +112,8 @@ extension Components.Schemas.SyncedAccount {
                 id: try parseID(id),
                 connectionID: try connectionId.map { (value) throws(APIError) in try parseID(value)
                 },
-                name: name, type: try mirror(_type), feed: try mirror(feed), currency: currency),
+                key: key, name: name, type: try mirror(_type), feed: try mirror(feed),
+                currency: currency, archivedAt: archivedAt),
             version: Int64(version), deletedAt: deletedAt)
     }
 }
@@ -226,13 +228,7 @@ extension Mutation {
                 .init(
                     _type: .replaceSplits, id: apiID(id), movementId: apiID(movementID),
                     baseSplitsVersion: Int(base),
-                    splits: splits.map { split in
-                        .init(
-                            id: apiID(split.id), amount: split.amount.amount.description,
-                            kind: split.kind.map(mirrorKnown),
-                            classifiedBy: mirrorKnown(split.classifiedBy),
-                            categoryId: split.categoryID.map(apiID))
-                    }))
+                    splits: splits.map(splitPayload)))
         case .upsertCategory(let id, let category):
             .upsertCategory(
                 .init(
@@ -251,8 +247,44 @@ extension Mutation {
                     categoryId: rule.categoryID.map(apiID), sure: rule.sure))
         case .deleteRule(let id, let ruleID):
             .deleteRule(.init(_type: .deleteRule, id: apiID(id), ruleId: apiID(ruleID)))
+        case .upsertAccount(let id, let account):
+            .upsertAccount(
+                .init(
+                    _type: .upsertAccount, id: apiID(id), accountId: apiID(account.id),
+                    name: account.name, accountType: mirrorKnown(account.type),
+                    archived: account.isArchived))
+        case .upsertManualMovement(let id, let block, let base):
+            .upsertManualMovement(
+                .init(
+                    _type: .upsertManualMovement, id: apiID(id), movementId: apiID(block.id),
+                    accountId: apiID(block.movement.accountID), date: block.movement.date.iso,
+                    amount: apiDecimal(block.movement.amount.amount),
+                    counterparty: block.movement.counterparty,
+                    description: block.movement.description, baseSplitsVersion: Int(base),
+                    splits: block.splits.map(splitPayload)))
+        case .deleteMovement(let id, let movementID):
+            .deleteMovement(
+                .init(_type: .deleteMovement, id: apiID(id), movementId: apiID(movementID)))
+        case .addBalanceSnapshot(let id, let snapshot):
+            .addBalanceSnapshot(
+                .init(
+                    _type: .addBalanceSnapshot, id: apiID(id), snapshotId: apiID(snapshot.id),
+                    accountId: apiID(snapshot.accountID),
+                    amount: apiDecimal(snapshot.amount.amount), observedAt: snapshot.observedAt))
+        case .mergeMovements(let id, let survivorID, let mergedID):
+            .mergeMovements(
+                .init(
+                    _type: .mergeMovements, id: apiID(id), survivorId: apiID(survivorID),
+                    mergedId: apiID(mergedID)))
         }
     }
+}
+
+private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
+    .init(
+        id: apiID(split.id), amount: apiDecimal(split.amount.amount),
+        kind: split.kind.map(mirrorKnown), classifiedBy: mirrorKnown(split.classifiedBy),
+        categoryId: split.categoryID.map(apiID))
 }
 
 private func apiID(_ id: UUID) -> String { id.uuidString.lowercased() }
