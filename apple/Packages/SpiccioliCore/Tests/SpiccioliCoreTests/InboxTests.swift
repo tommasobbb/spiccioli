@@ -131,3 +131,22 @@ struct InboxConfirmTests {
         #expect(engine.mutations(for: [waiting], newID: ids()).isEmpty)
     }
 }
+
+@Suite("Confirming the whole Inbox")
+struct InboxConfirmAllTests {
+    @Test func onlyNewMovementsAreConfirmedAllAtOnce() {
+        let new = block()
+        let again = block(review: .needsReview)
+        let seen = block(review: .seen)
+        let merged = block(mergedInto: UUID())
+        let generated = block(origin: .generated)
+        let confirmable = Inbox.confirmable(in: [new, again, seen, merged, generated])
+        #expect(confirmable == [new])
+    }
+
+    @Test func theyKeepTheInboxOrder() {
+        let older = block(on: day(18))
+        let newer = block(on: day(21))
+        #expect(Inbox.confirmable(in: [older, newer]).map(\.id) == [newer.id, older.id])
+    }
+}

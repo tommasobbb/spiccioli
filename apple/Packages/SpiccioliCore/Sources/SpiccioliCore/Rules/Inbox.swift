@@ -14,6 +14,12 @@ public enum Inbox {
         blocks.filter(\.isInInbox).sorted(by: comesFirst)
     }
 
+    /// What "Conferma tutti" confirms: the new movements of the Inbox, in its order. The ones
+    /// to look at again stay out on purpose: they are there so that I look at them.
+    public static func confirmable(in blocks: [MovementBlock]) -> [MovementBlock] {
+        movements(in: blocks).filter { $0.movement.review == .new }
+    }
+
     private static func comesFirst(_ left: MovementBlock, _ right: MovementBlock) -> Bool {
         let (one, other) = (left.movement, right.movement)
         let (oneAgain, otherAgain) = (one.review == .needsReview, other.review == .needsReview)

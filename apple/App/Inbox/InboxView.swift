@@ -11,6 +11,7 @@ struct InboxView: View {
     let accounts: AccountsModel
     /// The movement whose category I am changing.
     @State private var picking: MovementBlock?
+    @State private var confirmingAll = false
 
     var body: some View {
         NavigationStack {
@@ -27,10 +28,12 @@ struct InboxView: View {
                 }
                 let inbox = model.inbox
                 if !inbox.isEmpty {
-                    Section("Da vedere (\(inbox.count))") {
+                    Section {
                         ForEach(inbox) { block in
                             row(block)
                         }
+                    } header: {
+                        header(of: inbox)
                     }
                 }
             }
@@ -57,6 +60,29 @@ struct InboxView: View {
                             }
                         }
                 }
+            }
+        }
+    }
+
+    /// "Da vedere" and, when some are new, the button that confirms them all after asking.
+    /// The ones to look at again stay: they are there so that I look at them.
+    private func header(of inbox: [MovementBlock]) -> some View {
+        let count = model.confirmable.count
+        return HStack {
+            Text("Da vedere (\(inbox.count))")
+            Spacer()
+            if count > 0 {
+                Button("Conferma tutti (\(count))") { confirmingAll = true }
+                    .font(.footnote)
+                    .textCase(nil)
+                    .confirmationDialog(
+                        "Confermare \(count) movimenti?", isPresented: $confirmingAll,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Conferma tutti (\(count))") { model.confirmAll() }
+                    } message: {
+                        Text("Quelli da rivedere restano nell'Inbox.")
+                    }
             }
         }
     }

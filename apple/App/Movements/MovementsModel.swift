@@ -40,6 +40,9 @@ final class MovementsModel {
     /// The Inbox's movements: not seen yet, the ones to look at again first.
     var inbox: [MovementBlock] { Inbox.movements(in: blocks) }
 
+    /// What "Conferma tutti" would confirm: the new ones, not those to look at again.
+    var confirmable: [MovementBlock] { Inbox.confirmable(in: blocks) }
+
     /// What the Inbox asks of me: movements to look at and suggestions to answer.
     var inboxCount: Int { inbox.count + suggestions.count }
 
@@ -127,6 +130,14 @@ final class MovementsModel {
     /// Confirm from the Inbox: seen, and what a rule said it is becomes mine.
     func confirm(_ id: UUID) {
         edit { try store.confirm(movementID: id) }
+    }
+
+    /// "Conferma tutti": every new movement of the Inbox in one edit, so the automations and
+    /// the sync run once, not once per movement.
+    func confirmAll() {
+        let ids = confirmable.map(\.id)
+        guard !ids.isEmpty else { return }
+        edit { try store.confirmAll(movementIDs: ids) }
     }
 
     /// What the movement is: its only split takes the kind and the category (or, for a
