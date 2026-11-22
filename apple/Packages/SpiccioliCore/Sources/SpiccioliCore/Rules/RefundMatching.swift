@@ -1,7 +1,7 @@
 import Foundation
 
 // "È un rimborso? Di cosa?": matching money that came in to the expenses it pays back, by hand.
-// Suggesting the match on its own (in "Da confermare") comes later; here I choose.
+// Here I choose; `RefundSuggestions` asks about the likeliest ones in "Da confermare".
 
 /// An expense a refund could pay back, with where its advance stands.
 public struct RefundCandidate: Hashable, Sendable, Identifiable {

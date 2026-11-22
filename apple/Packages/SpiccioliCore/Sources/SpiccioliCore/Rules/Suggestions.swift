@@ -10,6 +10,8 @@ import Foundation
 //   little (a tip), or both carrying meaning of mine.
 // - Transfer: two movements from sources on two of my accounts, the same money leaving one and
 //   entering the other (a top-up of Revolut from the bank). Always asked, for now.
+// - Refund: money that came in and an expense split with an open advance it may pay back
+//   (`RefundSuggestions`). One side is a split, not a movement. Always asked.
 
 /// One suggestion: what it links, smaller id first, so every device sees the same one.
 public struct Suggestion: Identifiable, Hashable, Sendable {
@@ -34,7 +36,11 @@ public struct Suggestion: Identifiable, Hashable, Sendable {
         DismissedSuggestion(id: id, kind: kind, a: a, b: b)
     }
 
-    public func involves(_ movementID: UUID) -> Bool { a == movementID || b == movementID }
+    /// Whether it is about this movement, or one of its splits (a refund names the expense
+    /// split).
+    public func involves(_ block: MovementBlock) -> Bool {
+        [a, b].contains { id in id == block.id || block.splits.contains { $0.id == id } }
+    }
 }
 
 public enum Suggestions {
@@ -49,15 +55,29 @@ public enum Suggestions {
         let live = blocks.filter {
             $0.movement.mergedInto == nil && $0.movement.origin != .generated
         }
-        let found = merges(in: live, dismissed: dismissed) + transfers(in: live)
+        let found =
+            merges(in: live, dismissed: dismissed) + transfers(in: live) + refunds(in: live)
         return found.filter { !refused.contains($0) }
             .sorted { ($0.a.uuidString, $0.b.uuidString) > ($1.a.uuidString, $1.b.uuidString) }
     }
 
-    /// The edits a "yes" makes. Nil when the two movements are not here any more.
+    /// The movements a suggestion is about, in the order of its ids: an id is a movement's, or
+    /// one of its splits'. Fewer than two when one is not here any more.
+    public static func blocks(of suggestion: Suggestion, in blocks: [MovementBlock])
+        -> [MovementBlock]
+    {
+        [suggestion.a, suggestion.b].compactMap { id in
+            blocks.first { $0.id == id || $0.splits.contains { $0.id == id } }
+        }
+    }
+
+    /// The edits a "yes" makes. Nil when what it links is not here any more.
     public static func accept(
         _ suggestion: Suggestion, in blocks: [MovementBlock], newID: () -> UUID
     ) -> [Mutation]? {
+        if suggestion.kind == .refund {
+            return acceptRefund(suggestion, in: blocks, newID: newID)
+        }
         guard let first = blocks.first(where: { $0.id == suggestion.a }),
             let second = blocks.first(where: { $0.id == suggestion.b })
         else { return nil }
@@ -83,7 +103,7 @@ public enum Suggestions {
             }
             return mutations
         case .refund:
-            return nil  // comes with advances
+            return nil  // above: one side is a split
         }
     }
 
