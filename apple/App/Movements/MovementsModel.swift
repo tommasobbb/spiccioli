@@ -37,6 +37,12 @@ final class MovementsModel {
         blocks.first { $0.id == id }
     }
 
+    /// The Inbox's movements: not seen yet, the ones to look at again first.
+    var inbox: [MovementBlock] { Inbox.movements(in: blocks) }
+
+    /// What the Inbox asks of me: movements to look at and suggestions to answer.
+    var inboxCount: Int { inbox.count + suggestions.count }
+
     /// Follows the store: every pull and every edit shows at once. Runs while the view is on
     /// screen (SwiftUI cancels it when the view goes away).
     func observe() async {
@@ -112,20 +118,30 @@ final class MovementsModel {
         edit { try store.setReview(.seen, movementID: id) }
     }
 
+    /// Confirm from the Inbox: seen, and what a rule said it is becomes mine.
+    func confirm(_ id: UUID) {
+        edit { try store.confirm(movementID: id) }
+    }
+
     /// What the movement is: its only split takes the kind and the category (or, for a
     /// transfer, the other account), and becomes the user's. A category that does not fit the
     /// kind is dropped (e.g. switching to transfer). A transfer to a manual account makes the
-    /// other half appear there at once.
+    /// other half appear there at once. `andSee`: it also becomes seen (from the Inbox).
     func classify(
-        _ id: UUID, as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil
+        _ id: UUID, as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil,
+        andSee: Bool = false
     ) {
         guard let block = block(id: id) else { return }
         let fitting = category.flatMap { $0.kind == kind?.categoryKind ? $0 : nil }
         do {
             let splits = try block.classified(
                 as: kind, category: fitting, transferAccountID: transferAccountID)
-            guard splits != block.splits else { return }
-            edit { try store.replaceSplits(splits, movementID: id) }
+            let see = andSee && block.movement.review != .seen
+            guard splits != block.splits || see else { return }
+            edit {
+                if splits != block.splits { try store.replaceSplits(splits, movementID: id) }
+                if see { try store.setReview(.seen, movementID: id) }
+            }
         } catch {
             message = "Questo movimento è ripartito: si classifica una parte alla volta."
         }
