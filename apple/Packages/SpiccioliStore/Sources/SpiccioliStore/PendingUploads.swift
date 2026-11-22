@@ -37,6 +37,13 @@ public struct PendingUploads: Sendable {
         return file
     }
 
+    /// Forgets every waiting file: they were shared by a user who is no longer signed in.
+    public func discardAll() throws {
+        for file in try waiting() {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
     /// The waiting files, oldest first.
     public func waiting() throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)

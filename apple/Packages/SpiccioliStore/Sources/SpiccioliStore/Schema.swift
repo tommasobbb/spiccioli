@@ -169,6 +169,12 @@ enum Schema {
                 t.add(column: "merge_description", .text)
             }
         }
+        // Whose data this is (the server's user id), to drop it if another user signs in.
+        migrator.registerMigration("v8") { db in
+            try db.alter(table: "sync_state") { t in
+                t.add(column: "owner_id", .blob)
+            }
+        }
         return migrator
     }
 }

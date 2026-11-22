@@ -75,6 +75,18 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/imports/satispay`.
     /// - Remark: Generated from `#/paths//v1/imports/satispay/post(import_satispay)`.
     func importSatispay(_ input: Operations.ImportSatispay.Input) async throws -> Operations.ImportSatispay.Output
+    /// Get Me
+    ///
+    /// - Remark: HTTP `GET /v1/me`.
+    /// - Remark: Generated from `#/paths//v1/me/get(get_me)`.
+    func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
+    /// Sign Out
+    ///
+    /// The app's "Esci": this device's token stops working.
+    ///
+    /// - Remark: HTTP `DELETE /v1/me/token`.
+    /// - Remark: Generated from `#/paths//v1/me/token/delete(sign_out)`.
+    func signOut(_ input: Operations.SignOut.Input) async throws -> Operations.SignOut.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -222,6 +234,22 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Get Me
+    ///
+    /// - Remark: HTTP `GET /v1/me`.
+    /// - Remark: Generated from `#/paths//v1/me/get(get_me)`.
+    internal func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
+        try await getMe(Operations.GetMe.Input(headers: headers))
+    }
+    /// Sign Out
+    ///
+    /// The app's "Esci": this device's token stops working.
+    ///
+    /// - Remark: HTTP `DELETE /v1/me/token`.
+    /// - Remark: Generated from `#/paths//v1/me/token/delete(sign_out)`.
+    internal func signOut() async throws -> Operations.SignOut.Output {
+        try await signOut(Operations.SignOut.Input())
     }
 }
 

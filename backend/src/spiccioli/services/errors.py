@@ -23,3 +23,7 @@ class UnsupportedFileError(ServiceError):
 
 class FileTooLargeError(ServiceError):
     pass
+
+
+class NotAuthenticatedError(ServiceError):
+    """No device token, or one that is unknown or revoked. The message never contains it."""

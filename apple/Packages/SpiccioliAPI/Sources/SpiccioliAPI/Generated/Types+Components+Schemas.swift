@@ -656,6 +656,32 @@ extension Components {
                 case b
             }
         }
+        /// Who the token belongs to. The app keeps `user_id` next to its local copy of the data: a
+        /// different user (another server, a database made again) means that copy must be dropped.
+        ///
+        /// - Remark: Generated from `#/components/schemas/MeOut`.
+        internal struct MeOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MeOut/user_id`.
+            internal var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MeOut/device`.
+            internal var device: Swift.String
+            /// Creates a new `MeOut`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - device:
+            internal init(
+                userId: Swift.String,
+                device: Swift.String
+            ) {
+                self.userId = userId
+                self.device = device
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case userId = "user_id"
+                case device
+            }
+        }
         /// The same payment in two movements: a typed one and one from a source, same account.
         /// The survivor is the one with the smaller id.
         ///

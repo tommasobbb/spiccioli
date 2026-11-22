@@ -17,7 +17,9 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             mutations (what devices push + the answers) and push (applies a batch in order),
             suggestions (my "no"s, kept and synced; linking two transfer halves),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
-            server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest).
+            server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),
+            users (one user for now, the owner: `get_or_create_owner`), auth (device tokens:
+            32 random bytes, only the SHA-256 stored, one per device, revoked by deleting the row).
             Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
             versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's
@@ -25,11 +27,14 @@ db/         `Base` + mixins (base.py), all ORM models (models.py), engine/sessio
             commit in order). Devices pull "changes after version X". Synced rows are never
             hard-deleted: set `deleted_at`.
 api/        thin routers under /v1 (+ /connections/callback, outside /v1 because it is registered
-            with the bank). deps.py = Depends (session, user, provider, cipher, now); schemas.py =
+            with the bank). Every /v1 router but health is included with `get_current_token`
+            (api/__init__.py): `Authorization: Bearer <device token>`, else 401 `not_authenticated`.
+            deps.py = Depends (session, token, user, provider, cipher, now); schemas.py =
             the contract with the app; errors.py = service errors → HTTP status.
 wiring.py   composition root: the only place that picks a concrete provider.
 app.py      create_app(settings, provider=None). main.py = the served app. cli.py = `spiccioli sync-due`,
-            `spiccioli openapi PATH`. contract.py = the OpenAPI contract for the Swift client
+            `spiccioli openapi PATH`, `spiccioli token create|list|revoke` (device tokens).
+            contract.py = the OpenAPI contract for the Swift client
             (nullable fields rewritten as optional: swift-openapi-generator drops `anyOf [X, null]`).
             Operation ids are the endpoint function names: they become Swift method names.
 ```
@@ -64,5 +69,5 @@ place and settle into the same movement. Every attempt is a `SyncRun`.
 - Timestamps: `datetime.now(UTC)`; DB columns `DateTime(timezone=True)`. Calendar days are `date` / `Date`.
 - IDs: `uuid.uuid7()` (stdlib since 3.14). Enums: `StrEnum` stored as VARCHAR + CHECK (`enum_column`).
 - Error messages from providers/importers never contain amounts, names, IBANs, session or account ids.
-- Tests: domain/importer tests need no database; service tests use `db`, `user`, `provider` (FakeProvider), `cipher`; API tests use `client`. Provider tests use `httpx.MockTransport`. Name tests after the behavior.
+- Tests: domain/importer tests need no database; service tests use `db`, `user`, `provider` (FakeProvider), `cipher`; API tests use `client` (signed in as the owner) or `anonymous_client`. Provider tests use `httpx.MockTransport`. Name tests after the behavior.
 - Docker: `docker build -t spiccioli-backend .` — the image serves on `$PORT` (default 8000) as a non-root user.

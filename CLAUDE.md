@@ -28,6 +28,7 @@ compose.yaml                 local Postgres
 | Run the API (reload) | `make api` → http://localhost:8000/docs |
 | Run the API over HTTPS (real bank redirect) | `make api-https` → https://localhost:8000/docs |
 | Run the background bank sync once | `make sync-due` |
+| Make a sign-in code for a device | `make token DEVICE=iPhone` (paste it into the app) |
 | Apply migrations | `make migrate` |
 | All tests | `make test` (backend needs `make db`) |
 | Lint + types + import contracts | `make lint` |

@@ -29,6 +29,15 @@ struct PendingUploadsTests {
         #expect(texts == ["first", "second"])
     }
 
+    @Test func discardingForgetsEveryWaitingFile() throws {
+        try file("first", at: 10)
+        try file("second", at: 20)
+
+        try uploads.discardAll()
+
+        #expect(try uploads.waiting().isEmpty)
+    }
+
     @Test func deliveredAndRefusedFilesAreForgotten() async throws {
         try file("good", at: 1)
         try file("not an export", at: 2)
