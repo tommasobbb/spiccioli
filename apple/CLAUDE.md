@@ -20,12 +20,16 @@ Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works 
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
                           runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.
+                          PendingUploads: shared files (Satispay exports) waiting on disk until
+                          the server takes them, oldest first.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
                           Sources/SpiccioliAPI/Generated/ = client generated from it, committed, never
                           edited; SpiccioliClient = the only public API (Money, CalendarDay, UUID, APIError).
 Tools/                    dev-only package that runs swift-openapi-generator (no build plugin in the app).
 App/                      the SwiftUI app (one multiplatform target). Organized by feature as it grows:
                           App/Movements/, App/Banks/ ... each with views and an @Observable model.
+                          App/Imports: Satispay .xlsx from "Apri in…" (onOpenURL, document type in
+                          App/Info.plist) or the file picker in Conti → PendingUploads → server.
                           Movements are read from the LocalStore (observed) and edited there, never
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is

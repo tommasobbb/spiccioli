@@ -14,6 +14,8 @@ struct SpiccioliApp: App {
     @State private var accounts: AccountsModel
     /// Shared by the Inbox and the movements list: the same movements, the same suggestions.
     @State private var movements: MovementsModel
+    @State private var imports: SatispayImports
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         client = SpiccioliClient(serverURL: ServerAddress.url)
@@ -25,6 +27,9 @@ struct SpiccioliApp: App {
         _movements = State(
             initialValue: MovementsModel(
                 store: store, engine: engine, client: client, message: storeProblem))
+        _imports = State(
+            initialValue: SatispayImports(
+                client: client, engine: engine, uploads: LocalData.pendingUploads()))
     }
 
     var body: some Scene {
@@ -41,7 +46,7 @@ struct SpiccioliApp: App {
                         model: movements, categories: categories, rules: rules, accounts: accounts)
                 }
                 Tab("Conti", systemImage: "wallet.bifold") {
-                    AccountsView(model: accounts)
+                    AccountsView(model: accounts, imports: imports)
                 }
                 Tab("Categorie", systemImage: "folder") {
                     CategoriesView(model: categories, rules: rules)
@@ -55,7 +60,26 @@ struct SpiccioliApp: App {
             // Here, not on a tab: the badge needs them whichever tab is open.
             .task { await movements.observe() }
             .task { await movements.observeSuggestions() }
-            .task { await movements.syncNow() }
+            .task {
+                await imports.uploadPending()  // files shared while offline, before the pull
+                await movements.syncNow()
+            }
+            // A Satispay export opened from another app ("Apri in…" / "Condividi").
+            .onOpenURL { url in
+                Task { await imports.receive(url) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await imports.uploadPending() } }
+            }
+            .alert(
+                "Import Satispay",
+                isPresented: Binding(
+                    get: { imports.note != nil }, set: { if !$0 { imports.note = nil } })
+            ) {
+                Button("OK") {}
+            } message: {
+                Text(imports.note ?? "")
+            }
         }
     }
 }

@@ -46,6 +46,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1" # iPhone only for now
         ENABLE_APP_SANDBOX: YES
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readonly # macOS sandbox: read the Satispay export picked
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_IDENTITY[sdk=macosx*]": "-" # sign to run locally, no team needed yet
     scheme: {}
