@@ -202,6 +202,23 @@ public final class LocalStore: Sendable {
         try enqueue(.setReview(id: UUID.v7(), movementID: movementID, review: review))
     }
 
+    /// Confirm from the Inbox: seen, and a meaning a rule gave becomes mine (`confirmed`). A typed
+    /// movement travels whole, facts and splits together, like any edit of it.
+    public func confirm(movementID: UUID) throws {
+        let visible = try writer.read { db in
+            try Self.visibleBlocks(db).first { $0.id == movementID }
+        }
+        guard let block = visible else { throw StoreError.movementNotFound }
+        let mutations = block.confirmed(newID: { UUID.v7() })
+        if block.isEditableByHand {
+            guard !mutations.isEmpty else { return }
+            return try saveTypedMovement(mutations.reduce(block) { $0.applying($1) })
+        }
+        try writer.write { db in
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+        }
+    }
+
     /// The whole block: splits left out are removed. They must add up to the amount (rule 1),
     /// each category must exist and fit its split's kind, and a transfer may name one existing
     /// account (`checkTransferAccounts`). On a typed movement the block travels with its facts
