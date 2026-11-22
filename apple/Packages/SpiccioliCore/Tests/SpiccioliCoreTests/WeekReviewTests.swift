@@ -137,7 +137,9 @@ struct WeekReviewTests {
             id: UUID(), amount: eur("30.00"), kind: .refund, classifiedBy: .user,
             allocations: [RefundAllocation(expenseSplitID: dinner.id, amount: eur("30.00"))])
 
-        let result = steps([arrived([dinner], on: day(17)), arrived([refund], on: day(19)), imported])
+        let result = steps([
+            arrived([dinner], on: day(17)), arrived([refund], on: day(19)), imported,
+        ])
 
         #expect(result.map(\.kind) == [.summary, .done])
         if case .summary(let summary) = result.first {
@@ -147,7 +149,8 @@ struct WeekReviewTests {
 
     @Test func satispayIsAskedUntilAMovementArrivesSinceMonday() {
         let sunday = arrived([expense("-1.00")], on: day(15), account: satispay.id)
-        let monday = arrived([expense("-1.00")], on: day(15), account: satispay.id, arrived: day(23))
+        let monday = arrived(
+            [expense("-1.00")], on: day(15), account: satispay.id, arrived: day(23))
         let elsewhere = arrived([expense("-1.00")], on: day(1), arrived: day(17))
 
         #expect(steps([sunday]).map(\.kind) == [.satispay, .done])

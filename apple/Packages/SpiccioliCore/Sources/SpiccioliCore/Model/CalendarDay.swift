@@ -55,7 +55,8 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
     /// The day `count` days later (earlier when negative).
     public func adding(days count: Int) -> CalendarDay {
         let date = Self.utc.date(from: DateComponents(year: year, month: month, day: day))!
-        return CalendarDay(Self.utc.date(byAdding: .day, value: count, to: date)!, calendar: Self.utc)
+        return CalendarDay(
+            Self.utc.date(byAdding: .day, value: count, to: date)!, calendar: Self.utc)
     }
 
     /// 1 = Monday ... 7 = Sunday, as in ISO 8601 (Foundation counts from Sunday).

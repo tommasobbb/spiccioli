@@ -80,7 +80,8 @@ public enum WeekReviewStep: Hashable, Sendable {
     /// "Week closed".
     case done
 
-    public enum Kind: Hashable, Sendable {
+    /// The steps' kinds, in their order.
+    public enum Kind: Hashable, Sendable, CaseIterable {
         case inbox, suggestions, satispay, openDebts, summary, done
     }
 
