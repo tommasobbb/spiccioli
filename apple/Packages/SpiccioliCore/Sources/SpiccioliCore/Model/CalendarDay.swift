@@ -52,7 +52,26 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
+    /// The day `count` days later (earlier when negative).
+    public func adding(days count: Int) -> CalendarDay {
+        let date = Self.utc.date(from: DateComponents(year: year, month: month, day: day))!
+        return CalendarDay(Self.utc.date(byAdding: .day, value: count, to: date)!, calendar: Self.utc)
+    }
+
+    /// 1 = Monday ... 7 = Sunday, as in ISO 8601 (Foundation counts from Sunday).
+    public var weekday: Int {
+        let date = Self.utc.date(from: DateComponents(year: year, month: month, day: day))!
+        return (Self.utc.component(.weekday, from: date) + 5) % 7 + 1
+    }
+
     private static let calendar = Calendar(identifier: .gregorian)
+
+    /// Day arithmetic in UTC: no daylight saving, so every day has a midnight and 24 hours.
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
 }
 
 /// A month on the calendar (November 2026): the period the summary looks at.
@@ -84,13 +103,40 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
         day.year == year && day.month == month
     }
 
-    /// The first day of the month, only to format it for display ("novembre 2026").
+    /// The first day of the month, also to format it for display ("novembre 2026").
     public var firstDay: CalendarDay {
         try! CalendarDay(year: year, month: month, day: 1)
     }
 
+    /// From the 1st to the last day of the month.
+    public var days: ClosedRange<CalendarDay> { firstDay...next.firstDay.adding(days: -1) }
+
     public static func < (lhs: CalendarMonth, rhs: CalendarMonth) -> Bool {
         (lhs.year, lhs.month) < (rhs.year, rhs.month)
+    }
+}
+
+/// A week on the calendar, Monday to Sunday (decision log: the weekly ritual counts payment
+/// days like the summary counts months).
+public struct CalendarWeek: Hashable, Comparable, Sendable {
+    public let monday: CalendarDay
+
+    public init(containing day: CalendarDay) {
+        monday = day.adding(days: 1 - day.weekday)
+    }
+
+    public var sunday: CalendarDay { monday.adding(days: 6) }
+
+    public var days: ClosedRange<CalendarDay> { monday...sunday }
+
+    public var previous: CalendarWeek { CalendarWeek(containing: monday.adding(days: -7)) }
+
+    public var next: CalendarWeek { CalendarWeek(containing: monday.adding(days: 7)) }
+
+    public func contains(_ day: CalendarDay) -> Bool { days.contains(day) }
+
+    public static func < (lhs: CalendarWeek, rhs: CalendarWeek) -> Bool {
+        lhs.monday < rhs.monday
     }
 }
 
