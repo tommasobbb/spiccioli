@@ -12,6 +12,8 @@ struct SpiccioliApp: App {
     @State private var categories: CategoriesModel
     @State private var rules: RulesModel
     @State private var accounts: AccountsModel
+    /// Shared by the Inbox and the movements list: the same movements, the same suggestions.
+    @State private var movements: MovementsModel
 
     init() {
         client = SpiccioliClient(serverURL: ServerAddress.url)
@@ -20,17 +22,23 @@ struct SpiccioliApp: App {
         _categories = State(initialValue: CategoriesModel(store: store, engine: engine))
         _rules = State(initialValue: RulesModel(store: store, engine: engine))
         _accounts = State(initialValue: AccountsModel(store: store, engine: engine))
+        _movements = State(
+            initialValue: MovementsModel(
+                store: store, engine: engine, client: client, message: storeProblem))
     }
 
     var body: some Scene {
         WindowGroup {
             // Development screens: system components only, the real design comes later.
             TabView {
+                Tab("Inbox", systemImage: "tray") {
+                    InboxView(
+                        model: movements, categories: categories, rules: rules, accounts: accounts)
+                }
+                .badge(movements.inboxCount)
                 Tab("Movimenti", systemImage: "list.bullet") {
                     MovementsView(
-                        model: MovementsModel(
-                            store: store, engine: engine, client: client, message: storeProblem),
-                        categories: categories, rules: rules, accounts: accounts)
+                        model: movements, categories: categories, rules: rules, accounts: accounts)
                 }
                 Tab("Conti", systemImage: "wallet.bifold") {
                     AccountsView(model: accounts)
@@ -44,6 +52,10 @@ struct SpiccioliApp: App {
             }
             .task { await categories.observe() }
             .task { await accounts.observe() }
+            // Here, not on a tab: the badge needs them whichever tab is open.
+            .task { await movements.observe() }
+            .task { await movements.observeSuggestions() }
+            .task { await movements.syncNow() }
         }
     }
 }

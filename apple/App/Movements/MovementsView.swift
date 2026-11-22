@@ -2,7 +2,7 @@ import SpiccioliCore
 import SwiftUI
 
 struct MovementsView: View {
-    @State var model: MovementsModel
+    let model: MovementsModel
     let categories: CategoriesModel
     let rules: RulesModel
     let accounts: AccountsModel
@@ -13,14 +13,6 @@ struct MovementsView: View {
             List {
                 if let message = model.message {
                     Text(message).font(.footnote).foregroundStyle(.orange)
-                }
-                if !model.suggestions.isEmpty {
-                    // Until the Inbox: what the app is not sure about, on top.
-                    Section("Da confermare (\(model.suggestions.count))") {
-                        ForEach(model.suggestions) { suggestion in
-                            SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
-                        }
-                    }
                 }
                 ForEach(model.days, id: \.day) { group in
                     Section(group.day.startOfDay().formatted(date: .complete, time: .omitted)) {
@@ -72,45 +64,6 @@ struct MovementsView: View {
                         model: model, accounts: accounts, categories: categories, draft: draft)
                 }
             }
-        }
-        // On the stack, not on the list: the list counts as gone while a detail is open, and
-        // SwiftUI cancels a view's tasks when it goes.
-        .task { await model.observe() }
-        .task { await model.observeSuggestions() }
-        .task { await model.syncNow() }
-    }
-}
-
-private struct MovementRow: View {
-    let block: MovementBlock
-    let categories: CategoriesModel
-
-    private var movement: Movement { block.movement }
-
-    /// "Ristoranti e bar", "Giroconto", "Ripartito"; nil while not classified.
-    private var meaning: String? {
-        guard let split = block.splits.first else { return nil }
-        if block.splits.count > 1 { return "Ripartito" }
-        return categories.category(id: split.categoryID)?.displayName
-            ?? split.kind.map { Optional($0).label }
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(movement.displayTitle)
-                    .lineLimit(1)
-                    .fontWeight(movement.review == .seen ? .regular : .semibold)
-                let notes = [meaning, movement.status == .pending ? "In attesa" : nil]
-                    .compactMap { $0 }
-                if !notes.isEmpty {
-                    Text(notes.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
-                .monospacedDigit()
-                .foregroundStyle(movement.amount.isNegative ? Color.primary : Color.green)
         }
     }
 }

@@ -11,7 +11,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Rules/ = rule 1, applying a mutation, category tree rules and which
                           category fits a split; RuleEngine (classification rules, pure);
                           Reconciliation (sure merges) and Suggestions (doubtful merges, transfer
-                          halves: asked, a "no" is a DismissedSuggestion); advances come here.
+                          halves: asked, a "no" is a DismissedSuggestion); Inbox (what is not
+                          seen yet, and what confirming it changes); advances come here.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). An outbox row targets a movement, a
