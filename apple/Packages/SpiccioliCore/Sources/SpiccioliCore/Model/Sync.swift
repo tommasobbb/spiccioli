@@ -102,6 +102,9 @@ public enum Mutation: Hashable, Sendable {
     /// Two movements from sources are the halves of one transfer: they point to each other.
     /// Their transfer splits travel as `replaceSplits`.
     case linkTransfer(id: UUID, a: UUID, b: UUID)
+    /// Two halves linked by mistake stop pointing to each other (`Unlink`). Their splits travel
+    /// as `replaceSplits`, the "no" to the pair as `dismissSuggestion`.
+    case unlinkTransfer(id: UUID, a: UUID, b: UUID)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
@@ -121,7 +124,7 @@ public enum Mutation: Hashable, Sendable {
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
             .unmergeMovements(let id, _, _, _), .dismissSuggestion(let id, _),
-            .linkTransfer(let id, _, _):
+            .linkTransfer(let id, _, _), .unlinkTransfer(let id, _, _):
             id
         }
     }
@@ -130,7 +133,8 @@ public enum Mutation: Hashable, Sendable {
         switch self {
         case .setTitle(_, let movementID, _), .setReview(_, let movementID, _),
             .replaceSplits(_, let movementID, _, _), .deleteMovement(_, let movementID),
-            .mergeMovements(_, _, let movementID), .linkTransfer(_, let movementID, _):
+            .mergeMovements(_, _, let movementID), .linkTransfer(_, let movementID, _),
+            .unlinkTransfer(_, let movementID, _):
             .movement(movementID)
         case .upsertManualMovement(_, let block, _), .upsertGeneratedMovement(_, let block, _),
             .unmergeMovements(_, let block, _, _):
@@ -151,7 +155,7 @@ public enum Mutation: Hashable, Sendable {
     }
 
     /// The movement it changes (the merged one for a merge, the survivor for an unmerge, the
-    /// first half for a link); nil for anything else.
+    /// first half for a link or an unlink); nil for anything else.
     public var movementID: UUID? {
         if case .movement(let id) = target { id } else { nil }
     }

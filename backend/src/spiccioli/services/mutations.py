@@ -202,6 +202,17 @@ class LinkTransfer:
     b: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class UnlinkTransfer:
+    """Two halves were linked by mistake: they stop pointing to each other. What they mean
+    (their splits) the device sends as usual; the "no" that keeps the pair from coming back is
+    a `DismissSuggestion`. A generated half is not unlinked here: it follows its split."""
+
+    id: UUID
+    a: UUID
+    b: UUID
+
+
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | AddBalanceSnapshot
@@ -212,7 +223,7 @@ type ManualMutation = (
     | MergeMovements
     | UnmergeMovements
 )
-type SuggestionMutation = DismissSuggestion | LinkTransfer
+type SuggestionMutation = DismissSuggestion | LinkTransfer | UnlinkTransfer
 type Mutation = (
     MovementMutation
     | UpsertCategory

@@ -1,5 +1,6 @@
 """My answers to the device's suggestions (rule 7): a "no" is kept, a "yes" to a transfer links
-its two halves. Suggestions themselves are computed on the device (the Core), never here.
+its two halves, and unlinking takes that "yes" back. Suggestions themselves are computed on the
+device (the Core), never here.
 
 A "yes" to a merge is a `MergeMovements` (merge.py). Linking two halves writes only
 `transfer_with`, which says which facts belong together; what the halves mean (transfer
@@ -20,6 +21,7 @@ from spiccioli.services.mutations import (
     LinkTransfer,
     MutationResult,
     Rejection,
+    UnlinkTransfer,
 )
 
 
@@ -73,6 +75,23 @@ def link_transfer(
         return MutationResult.rejected(mutation.id, Rejection.ALREADY_LINKED)
     a.transfer_with = b.id
     b.transfer_with = a.id
+    return MutationResult.applied(mutation.id)
+
+
+def unlink_transfer(
+    session: Session, user: User, mutation: UnlinkTransfer, *, now: dt.datetime
+) -> MutationResult:
+    """Each stops pointing to the other. A link to a third movement is not theirs to undo, and
+    "not linked" is already the final value when they don't point to each other (sent twice)."""
+    a, b = session.get(Movement, mutation.a), session.get(Movement, mutation.b)
+    if a is None or b is None or not all(_live(m, user) for m in (a, b)):
+        return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+    if Origin.GENERATED in (a.origin, b.origin):  # it follows the split it mirrors
+        return MutationResult.rejected(mutation.id, Rejection.GENERATED)
+    if a.transfer_with == b.id:
+        a.transfer_with = None
+    if b.transfer_with == a.id:
+        b.transfer_with = None
     return MutationResult.applied(mutation.id)
 
 
