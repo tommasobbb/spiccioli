@@ -68,6 +68,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/changes`.
     /// - Remark: Generated from `#/paths//v1/changes/post(push_changes)`.
     func pushChanges(_ input: Operations.PushChanges.Input) async throws -> Operations.PushChanges.Output
+    /// Import Satispay
+    ///
+    /// The .xlsx from Satispay's "Esporta movimenti". Importing the same file again is harmless.
+    ///
+    /// - Remark: HTTP `POST /v1/imports/satispay`.
+    /// - Remark: Generated from `#/paths//v1/imports/satispay/post(import_satispay)`.
+    func importSatispay(_ input: Operations.ImportSatispay.Input) async throws -> Operations.ImportSatispay.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -197,6 +204,21 @@ extension APIProtocol {
         body: Operations.PushChanges.Input.Body
     ) async throws -> Operations.PushChanges.Output {
         try await pushChanges(Operations.PushChanges.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Import Satispay
+    ///
+    /// The .xlsx from Satispay's "Esporta movimenti". Importing the same file again is harmless.
+    ///
+    /// - Remark: HTTP `POST /v1/imports/satispay`.
+    /// - Remark: Generated from `#/paths//v1/imports/satispay/post(import_satispay)`.
+    internal func importSatispay(
+        headers: Operations.ImportSatispay.Input.Headers = .init(),
+        body: Operations.ImportSatispay.Input.Body
+    ) async throws -> Operations.ImportSatispay.Output {
+        try await importSatispay(Operations.ImportSatispay.Input(
             headers: headers,
             body: body
         ))

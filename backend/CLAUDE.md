@@ -8,14 +8,17 @@ Python 3.14 · uv · FastAPI · SQLAlchemy 2 (sync) + psycopg 3 · Alembic · Po
 domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, categories
             (tree rules + DEFAULT_CATEGORIES: never rename a key, devices translate it), enums.
             No fastapi/pydantic/sqlalchemy/httpx, no other layer.
-importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py).
+importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py,
+            satispay.py: the .xlsx export, read with the stdlib; the meal-voucher part of a row).
 providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_banking/, fake.py.
             Return domain objects; know nothing about the database or HTTP.
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
             queries, changes (device sync: pull by version, pages cut between versions),
             mutations (what devices push + the answers) and push (applies a batch in order),
             suggestions (my "no"s, kept and synced; linking two transfer halves),
-            categories (seeds the default set, idempotent by key). Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
+            categories (seeds the default set, idempotent by key), imports (a Satispay file → the
+            server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest).
+            Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
             versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's
             next `version` (one per transaction, taken under a lock on the user row, so versions
@@ -40,7 +43,8 @@ A connection is a consent at a bank (180 days, state derived from `expires_at`).
 gates every attempt with `domain/sync_policy.py` (max 4 fetches/24h counting manual ones, scheduled
 6h apart), fetches balances and transactions from `date_from` (first sync: `INITIAL_HISTORY_DAYS`;
 then last sync − 7 days), and `services/ingest.py` turns BankRows into SourceRecord → Movement +
-one neutral Split. A row is known by `entry_reference` (Enable Banking's stable id; never
+one neutral Split (a Satispay row paid partly with meal vouchers: two movements, one per account,
+from one SourceRecord). A row is known by `entry_reference` (Enable Banking's stable id; never
 `transaction_id`) or else by fingerprint. Booked facts are never rewritten; pending rows update in
 place and settle into the same movement. Every attempt is a `SyncRun`.
 

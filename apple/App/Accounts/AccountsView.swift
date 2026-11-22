@@ -1,11 +1,14 @@
 import SpiccioliCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Every account with its balance. Manual ones (cash, meal vouchers...) are created and edited
-/// here; banks are linked from the Banche tab.
+/// here; banks are linked from the Banche tab, Satispay exports imported from here.
 struct AccountsView: View {
     let model: AccountsModel
+    let imports: SatispayImports
     @State private var adding = false
+    @State private var pickingFile = false
 
     var body: some View {
         NavigationStack {
@@ -33,10 +36,16 @@ struct AccountsView: View {
                 AccountDetailView(model: model, id: id)
             }
             .toolbar {
+                Button("Importa da Satispay", systemImage: "square.and.arrow.down") {
+                    pickingFile = true
+                }
                 Button("Nuovo conto", systemImage: "plus") { adding = true }
             }
             .sheet(isPresented: $adding) {
                 NavigationStack { NewAccountView(model: model) }
+            }
+            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.satispayExport]) {
+                if case .success(let url) = $0 { Task { await imports.receive(url) } }
             }
         }
     }
@@ -154,4 +163,9 @@ struct AccountDetailView: View {
         .onAppear { name = account.displayName }
         .onDisappear { if account.isManual { model.rename(account, to: name) } }
     }
+}
+
+extension UTType {
+    /// Excel's .xlsx, the format of Satispay's "Esporta movimenti".
+    static let satispayExport = UTType("org.openxmlformats.spreadsheetml.sheet") ?? .spreadsheet
 }

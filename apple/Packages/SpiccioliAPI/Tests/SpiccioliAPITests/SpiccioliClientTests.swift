@@ -64,6 +64,31 @@ struct SpiccioliClientTests {
         }
     }
 
+    @Test func aSatispayFileGoesUpAsAFormPartAndTheCountsComeBack() async throws {
+        let recorder = BodyRecorder()
+        let json = #"{"new": 11, "updated": 1, "removed": 0, "skipped": 2}"#
+
+        let summary = try await client(CannedTransport(status: 200, json: json, recorder: recorder))
+            .importSatispay(Data("xlsx bytes".utf8))
+
+        #expect(summary == ImportSummary(new: 11, updated: 1, removed: 0, skipped: 2))
+        let sent = try #require(await recorder.body)
+        #expect(sent.contains(#"name="file""#))
+        #expect(sent.contains(#"filename="export.xlsx""#))  // without it FastAPI sees no file
+        #expect(sent.contains("xlsx bytes"))
+    }
+
+    @Test func aFileTheServerCannotReadIsNotWorthSendingAgain() async {
+        let json = #"{"error": "unsupported_file", "detail": "file is not a Satispay export"}"#
+
+        await #expect(throws: APIError.server(status: 415, code: "unsupported_file")) {
+            try await client(CannedTransport(status: 415, json: json)).importSatispay(Data())
+        }
+        #expect(!APIError.server(status: 415, code: "unsupported_file").isWorthRetrying)
+        #expect(APIError.unreachable("offline").isWorthRetrying)
+        #expect(APIError.server(status: 503, code: nil).isWorthRetrying)
+    }
+
     @Test(arguments: [
         "2026-11-21T12:00:00Z", "2026-11-21T13:00:00+01:00", "2026-11-21T13:00:00.143000+01:00",
     ])

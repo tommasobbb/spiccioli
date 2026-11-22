@@ -123,11 +123,14 @@ forbidden_modules = [
 name = "the HTTP layer reaches banks only through services and the provider protocol"
 type = "forbidden"
 source_modules = ["spiccioli.api"]
-forbidden_modules = [
-    "spiccioli.providers.enable_banking",
-    "spiccioli.providers.fake",
-    "spiccioli.importers",
-]
+forbidden_modules = ["spiccioli.providers.enable_banking", "spiccioli.providers.fake"]
+
+[[tool.importlinter.contracts]]
+name = "the HTTP layer reads files only through services (e.g. the Satispay import)"
+type = "forbidden"
+source_modules = ["spiccioli.api"]
+forbidden_modules = ["spiccioli.importers"]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "database layer does not know about the HTTP layer"

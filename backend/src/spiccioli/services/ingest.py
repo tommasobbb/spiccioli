@@ -5,6 +5,10 @@ this row already?". A row is the same as a stored one when it has the same provi
 id (`entry_reference`) or, without one, the same fingerprint. Facts of booked rows
 are never touched again; pending rows are updated in place and settle into the same
 movement when they get booked.
+
+A row usually makes one movement on its account. A Satispay row paid partly with meal vouchers
+makes two from the same source record (data model, case 5): its own part on the Satispay account,
+the voucher part on the meal-voucher account. Counts are in movements.
 """
 
 import datetime as dt
@@ -43,8 +47,12 @@ def ingest_rows(
     *,
     date_from: dt.date,
     now: dt.datetime,
+    meal_voucher_account: Account | None = None,
 ) -> IngestResult:
-    batch = _Batch(session, account, rows, now)
+    """`meal_voucher_account` receives the meal-voucher part of the rows that have one."""
+    if meal_voucher_account is None and any(row.meal_vouchers for row in rows):
+        raise ValueError("rows paid with meal vouchers need a meal-voucher account")
+    batch = _Batch(session, account, rows, now, meal_voucher_account)
     batch.match_known_rows()
     batch.add_new_rows()
     batch.remove_stale_pending(date_from)
@@ -55,10 +63,16 @@ class _Batch:
     """One fetch for one account. Keeps the lookups shared by the three phases."""
 
     def __init__(
-        self, session: Session, account: Account, rows: Sequence[BankRow], now: dt.datetime
+        self,
+        session: Session,
+        account: Account,
+        rows: Sequence[BankRow],
+        now: dt.datetime,
+        meal_voucher_account: Account | None,
     ) -> None:
         self.session = session
         self.account = account
+        self.meal_voucher_account = meal_voucher_account
         self.now = now
         self.result = IngestResult()
         self.items = list(zip(rows, fingerprints(str(account.id), rows), strict=True))
@@ -91,18 +105,16 @@ class _Batch:
         fingerprint: str,
         by_fingerprint: dict[str, SourceRecord],
     ) -> None:
-        movement = self.movements.get(record.id)
         record.raw = dict(row.raw)
         record.status = row.status
         if by_fingerprint.get(fingerprint, record) is record:
             record.fingerprint = fingerprint
-        if movement is None:
+        if not self.movements.get(record.id):  # rejected before, or deleted
             return
         if row.status is RowStatus.REJECTED:
-            movement.deleted_at = self.now
-            self.result.removed += 1
-        elif _write_facts(movement, row):
-            self.result.updated += 1
+            self._remove_movements(record.id)
+        else:
+            self._write_movements(record.id, row)
 
     # --- phase 2: rows never seen ----------------------------------------------------
 
@@ -118,25 +130,28 @@ class _Batch:
             self._insert(row, fingerprint)
 
     def _unseen_pending(self) -> list[PendingMovement]:
-        """Pending movements the bank did not send in this fetch under their own key."""
+        """Pending movements the bank did not send in this fetch under their own key.
+
+        The id is the source record's; the amount is the record's whole amount, over its accounts.
+        """
         return [
-            PendingMovement(id=m.id, amount=_money(m), date=m.date)
-            for record_id, m in self.movements.items()
-            if m.status is MovementStatus.PENDING and record_id not in self.seen
+            PendingMovement(id=record_id, amount=_total(movements), date=movements[0].date)
+            for record_id, movements in self.movements.items()
+            if movements
+            and movements[0].status is MovementStatus.PENDING
+            and record_id not in self.seen
         ]
 
-    def _settle(self, movement_id: UUID, row: BankRow, fingerprint: str) -> None:
+    def _settle(self, record_id: UUID, row: BankRow, fingerprint: str) -> None:
         """A booked row with a new key settles a pending movement: same movement, new facts."""
-        movement = next(m for m in self.movements.values() if m.id == movement_id)
-        record = next(r for r in self.records if r.id == movement.source_record_id)
+        record = next(r for r in self.records if r.id == record_id)
         record.raw = dict(row.raw)
         record.status = RowStatus.BOOKED
         record.entry_reference = row.entry_reference
         record.fingerprint = fingerprint
         record.last_seen_at = self.now
         self.seen.add(record.id)
-        _write_facts(movement, row)
-        self.result.updated += 1
+        self._write_movements(record.id, row)
 
     def _insert(self, row: BankRow, fingerprint: str) -> None:
         record_id = self.session.scalar(
@@ -157,44 +172,77 @@ class _Batch:
         if record_id is None:  # same key twice in one fetch: the first one wins
             return
         self.seen.add(record_id)
-        if row.status is RowStatus.REJECTED:
-            return
+        if row.status is not RowStatus.REJECTED:
+            self._write_movements(record_id, row)
+
+    # --- the movements of one source record -------------------------------------------
+
+    def _parts(self, row: BankRow) -> dict[UUID, Money]:
+        """Where the row's money goes: {account id: amount}. A part of zero makes no movement,
+        unless it is the whole row."""
+        if not row.meal_vouchers:
+            return {self.account.id: row.amount}
+        assert self.meal_voucher_account is not None  # checked by ingest_rows
+        parts = {self.meal_voucher_account.id: row.meal_vouchers}
+        if row.own_amount.amount:
+            parts[self.account.id] = row.own_amount
+        return parts
+
+    def _write_movements(self, record_id: UUID, row: BankRow) -> None:
+        """Bring the record's movements in line with the row: one per part, a part that is gone
+        is removed. Never touches the splits of an existing movement."""
+        current = {m.account_id: m for m in self.movements.get(record_id, [])}
+        for account_id, amount in self._parts(row).items():
+            movement = current.pop(account_id, None)
+            if movement is None:
+                self._add_movement(record_id, account_id, row, amount)
+            elif _write_facts(movement, row, amount):
+                self.result.updated += 1
+        for movement in current.values():
+            movement.deleted_at = self.now
+            self.result.removed += 1
+
+    def _add_movement(self, record_id: UUID, account_id: UUID, row: BankRow, amount: Money) -> None:
         movement = Movement(
             user_id=self.account.user_id,
-            account_id=self.account.id,
+            account_id=account_id,
             source_record_id=record_id,
             origin=Origin.SOURCE,
             review=Review.NEW,
         )
-        _write_facts(movement, row)
+        _write_facts(movement, row, amount)
         # Every movement is born with one neutral split: "not classified yet" (rule 1).
         movement.splits.append(
             Split(
                 user_id=self.account.user_id,
-                amount=row.amount.amount,
-                currency=row.amount.currency,
+                amount=amount.amount,
+                currency=amount.currency,
                 kind=None,
                 classified_by=ClassifiedBy.AUTO,
             )
         )
         self.session.add(movement)
+        self.movements.setdefault(record_id, []).append(movement)
         self.result.new += 1
+
+    def _remove_movements(self, record_id: UUID) -> None:
+        for movement in self.movements.get(record_id, []):
+            movement.deleted_at = self.now
+            self.result.removed += 1
 
     # --- phase 3: holds the bank stopped sending ----------------------------------------
 
     def remove_stale_pending(self, date_from: dt.date) -> None:
         for record in self.records:
-            movement = self.movements.get(record.id)
+            movements = [m for m in self.movements.get(record.id, []) if m.deleted_at is None]
             if (
                 record.status is RowStatus.PENDING
                 and record.id not in self.seen
-                and movement is not None
-                and movement.deleted_at is None
-                and movement.date >= date_from
+                and movements
+                and movements[0].date >= date_from
                 and is_stale(record.last_seen_at, self.now)
             ):
-                movement.deleted_at = self.now
-                self.result.removed += 1
+                self._remove_movements(record.id)
 
     # --- lookups ----------------------------------------------------------------------
 
@@ -214,24 +262,30 @@ class _Batch:
             )
         )
 
-    def _load_movements(self) -> dict[UUID, Movement]:
+    def _load_movements(self) -> dict[UUID, list[Movement]]:
+        """The live movements of each record, on any account (a record may feed two)."""
         record_ids = [r.id for r in self.records]
         movements = self.session.scalars(
-            select(Movement).where(
-                Movement.source_record_id.in_(record_ids), Movement.deleted_at.is_(None)
-            )
+            select(Movement)
+            .where(Movement.source_record_id.in_(record_ids), Movement.deleted_at.is_(None))
+            .order_by(Movement.id)
         )
-        return {m.source_record_id: m for m in movements if m.source_record_id is not None}
+        by_record: dict[UUID, list[Movement]] = {}
+        for movement in movements:
+            if movement.source_record_id is not None:
+                by_record.setdefault(movement.source_record_id, []).append(movement)
+        return by_record
 
 
-def _write_facts(movement: Movement, row: BankRow) -> bool:
-    """Copy the source's facts onto the movement. Returns whether anything changed."""
+def _write_facts(movement: Movement, row: BankRow, amount: Money) -> bool:
+    """Copy the source's facts onto the movement, with the part of the amount it carries.
+    Returns whether anything changed."""
     facts = {
         "date": row.date,
         "booking_date": row.booking_date,
-        "amount": row.amount.amount,
-        "currency": row.amount.currency,
-        "base_amount": row.amount.amount,  # base currency only, until foreign currencies
+        "amount": amount.amount,
+        "currency": amount.currency,
+        "base_amount": amount.amount,  # base currency only, until foreign currencies
         "counterparty": row.counterparty,
         "description": row.description,
         "status": _MOVEMENT_STATUS[row.status],
@@ -244,5 +298,8 @@ def _write_facts(movement: Movement, row: BankRow) -> bool:
     return changed
 
 
-def _money(movement: Movement) -> Money:
-    return Money(movement.amount, movement.currency)
+def _total(movements: Sequence[Movement]) -> Money:
+    total = Money(movements[0].amount, movements[0].currency)
+    for movement in movements[1:]:
+        total += Money(movement.amount, movement.currency)
+    return total

@@ -113,6 +113,19 @@ public struct SpiccioliClient: Sendable {
         }
     }
 
+    /// Sends a Satispay export (.xlsx). The server makes the movements; they arrive with the next
+    /// device sync. Sending the same file again is harmless.
+    public func importSatispay(_ file: Data) async throws(APIError) -> ImportSummary {
+        let part = Components.Schemas.BodyImportSatispay.file(
+            .init(payload: .init(body: HTTPBody(file)), filename: "export.xlsx"))
+        let form = MultipartBody([part])
+        switch try await call({ try await client.importSatispay(body: .multipartForm(form)) }) {
+        case .ok(let ok): return try body({ try ok.body.json }).model()
+        case .unprocessableContent: throw .server(status: 422, code: "validation_error")
+        case .undocumented(let status, let payload): throw await serverError(status, payload)
+        }
+    }
+
     /// With `purge` the bank's accounts and movements are removed too.
     public func disconnect(connectionID: UUID, purge: Bool = false) async throws(APIError) {
         let path = Operations.Disconnect.Input.Path(connectionId: connectionID.uuidString)

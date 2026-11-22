@@ -28,4 +28,12 @@ class BankRow:
     description: str
     counterparty: str | None = None
     entry_reference: str | None = None  # provider's stable id for the row, when it sends one
+    # The part of `amount` paid with meal vouchers (Satispay, data model case 5). It becomes a
+    # movement on the meal-voucher account; the rest is a movement on the row's own account.
+    meal_vouchers: Money | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
+
+    @property
+    def own_amount(self) -> Money:
+        """What the row moves on its own account: the amount without the meal-voucher part."""
+        return self.amount - self.meal_vouchers if self.meal_vouchers else self.amount

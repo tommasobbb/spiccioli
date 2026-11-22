@@ -394,6 +394,48 @@
           }
         }
       }
+    },
+    "/v1/imports/satispay": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Import Satispay",
+        "description": "The .xlsx from Satispay's \"Esporta movimenti\". Importing the same file again is harmless.",
+        "operationId": "import_satispay",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_satispay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -560,6 +602,20 @@
           "available"
         ],
         "title": "BalanceType"
+      },
+      "Body_import_satispay": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_satispay"
       },
       "CategoryKind": {
         "type": "string",
@@ -881,6 +937,35 @@
           "db"
         ],
         "title": "HealthResponse"
+      },
+      "ImportOut": {
+        "properties": {
+          "new": {
+            "type": "integer",
+            "title": "New"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new",
+          "updated",
+          "removed",
+          "skipped"
+        ],
+        "title": "ImportOut",
+        "description": "What an imported file changed, in movements; `skipped` counts rows that were not read."
       },
       "InstitutionOut": {
         "properties": {

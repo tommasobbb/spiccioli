@@ -8,13 +8,17 @@ from spiccioli.providers.base import ProviderError, RateLimitedError
 from spiccioli.services.errors import (
     AuthorizationFailedError,
     ConnectionNotActiveError,
+    FileTooLargeError,
     NotFoundError,
+    UnsupportedFileError,
 )
 
 _STATUS: list[tuple[type[Exception], int, str]] = [
     (NotFoundError, status.HTTP_404_NOT_FOUND, "not_found"),
     (ConnectionNotActiveError, status.HTTP_409_CONFLICT, "connection_not_active"),
     (AuthorizationFailedError, status.HTTP_400_BAD_REQUEST, "authorization_failed"),
+    (UnsupportedFileError, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "unsupported_file"),
+    (FileTooLargeError, status.HTTP_413_CONTENT_TOO_LARGE, "file_too_large"),
     (RateLimitedError, status.HTTP_429_TOO_MANY_REQUESTS, "bank_rate_limited"),
     (ProviderError, status.HTTP_502_BAD_GATEWAY, "bank_unavailable"),
     (MissingEncryptionKeyError, status.HTTP_500_INTERNAL_SERVER_ERROR, "missing_encryption_key"),

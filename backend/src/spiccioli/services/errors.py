@@ -15,3 +15,11 @@ class ConnectionNotActiveError(ServiceError):
 
 class AuthorizationFailedError(ServiceError):
     pass
+
+
+class UnsupportedFileError(ServiceError):
+    """An imported file is not one we can read. The message never contains its content."""
+
+
+class FileTooLargeError(ServiceError):
+    pass

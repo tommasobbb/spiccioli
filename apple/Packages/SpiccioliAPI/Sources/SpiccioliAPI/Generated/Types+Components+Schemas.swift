@@ -186,6 +186,22 @@ extension Components {
             case booked = "booked"
             case available = "available"
         }
+        /// - Remark: Generated from `#/components/schemas/Body_import_satispay`.
+        internal enum BodyImportSatispay: Sendable, Hashable {
+            /// - Remark: Generated from `#/components/schemas/Body_import_satispay/file`.
+            internal struct FilePayload: Sendable, Hashable {
+                internal var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `FilePayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                internal init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case file(OpenAPIRuntime.MultipartPart<Components.Schemas.BodyImportSatispay.FilePayload>)
+            case undocumented(OpenAPIRuntime.MultipartRawPart)
+        }
         /// - Remark: Generated from `#/components/schemas/CategoryKind`.
         internal enum CategoryKind: String, Codable, Hashable, Sendable, CaseIterable {
             case expense = "expense"
@@ -530,6 +546,43 @@ extension Components {
             internal enum CodingKeys: String, CodingKey {
                 case status
                 case db
+            }
+        }
+        /// What an imported file changed, in movements; `skipped` counts rows that were not read.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ImportOut`.
+        internal struct ImportOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ImportOut/new`.
+            internal var new: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/ImportOut/updated`.
+            internal var updated: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/ImportOut/removed`.
+            internal var removed: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/ImportOut/skipped`.
+            internal var skipped: Swift.Int
+            /// Creates a new `ImportOut`.
+            ///
+            /// - Parameters:
+            ///   - new:
+            ///   - updated:
+            ///   - removed:
+            ///   - skipped:
+            internal init(
+                new: Swift.Int,
+                updated: Swift.Int,
+                removed: Swift.Int,
+                skipped: Swift.Int
+            ) {
+                self.new = new
+                self.updated = updated
+                self.removed = removed
+                self.skipped = skipped
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case new
+                case updated
+                case removed
+                case skipped
             }
         }
         /// - Remark: Generated from `#/components/schemas/InstitutionOut`.
