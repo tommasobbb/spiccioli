@@ -125,6 +125,12 @@ public struct Advances: Sendable {
             isProvisional: Self.isProvisional(split))
     }
 
+    /// Whether I can say I paid for others too: only on an expense of money that went out
+    /// (money that came in, even classified as an expense, pays nobody's share).
+    public static func canPayForOthers(_ split: Split) -> Bool {
+        split.kind == .expense && split.amount.isNegative
+    }
+
     /// Whether an expense counts only provisionally: an open "I don't know yet".
     public static func isProvisional(_ split: Split) -> Bool {
         split.kind == .expense && split.advance?.mode == .unknown && split.advance?.closedOn == nil
