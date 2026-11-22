@@ -9,7 +9,8 @@ import SpiccioliStore
 @Observable @MainActor
 final class MovementsModel {
     private(set) var blocks: [MovementBlock] = []
-    /// What the app asks me to confirm: doubtful merges, transfers between my accounts.
+    /// What the app asks me to confirm: doubtful merges, transfers between my accounts,
+    /// refunds of an open advance.
     private(set) var suggestions: [Suggestion] = []
     /// Edits made on this device that the server does not have yet.
     private(set) var pendingEdits = 0
@@ -79,8 +80,14 @@ final class MovementsModel {
         }
     }
 
-    func suggestions(for id: UUID) -> [Suggestion] {
-        suggestions.filter { $0.involves(id) }
+    /// The suggestions about this movement or one of its splits.
+    func suggestions(for block: MovementBlock) -> [Suggestion] {
+        suggestions.filter { $0.involves(block) }
+    }
+
+    /// The movements a suggestion is about (for a refund, the one with the expense split).
+    func blocks(of suggestion: Suggestion) -> [MovementBlock] {
+        Suggestions.blocks(of: suggestion, in: blocks)
     }
 
     /// Yes: the merge or the link happens here at once, then reaches the server.

@@ -11,6 +11,17 @@ extension MovementsModel {
             of: split, in: block.movement, baseCurrency: block.movement.baseAmount.currency)
     }
 
+    /// Under the expense of a refund suggestion: what its advance still waits for. Nil for the
+    /// other movement, or when I don't know yet how much.
+    func stillExpected(for suggestion: Suggestion, in block: MovementBlock) -> Money? {
+        guard suggestion.kind == .refund,
+            let expense = block.splits.first(where: {
+                [suggestion.a, suggestion.b].contains($0.id)
+            })
+        else { return nil }
+        return advanceStatus(of: expense, in: block)?.missing
+    }
+
     /// The refunds matched to an expense split, oldest first.
     func refunds(of splitID: UUID) -> [MatchedRefund] {
         advances.refunds(of: splitID)
