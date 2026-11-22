@@ -14,6 +14,7 @@ struct MovementDetailView: View {
     @State private var editing: TypedDraft?
     @State private var splitting: SplitsDraft?
     @State private var confirmingUnmerge = false
+    @State private var confirmingUnlink = false
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -72,6 +73,9 @@ struct MovementDetailView: View {
             }
             if let part = movement.merge {
                 merged(with: part)
+            }
+            if let other = model.linkedHalf(of: movement.id) {
+                linked(with: other)
             }
             Section("Titolo") {
                 TextField(movement.counterparty ?? movement.description, text: $title)
@@ -213,6 +217,43 @@ struct MovementDetailView: View {
                     splitting = SplitsDraft(block)
                 }
             }
+        }
+    }
+
+    /// The other half of this transfer, linked with a "yes": if it was not, unlink them.
+    private func linked(with other: MovementBlock) -> some View {
+        Section {
+            LabeledContent(
+                accounts.account(id: other.movement.accountID)?.displayName ?? "Un altro conto"
+            ) {
+                VStack(alignment: .trailing) {
+                    Text(
+                        other.movement.amount.amount,
+                        format: .currency(code: other.movement.amount.currency)
+                    )
+                    .monospacedDigit()
+                    Text(
+                        other.movement.date.startOfDay().formatted(
+                            date: .abbreviated, time: .omitted)
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Button("Scollega", systemImage: "scissors", role: .destructive) {
+                confirmingUnlink = true
+            }
+            .confirmationDialog(
+                "Non sono lo stesso giroconto?", isPresented: $confirmingUnlink,
+                titleVisibility: .visible
+            ) {
+                Button("Scollega", role: .destructive) { model.unlink(id) }
+            } message: {
+                Text(
+                    "Le due metà non saranno più collegate: tornano da classificare, nell'Inbox. "
+                        + "Non verranno più proposte insieme.")
+            }
+        } header: {
+            Text("Giroconto collegato")
         }
     }
 
