@@ -333,6 +333,9 @@ extension Mutation {
                     kind: mirrorKnown(no.kind), a: apiID(no.a), b: apiID(no.b)))
         case .linkTransfer(let id, let a, let b):
             .linkTransfer(.init(_type: .linkTransfer, id: apiID(id), a: apiID(a), b: apiID(b)))
+        case .unlinkTransfer(let id, let a, let b):
+            .unlinkTransfer(
+                .init(_type: .unlinkTransfer, id: apiID(id), a: apiID(a), b: apiID(b)))
         }
     }
 }

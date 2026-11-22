@@ -120,6 +120,7 @@ enum Outbox {
         case unmergeMovements = "unmerge_movements"
         case dismissSuggestion = "dismiss_suggestion"
         case linkTransfer = "link_transfer"
+        case unlinkTransfer = "unlink_transfer"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -138,6 +139,7 @@ enum Outbox {
             case .unmergeMovements: self = .unmergeMovements
             case .dismissSuggestion: self = .dismissSuggestion
             case .linkTransfer: self = .linkTransfer
+            case .unlinkTransfer: self = .unlinkTransfer
             }
         }
     }
@@ -177,7 +179,7 @@ enum Outbox {
         var snapshot: SnapshotPayload?
         var survivorID: UUID?
         var suggestion: SuggestionPayload?
-        /// A link: the other half (the first one is the target).
+        /// A link or an unlink: the other half (the first one is the target).
         var linkedWith: UUID?
         /// An unmerge: the two movements as they will be, whole (the survivor is the target).
         var survivor: BlockPayload?
@@ -331,7 +333,7 @@ enum Outbox {
         case .dismissSuggestion(_, let dismissed):
             payload.suggestion = SuggestionPayload(
                 kind: dismissed.kind.rawValue, a: dismissed.a, b: dismissed.b)
-        case .linkTransfer(_, _, let b):
+        case .linkTransfer(_, _, let b), .unlinkTransfer(_, _, let b):
             payload.linkedWith = b
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
@@ -451,6 +453,9 @@ enum Outbox {
         case .linkTransfer:
             guard let b = payload.linkedWith else { throw StoreError.corrupt(column: "payload") }
             return .linkTransfer(id: id, a: targetID, b: b)
+        case .unlinkTransfer:
+            guard let b = payload.linkedWith else { throw StoreError.corrupt(column: "payload") }
+            return .unlinkTransfer(id: id, a: targetID, b: b)
         }
     }
 

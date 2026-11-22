@@ -101,7 +101,7 @@ public final class LocalStore: Sendable {
                 blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
             case .deleteMovement(_, let movementID):
                 blocks[movementID] = nil
-            case .linkTransfer(_, let a, let b):
+            case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                 blocks[a] = blocks[a]?.applying(mutation)
                 blocks[b] = blocks[b]?.applying(mutation)
             case .mergeMovements(_, let survivorID, let mergedID):
@@ -498,6 +498,20 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// Unlinks a movement from the other half of its transfer (`Unlink`): both show unlinked at
+    /// once, back in the Inbox with their transfer splits not classified, and the pair is never
+    /// suggested again.
+    public func unlink(_ movementID: UUID) throws {
+        try writer.write { db in
+            let blocks = try Self.visibleBlocks(db)
+            guard let block = blocks.first(where: { $0.id == movementID }),
+                let mutations = Unlink.mutations(unlinking: block, in: blocks, newID: { UUID.v7() })
+            else { throw StoreError.movementNotFound }
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+            try Self.applyTransfers(db)
+        }
+    }
+
     /// No to a suggestion: it goes away here at once, and on the other device after the sync.
     public func dismiss(_ suggestion: Suggestion) throws {
         try writer.write { db in
@@ -641,7 +655,7 @@ public final class LocalStore: Sendable {
                 case .dismissSuggestion(_, let no):
                     try no.save(db)
                     continue
-                case .linkTransfer(_, let a, let b):
+                case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                     for id in [a, b] {
                         try MovementBlock.fetchOne(db, id: id)?.applying(mutation).save(db)
                     }
