@@ -227,3 +227,67 @@ struct DebtorsTests {
         #expect(splits.map(\.personID) == [marco.id])
     }
 }
+
+@Suite("Advances: open debts, who still owes me")
+struct OpenDebtsTests {
+    func debts(_ blocks: [MovementBlock]) -> [OpenDebt] {
+        Advances(blocks).openDebts(baseCurrency: "EUR")
+    }
+
+    @Test func eachPersonOwesTheirShareSinceTheOldestExpense() {
+        let dinner = owed("-100", .equalSplit(parts: 3), [(marco, nil), (luca, nil)])
+        let taxi = owed("-30", .equalSplit(parts: 2), [(marco, nil)])
+
+        let result = debts([spending([dinner], on: day(10)), spending([taxi], on: day(3))])
+
+        #expect(result.map(\.personID) == [marco.id, luca.id])
+        #expect(result[0].missing == eur("48.33"))
+        #expect(result[0].since == day(3))
+        #expect(result[0].movementIDs.count == 2)
+        #expect(result[1].missing == eur("33.33"))
+        #expect(result[1].since == day(10))
+    }
+
+    @Test func whatTheySentBackIsNoLongerOwed() {
+        let dinner = owed("-90", .equalSplit(parts: 3), [(marco, nil), (luca, nil)])
+        let marcoPaid = back("30", from: marco, for: dinner, "30")
+
+        let result = debts([spending([dinner]), spending([marcoPaid])])
+
+        #expect(result.map(\.personID) == [luca.id])
+        #expect(result[0].missing == eur("30.00"))
+    }
+
+    @Test func aSettledAdvanceOwesNothing() {
+        let dinner = owed("-60", .equalSplit(parts: 2), [(marco, nil)])
+        let refund = back("30", from: nil, for: dinner, "30")
+
+        #expect(debts([spending([dinner]), spending([refund])]).isEmpty)
+    }
+
+    @Test func anAdvanceClosedByHandOwesNothing() {
+        var dinner = owed("-60", .equalSplit(parts: 2), [(marco, nil)])
+        dinner.advance?.closedOn = day(20)
+
+        #expect(debts([spending([dinner])]).isEmpty)
+    }
+
+    @Test func peopleINeverNamedOweTheRestTogether() {
+        let dinner = owed("-100", .equalSplit(parts: 4), [(marco, nil)])
+
+        let result = debts([spending([dinner])])
+
+        #expect(result.map(\.personID) == [marco.id, nil])
+        #expect(result[1].missing == eur("50.00"))
+    }
+
+    @Test func iDontKnowYetIsOwedWithNoAmount() {
+        let dinner = owed("-80", .unknown, [(anna, nil)])
+        let nameless = owed("-20", .unknown, [])
+
+        let result = debts([spending([dinner]), spending([nameless])])
+
+        #expect(result.map(\.personID) == [anna.id, nil])
+        #expect(result.allSatisfy { $0.hasUnknownShare && $0.missing == eur("0") })
+    }
+}
