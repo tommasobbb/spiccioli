@@ -96,6 +96,8 @@ extension Components.Schemas.ChangesOut {
         for row in balances { parsedBalances.append(try row.model()) }
         var parsedCategories: [Synced<Category>] = []
         for row in categories { parsedCategories.append(try row.model()) }
+        var parsedPeople: [Synced<Person>] = []
+        for row in people { parsedPeople.append(try row.model()) }
         var parsedRules: [Synced<Rule>] = []
         for row in rules { parsedRules.append(try row.model()) }
         var parsedDismissals: [Synced<DismissedSuggestion>] = []
@@ -105,7 +107,7 @@ extension Components.Schemas.ChangesOut {
         return ChangePage(
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
             accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
-            rules: parsedRules, dismissedSuggestions: parsedDismissals,
+            people: parsedPeople, rules: parsedRules, dismissedSuggestions: parsedDismissals,
             movements: parsedMovements)
     }
 }
@@ -153,6 +155,14 @@ extension Components.Schemas.SyncedCategory {
                 kind: try mirror(kind), key: key, name: name, position: position,
                 archivedAt: archivedAt),
             version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedPerson {
+    func model() throws(APIError) -> Synced<Person> {
+        Synced(
+            Person(id: try parseID(id), name: name), version: Int64(version),
+            deletedAt: deletedAt)
     }
 }
 
@@ -239,6 +249,9 @@ extension Components.Schemas.SyncedMovement {
                         RefundAllocation(
                             expenseSplitID: try parseID(allocation.expenseSplitId),
                             amount: try parseMoney(allocation.amount, baseCurrency))
+                    },
+                    personID: try split.personId.map { (value) throws(APIError) in
+                        try parseID(value)
                     }))
         }
         return Synced(
@@ -252,16 +265,24 @@ extension Components.Schemas.SyncedAdvance {
     /// What I said about an expense I paid for others too. `my_part` is in the base currency.
     func model(baseCurrency: String) throws(APIError) -> Advance {
         let closed = try closedOn.map { (day) throws(APIError) in try parseDay(day) }
+        let owing = try debtors.map { (debtor) throws(APIError) in
+            Debtor(
+                personID: try parseID(debtor.personId),
+                share: try debtor.expectedShare.map { (value) throws(APIError) in
+                    try parseMoney(value, baseCurrency)
+                })
+        }
         switch mode {
         case .equalSplit:
             guard let parts else { throw .invalidResponse("divided by how many?") }
-            return Advance(mode: .equalSplit(parts: parts), closedOn: closed)
+            return Advance(mode: .equalSplit(parts: parts), closedOn: closed, debtors: owing)
         case .myPart:
             guard let myPart else { throw .invalidResponse("bad amount") }
             return Advance(
-                mode: .myPart(try parseMoney(myPart, baseCurrency)), closedOn: closed)
+                mode: .myPart(try parseMoney(myPart, baseCurrency)), closedOn: closed,
+                debtors: owing)
         case .unknown:
-            return Advance(mode: .unknown, closedOn: closed)
+            return Advance(mode: .unknown, closedOn: closed, debtors: owing)
         }
     }
 }
@@ -299,6 +320,11 @@ extension Mutation {
                     parentId: category.parentID.map(apiID), kind: mirrorKnown(category.kind),
                     name: category.name, position: category.position,
                     archived: category.isArchived))
+        case .upsertPerson(let id, let person):
+            .upsertPerson(
+                .init(
+                    _type: .upsertPerson, id: apiID(id), personId: apiID(person.id),
+                    name: person.name))
         case .upsertRule(let id, let rule):
             .upsertRule(
                 .init(
@@ -384,18 +410,27 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
             : split.allocations.map {
                 .init(
                     expenseSplitId: apiID($0.expenseSplitID), amount: apiDecimal($0.amount.amount))
-            })
+            },
+        personId: split.personID.map(apiID))
 }
 
 private func advancePayload(_ advance: Advance) -> Components.Schemas.AdvanceIn {
     let closedOn = advance.closedOn?.iso
+    let debtors: [Components.Schemas.DebtorIn]? =
+        advance.debtors.isEmpty
+        ? nil
+        : advance.debtors.map {
+            .init(
+                personId: apiID($0.personID), expectedShare: $0.share.map { apiDecimal($0.amount) })
+        }
     switch advance.mode {
     case .equalSplit(let parts):
-        return .init(mode: .equalSplit, parts: parts, closedOn: closedOn)
+        return .init(mode: .equalSplit, parts: parts, closedOn: closedOn, debtors: debtors)
     case .myPart(let part):
-        return .init(mode: .myPart, myPart: apiDecimal(part.amount), closedOn: closedOn)
+        return .init(
+            mode: .myPart, myPart: apiDecimal(part.amount), closedOn: closedOn, debtors: debtors)
     case .unknown:
-        return .init(mode: .unknown, closedOn: closedOn)
+        return .init(mode: .unknown, closedOn: closedOn, debtors: debtors)
     }
 }
 
