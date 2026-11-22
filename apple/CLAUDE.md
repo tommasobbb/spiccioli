@@ -15,16 +15,20 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           DismissedSuggestion; a refund's pair is movement + expense split); Inbox (what is not
                           seen yet, and what confirming it changes); Advances (my share of an
                           expense, rule 5: expected, refunded, settled, provisional, proposing how
-                          a refund pays back several expenses) and RefundMatching (candidates,
-                          making a split a refund); Summary counts my share, not what I paid.
-                          An Advance lives on its expense split, RefundAllocations on the refund
-                          split: both travel inside `replaceSplits`, no mutation of their own.
+                          a refund pays back several expenses; who owes me: each debtor's share,
+                          written or equal, what they gave back, who probably sent a refund) and
+                          RefundMatching (candidates, making a split a refund); Summary counts my
+                          share, not what I paid. An Advance (with its debtors) lives on its
+                          expense split, RefundAllocations and the sender (`personID`) on the
+                          refund split: they travel inside `replaceSplits`, no mutation of their
+                          own. People are synced on their own (`upsertPerson`).
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,
-                          allocations rows of `refund_allocations` (deleted with their split).
-                          An outbox row targets a movement, a
-                          category, a rule, an account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
+                          allocations rows of `refund_allocations`, debtors of `advance_debtors`
+                          (both deleted with their split); `people` holds the names.
+                          An outbox row targets a movement, a category, a person, a rule, an
+                          account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
                           runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.
