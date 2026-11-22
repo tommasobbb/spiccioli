@@ -101,12 +101,15 @@ public struct Movement: Identifiable, Hashable, Sendable {
     /// The other half of a transfer: the two halves point to each other.
     public var transferWith: UUID?
     public let createdAt: Date
+    /// Set on a survivor (rule 6): what was merged into it, to separate them again.
+    public var merge: MergedPart?
 
     public init(
         id: UUID, accountID: UUID, sourceRecordID: UUID?, date: CalendarDay,
         bookingDate: CalendarDay?, amount: Money, originalAmount: Money?, baseAmount: Money,
         counterparty: String?, description: String, title: String?, status: MovementStatus,
-        origin: Origin, review: Review, mergedInto: UUID?, transferWith: UUID?, createdAt: Date
+        origin: Origin, review: Review, mergedInto: UUID?, transferWith: UUID?, createdAt: Date,
+        merge: MergedPart? = nil
     ) {
         self.id = id
         self.accountID = accountID
@@ -125,6 +128,29 @@ public struct Movement: Identifiable, Hashable, Sendable {
         self.mergedInto = mergedInto
         self.transferWith = transferWith
         self.createdAt = createdAt
+        self.merge = merge
+    }
+}
+
+/// What a survivor is merged with, told by the server: the movement that went away, and the
+/// facts I had typed (the merged movement's, or the ones the survivor had before the bank's
+/// replaced them). The device needs both to separate them again (`Unmerge`).
+public struct MergedPart: Hashable, Sendable {
+    public let mergedID: UUID
+    public let date: CalendarDay
+    public let amount: Money
+    public let counterparty: String?
+    public let description: String
+
+    public init(
+        mergedID: UUID, date: CalendarDay, amount: Money, counterparty: String?,
+        description: String
+    ) {
+        self.mergedID = mergedID
+        self.date = date
+        self.amount = amount
+        self.counterparty = counterparty
+        self.description = description
     }
 }
 

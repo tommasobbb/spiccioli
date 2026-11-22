@@ -49,7 +49,7 @@ public enum Suggestions {
         let live = blocks.filter {
             $0.movement.mergedInto == nil && $0.movement.origin != .generated
         }
-        let found = merges(in: live) + transfers(in: live)
+        let found = merges(in: live, dismissed: dismissed) + transfers(in: live)
         return found.filter { !refused.contains($0) }
             .sorted { ($0.a.uuidString, $0.b.uuidString) > ($1.a.uuidString, $1.b.uuidString) }
     }
@@ -94,9 +94,13 @@ public enum Suggestions {
 
     // MARK: Finding them
 
-    static func merges(in blocks: [MovementBlock]) -> [Suggestion] {
+    static func merges(
+        in blocks: [MovementBlock], dismissed: [DismissedSuggestion] = []
+    ) -> [Suggestion] {
         let sure = Set(
-            Reconciliation.pairs(in: blocks).map { Suggestion(.merge, $0.typed.id, $0.sourced.id) })
+            Reconciliation.pairs(in: blocks, dismissed: dismissed).map {
+                Suggestion(.merge, $0.typed.id, $0.sourced.id)
+            })
         let typed = blocks.filter(\.isTyped)
         let sourced = blocks.filter { $0.movement.sourceRecordID != nil }
         var found: [Suggestion] = []

@@ -7,7 +7,9 @@ import Foundation
 // they are on the same account, with the same amount, a few days apart. The app merges them on
 // its own only when there is no doubt: each has exactly one candidate, and at most one of the two
 // carries classifications of mine. Two movements from the same source are never merged here:
-// Level 1 on the server already said they are different (two coffees on two days).
+// Level 1 on the server already said they are different (two coffees on two days). Nor are two
+// I said are different (a merge I dismissed or separated): they do not count as candidates, so
+// my movement can still meet the bank's right row on its own.
 
 public enum Reconciliation {
     /// How far apart the payment day and the bank's day may be.
@@ -15,8 +17,12 @@ public enum Reconciliation {
 
     /// The merges to make, as mutations: the survivor is the smaller id (rule 6), so every
     /// device picks the same one.
-    public static func mutations(for blocks: [MovementBlock], newID: () -> UUID) -> [Mutation] {
-        pairs(in: blocks).flatMap { mutations(merging: $0.typed, with: $0.sourced, newID: newID) }
+    public static func mutations(
+        for blocks: [MovementBlock], dismissed: [DismissedSuggestion] = [], newID: () -> UUID
+    ) -> [Mutation] {
+        pairs(in: blocks, dismissed: dismissed).flatMap {
+            mutations(merging: $0.typed, with: $0.sourced, newID: newID)
+        }
     }
 
     /// Merging a movement I typed with the source's one: the mark (`mergeMovements`), then the
@@ -54,9 +60,13 @@ public enum Reconciliation {
     }
 
     /// Typed and sourced movements that are surely the same payment.
-    static func pairs(in blocks: [MovementBlock]) -> [(
+    static func pairs(in blocks: [MovementBlock], dismissed: [DismissedSuggestion] = []) -> [(
         typed: MovementBlock, sourced: MovementBlock
     )] {
+        let refused = Set(dismissed.filter { $0.kind == .merge }.map(Suggestion.init))
+        func candidates(_ a: MovementBlock, _ b: MovementBlock) -> Bool {
+            a.isSamePayment(as: b) && !refused.contains(Suggestion(.merge, a.id, b.id))
+        }
         let live = blocks.filter { $0.movement.mergedInto == nil }
         let typed = live.filter {
             $0.movement.origin == .manual && $0.movement.sourceRecordID == nil
@@ -64,10 +74,10 @@ public enum Reconciliation {
         let sourced = live.filter { $0.movement.sourceRecordID != nil }
         var result: [(MovementBlock, MovementBlock)] = []
         for candidate in typed {
-            let matches = sourced.filter { candidate.isSamePayment(as: $0) }
+            let matches = sourced.filter { candidates(candidate, $0) }
             guard matches.count == 1, let match = matches.first else { continue }
             // The other way round too: the bank's row must have only this typed candidate.
-            guard typed.count(where: { $0.isSamePayment(as: match) }) == 1 else { continue }
+            guard typed.count(where: { candidates($0, match) }) == 1 else { continue }
             guard !(candidate.isMine && match.isMine) else { continue }
             result.append((candidate, match))
         }
@@ -75,21 +85,24 @@ public enum Reconciliation {
     }
 
     /// The survivor as it will look once the server wrote the facts: the source's facts, the
-    /// survivor's meaning. For showing a merge before the server confirms it.
+    /// survivor's meaning, and what it is merged with. For showing a merge before the server
+    /// confirms it.
     public static func merged(survivor: MovementBlock, other: MovementBlock) -> MovementBlock {
+        var block = survivor
         guard survivor.movement.sourceRecordID == nil, other.movement.sourceRecordID != nil else {
-            return survivor
+            block.movement.merge = MergedPart(other.id, typed: other.movement)  // mine goes away
+            return block
         }
         let facts = other.movement
         let mine = survivor.movement
-        var block = survivor
         block.movement = Movement(
             id: mine.id, accountID: facts.accountID, sourceRecordID: facts.sourceRecordID,
             date: facts.date, bookingDate: facts.bookingDate, amount: facts.amount,
             originalAmount: facts.originalAmount, baseAmount: facts.baseAmount,
             counterparty: facts.counterparty, description: facts.description, title: mine.title,
             status: facts.status, origin: mine.origin, review: mine.review, mergedInto: nil,
-            transferWith: mine.transferWith ?? facts.transferWith, createdAt: mine.createdAt)
+            transferWith: mine.transferWith ?? facts.transferWith, createdAt: mine.createdAt,
+            merge: MergedPart(other.id, typed: mine))
         return block
     }
 }

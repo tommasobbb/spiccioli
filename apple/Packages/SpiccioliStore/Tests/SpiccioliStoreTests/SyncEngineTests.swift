@@ -202,6 +202,17 @@ actor FakeServer: ChangesRemote {
             merged.movement.mergedInto = survivorID
             blocks[mergedID] = Synced(merged, version: stamp, deletedAt: Date())
             return MutationResult(id: mutation.id, outcome: .applied)
+        case .unmergeMovements(_, var survivor, var merged, let base):
+            guard blocks[merged.id]?.value.movement.mergedInto == survivor.id else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_merged")
+            }
+            guard base == blocks[survivor.id]?.value.splitsVersion else {
+                return MutationResult(id: mutation.id, outcome: .conflict)
+            }
+            (survivor.splitsVersion, merged.splitsVersion) = (stamp, stamp)
+            blocks[survivor.id] = Synced(survivor, version: stamp, deletedAt: nil)
+            blocks[merged.id] = Synced(merged, version: stamp, deletedAt: nil)
+            return MutationResult(id: mutation.id, outcome: .applied, splitsVersion: stamp)
         default:
             break
         }

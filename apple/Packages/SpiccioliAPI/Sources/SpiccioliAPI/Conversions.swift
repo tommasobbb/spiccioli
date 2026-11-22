@@ -199,7 +199,13 @@ extension Components.Schemas.SyncedMovement {
             review: try mirror(review),
             mergedInto: try mergedInto.map { (value) throws(APIError) in try parseID(value) },
             transferWith: try transferWith.map { (value) throws(APIError) in try parseID(value) },
-            createdAt: createdAt
+            createdAt: createdAt,
+            merge: try merge.map { (part) throws(APIError) in
+                MergedPart(
+                    mergedID: try parseID(part.mergedId), date: try parseDay(part.date),
+                    amount: try parseMoney(part.amount, currency),
+                    counterparty: part.counterparty, description: part.description)
+            }
         )
         var parsedSplits: [Split] = []
         for split in splits {
@@ -307,6 +313,13 @@ extension Mutation {
                 .init(
                     _type: .mergeMovements, id: apiID(id), survivorId: apiID(survivorID),
                     mergedId: apiID(mergedID)))
+        case .unmergeMovements(let id, let survivor, let merged, let base):
+            .unmergeMovements(
+                .init(
+                    _type: .unmergeMovements, id: apiID(id), survivorId: apiID(survivor.id),
+                    mergedId: apiID(merged.id), baseSplitsVersion: Int(base),
+                    survivorSplits: survivor.splits.map(splitPayload),
+                    mergedSplits: merged.splits.map(splitPayload)))
         case .dismissSuggestion(let id, let no):
             .dismissSuggestion(
                 .init(

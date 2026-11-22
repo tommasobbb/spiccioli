@@ -158,6 +158,17 @@ enum Schema {
                 t.column("b", .blob).notNull()
             }
         }
+        // A survivor says what was merged into it and what I had typed, to separate them.
+        // The amount is in the movement's currency.
+        migrator.registerMigration("v7") { db in
+            try db.alter(table: "movements") { t in
+                t.add(column: "merge_id", .blob)
+                t.add(column: "merge_date", .text)
+                t.add(column: "merge_amount", .text)
+                t.add(column: "merge_counterparty", .text)
+                t.add(column: "merge_description", .text)
+            }
+        }
         return migrator
     }
 }

@@ -92,6 +92,11 @@ public enum Mutation: Hashable, Sendable {
     case addBalanceSnapshot(id: UUID, snapshot: BalanceSnapshot)
     /// The same payment in two movements: the server moves the facts (rule 6).
     case mergeMovements(id: UUID, survivorID: UUID, mergedID: UUID)
+    /// Two merged movements are separate after all: the server puts the facts back, each block
+    /// carries what its movement means (`Unmerge`). The survivor's splits were built on
+    /// `baseSplitsVersion`.
+    case unmergeMovements(
+        id: UUID, survivor: MovementBlock, merged: MovementBlock, baseSplitsVersion: Int64)
     /// I said no to a suggestion: it must not come back (rule 7).
     case dismissSuggestion(id: UUID, dismissed: DismissedSuggestion)
     /// Two movements from sources are the halves of one transfer: they point to each other.
@@ -115,7 +120,8 @@ public enum Mutation: Hashable, Sendable {
             .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
-            .dismissSuggestion(let id, _), .linkTransfer(let id, _, _):
+            .unmergeMovements(let id, _, _, _), .dismissSuggestion(let id, _),
+            .linkTransfer(let id, _, _):
             id
         }
     }
@@ -126,7 +132,8 @@ public enum Mutation: Hashable, Sendable {
             .replaceSplits(_, let movementID, _, _), .deleteMovement(_, let movementID),
             .mergeMovements(_, _, let movementID), .linkTransfer(_, let movementID, _):
             .movement(movementID)
-        case .upsertManualMovement(_, let block, _), .upsertGeneratedMovement(_, let block, _):
+        case .upsertManualMovement(_, let block, _), .upsertGeneratedMovement(_, let block, _),
+            .unmergeMovements(_, let block, _, _):
             .movement(block.id)
         case .upsertAccount(_, let account):
             .account(account.id)
@@ -143,8 +150,8 @@ public enum Mutation: Hashable, Sendable {
         }
     }
 
-    /// The movement it changes (the merged one for a merge, the first half for a link); nil for
-    /// anything else.
+    /// The movement it changes (the merged one for a merge, the survivor for an unmerge, the
+    /// first half for a link); nil for anything else.
     public var movementID: UUID? {
         if case .movement(let id) = target { id } else { nil }
     }

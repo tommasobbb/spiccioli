@@ -242,7 +242,20 @@ extension Movement {
             counterparty: row["counterparty"], description: try row.value("description"),
             title: row["title"], status: try row.mirror("status"), origin: try row.mirror("origin"),
             review: try row.mirror("review"), mergedInto: row["merged_into"],
-            transferWith: row["transfer_with"], createdAt: try row.value("created_at"))
+            transferWith: row["transfer_with"], createdAt: try row.value("created_at"),
+            merge: try MergedPart(row: row))
+    }
+}
+
+extension MergedPart {
+    /// Nil when nothing is merged into the movement of this row.
+    init?(row: Row) throws {
+        guard let mergedID: UUID = row["merge_id"] else { return nil }
+        self.init(
+            mergedID: mergedID, date: try row.day("merge_date"),
+            amount: try row.money("merge_amount", "currency"),
+            counterparty: row["merge_counterparty"], description: try row.value("merge_description")
+        )
     }
 }
 
@@ -265,8 +278,9 @@ extension MovementBlock {
                 (id, account_id, source_record_id, date, booking_date, amount, currency,
                  original_amount, original_currency, base_amount, base_currency, counterparty,
                  description, title, status, origin, review, merged_into, transfer_with,
-                 created_at, splits_version)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 created_at, splits_version, merge_id, merge_date, merge_amount,
+                 merge_counterparty, merge_description)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                  account_id = excluded.account_id, source_record_id = excluded.source_record_id,
                  date = excluded.date, booking_date = excluded.booking_date,
@@ -278,7 +292,10 @@ extension MovementBlock {
                  title = excluded.title, status = excluded.status, origin = excluded.origin,
                  review = excluded.review, merged_into = excluded.merged_into,
                  transfer_with = excluded.transfer_with, created_at = excluded.created_at,
-                 splits_version = excluded.splits_version
+                 splits_version = excluded.splits_version, merge_id = excluded.merge_id,
+                 merge_date = excluded.merge_date, merge_amount = excluded.merge_amount,
+                 merge_counterparty = excluded.merge_counterparty,
+                 merge_description = excluded.merge_description
                 """,
             arguments: [
                 m.id, m.accountID, m.sourceRecordID, m.date.iso, m.bookingDate?.iso,
@@ -286,6 +303,8 @@ extension MovementBlock {
                 m.originalAmount?.currency, text(m.baseAmount.amount), m.baseAmount.currency,
                 m.counterparty, m.description, m.title, m.status.rawValue, m.origin.rawValue,
                 m.review.rawValue, m.mergedInto, m.transferWith, m.createdAt, splitsVersion,
+                m.merge?.mergedID, m.merge?.date.iso, m.merge.map { text($0.amount.amount) },
+                m.merge?.counterparty, m.merge?.description,
             ])
         try db.execute(sql: "DELETE FROM splits WHERE movement_id = ?", arguments: [m.id])
         for (position, split) in splits.enumerated() {

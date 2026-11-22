@@ -137,6 +137,10 @@ private let changesJSON = """
         "counterparty": null, "description": "ESSELUNGA", "title": "Spesa",
         "status": "booked", "origin": "source", "review": "seen",
         "merged_into": null, "transfer_with": null, "created_at": "2026-11-02T08:00:00Z",
+        "merge": {
+          "merged_id": "019aa1c2-0000-7000-8000-000000000008", "date": "2026-10-30",
+          "amount": "-30.00", "counterparty": "Cena", "description": ""
+        },
         "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "-30.00", "currency": "USD",
            "kind": "expense", "classified_by": "user",
@@ -416,6 +420,60 @@ struct SpiccioliClientSyncTests {
         #expect(sent[0]["kind"] as? String == "transfer")
         #expect([sent[0]["a"], sent[0]["b"]].map { $0 as? String } == [a, b])
         #expect([sent[1]["a"], sent[1]["b"]].map { $0 as? String } == [a, b])
+    }
+
+    @Test func aSurvivorSaysWhatItIsMergedWith() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let merge = try #require(page.movements.first?.value.movement.merge)
+        #expect(merge.mergedID == UUID(uuidString: "019aa1c2-0000-7000-8000-000000000008"))
+        #expect(merge.amount == (try Money(parsing: "-30.00", currency: "USD")))
+        #expect(merge.date == (try CalendarDay(iso: "2026-10-30")))
+        #expect(merge.counterparty == "Cena")
+        #expect(page.movements.last?.value.movement.merge == nil)
+    }
+
+    @Test func anUnmergeIsPushedWithBothBlocks() async throws {
+        let recorder = BodyRecorder()
+        let account = Account(
+            id: UUID(), connectionID: UUID(), name: "Conto", type: .current, feed: .bank,
+            currency: "EUR")
+        let survivor = try MovementBlock.typed(
+            account: account, date: try CalendarDay(iso: "2026-11-20"),
+            amount: try Money(parsing: "-30.00", currency: "EUR"), counterparty: "Cena",
+            kind: .expense, category: nil)
+        var merged = survivor
+        merged.movement = Movement(
+            id: UUID(), accountID: account.id, sourceRecordID: UUID(),
+            date: survivor.movement.date, bookingDate: nil,
+            amount: try Money(parsing: "-33.00", currency: "EUR"), originalAmount: nil,
+            baseAmount: try Money(parsing: "-33.00", currency: "EUR"), counterparty: nil,
+            description: "POS", title: nil, status: .pending, origin: .source, review: .new,
+            mergedInto: nil, transferWith: nil, createdAt: Date())
+        merged.splits = [
+            Split(
+                id: UUID(), amount: try Money(parsing: "-33.00", currency: "EUR"), kind: nil,
+                classifiedBy: .auto)
+        ]
+        let unmerge = Mutation.unmergeMovements(
+            id: UUID(), survivor: survivor, merged: merged, baseSplitsVersion: 3)
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [{"id": "\#(unmerge.id)", "outcome": "applied"}]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push([unmerge])
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(sent.first?["type"] as? String == "unmerge_movements")
+        #expect(sent.first?["survivor_id"] as? String == survivor.id.uuidString.lowercased())
+        #expect(sent.first?["merged_id"] as? String == merged.id.uuidString.lowercased())
+        #expect(sent.first?["base_splits_version"] as? Int == 3)
+        let survivorSplits = try #require(sent.first?["survivor_splits"] as? [[String: Any]])
+        let mergedSplits = try #require(sent.first?["merged_splits"] as? [[String: Any]])
+        #expect(survivorSplits.map { $0["amount"] as? String } == ["-30"])
+        #expect(mergedSplits.map { $0["amount"] as? String } == ["-33"])
     }
 
     @Test func aDeletedRowSaysWhen() async throws {

@@ -95,6 +95,13 @@ extension MovementBlock {
             if movement.id == b { block.movement.transferWith = a }
             return block
         }
+        if case .unmergeMovements(_, let survivor, let merged, _) = mutation {  // two as well
+            for whole in [survivor, merged] where whole.id == movement.id {
+                return MovementBlock(
+                    movement: whole.movement, splits: whole.splits, splitsVersion: splitsVersion)
+            }
+            return self
+        }
         guard mutation.movementID == movement.id else { return self }
         var block = self
         switch mutation {
@@ -111,7 +118,7 @@ extension MovementBlock {
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
         case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,
-            .addBalanceSnapshot, .dismissSuggestion, .linkTransfer:
+            .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unmergeMovements:
             break  // nothing to change on the block: the store adds or removes rows
         }
         return block
