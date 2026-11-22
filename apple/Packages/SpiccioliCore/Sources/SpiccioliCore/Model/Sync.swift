@@ -43,6 +43,7 @@ public struct ChangePage: Hashable, Sendable {
     public let accounts: [Synced<Account>]
     public let balances: [Synced<BalanceSnapshot>]
     public let categories: [Synced<Category>]
+    public let people: [Synced<Person>]
     public let rules: [Synced<Rule>]
     public let dismissedSuggestions: [Synced<DismissedSuggestion>]
     public let movements: [Synced<MovementBlock>]
@@ -50,7 +51,8 @@ public struct ChangePage: Hashable, Sendable {
     public init(
         until: Int64, hasMore: Bool, connections: [Synced<Connection>] = [],
         accounts: [Synced<Account>] = [], balances: [Synced<BalanceSnapshot>] = [],
-        categories: [Synced<Category>] = [], rules: [Synced<Rule>] = [],
+        categories: [Synced<Category>] = [], people: [Synced<Person>] = [],
+        rules: [Synced<Rule>] = [],
         dismissedSuggestions: [Synced<DismissedSuggestion>] = [],
         movements: [Synced<MovementBlock>] = []
     ) {
@@ -60,6 +62,7 @@ public struct ChangePage: Hashable, Sendable {
         self.accounts = accounts
         self.balances = balances
         self.categories = categories
+        self.people = people
         self.rules = rules
         self.dismissedSuggestions = dismissedSuggestions
         self.movements = movements
@@ -75,6 +78,8 @@ public enum Mutation: Hashable, Sendable {
     /// The whole category, new or changed. Last writer wins. The server keeps `key` and sets
     /// its own archive time: only whether it is archived counts.
     case upsertCategory(id: UUID, category: Category)
+    /// A person, new or renamed. Last writer wins.
+    case upsertPerson(id: UUID, person: Person)
     /// The whole rule, new or changed. Last writer wins.
     case upsertRule(id: UUID, rule: Rule)
     case deleteRule(id: UUID, ruleID: UUID)
@@ -110,6 +115,7 @@ public enum Mutation: Hashable, Sendable {
     public enum Target: Hashable, Sendable {
         case movement(UUID)
         case category(UUID)
+        case person(UUID)
         case rule(UUID)
         case account(UUID)
         case balance(UUID)
@@ -119,7 +125,8 @@ public enum Mutation: Hashable, Sendable {
     public var id: UUID {
         switch self {
         case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
-            .upsertCategory(let id, _), .upsertRule(let id, _), .deleteRule(let id, _),
+            .upsertCategory(let id, _), .upsertPerson(let id, _), .upsertRule(let id, _),
+            .deleteRule(let id, _),
             .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
@@ -145,6 +152,8 @@ public enum Mutation: Hashable, Sendable {
             .balance(snapshot.id)
         case .upsertCategory(_, let category):
             .category(category.id)
+        case .upsertPerson(_, let person):
+            .person(person.id)
         case .upsertRule(_, let rule):
             .rule(rule.id)
         case .deleteRule(_, let ruleID):

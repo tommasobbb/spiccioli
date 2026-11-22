@@ -171,11 +171,13 @@ public struct Split: Identifiable, Hashable, Sendable {
     public var advance: Advance?
     /// Only on a refund: the expenses it pays back (abbinamenti), each with its amount.
     public var allocations: [RefundAllocation]
+    /// Only on a refund: who sent it. Their debtors' shares count what it pays back.
+    public var personID: UUID?
 
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
         categoryID: UUID? = nil, transferAccountID: UUID? = nil, advance: Advance? = nil,
-        allocations: [RefundAllocation] = []
+        allocations: [RefundAllocation] = [], personID: UUID? = nil
     ) {
         self.id = id
         self.amount = amount
@@ -185,13 +187,15 @@ public struct Split: Identifiable, Hashable, Sendable {
         self.transferAccountID = transferAccountID
         self.advance = advance
         self.allocations = allocations
+        self.personID = personID
     }
 
     /// The same meaning under another id: my split moving to another movement (a merge).
     public func withID(_ id: UUID) -> Split {
         Split(
             id: id, amount: amount, kind: kind, classifiedBy: classifiedBy, categoryID: categoryID,
-            transferAccountID: transferAccountID, advance: advance, allocations: allocations)
+            transferAccountID: transferAccountID, advance: advance, allocations: allocations,
+            personID: personID)
     }
 }
 
@@ -212,10 +216,38 @@ public struct Advance: Hashable, Sendable {
     public var mode: Mode
     /// Set only when I closed it by hand ("the rest is mine"): settled is computed otherwise.
     public var closedOn: CalendarDay?
+    /// Who owes me, in the order I listed them. Optional: nobody listed is fine.
+    public var debtors: [Debtor]
 
-    public init(mode: Mode, closedOn: CalendarDay? = nil) {
+    public init(mode: Mode, closedOn: CalendarDay? = nil, debtors: [Debtor] = []) {
         self.mode = mode
         self.closedOn = closedOn
+        self.debtors = debtors
+    }
+}
+
+/// Someone who owes me part of an advance. `share` (positive or zero, in the base currency) is
+/// set only when I wrote it; otherwise it is an equal share, computed in `Advances`, that follows
+/// the amount.
+public struct Debtor: Hashable, Sendable {
+    public let personID: UUID
+    public var share: Money?
+
+    public init(personID: UUID, share: Money? = nil) {
+        self.personID = personID
+        self.share = share
+    }
+}
+
+/// Someone who owes me money or sends it back (persona): a free name, no address book. Two people
+/// may share a name.
+public struct Person: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var name: String
+
+    public init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
     }
 }
 

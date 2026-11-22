@@ -59,7 +59,8 @@ extension MovementBlock {
     /// The splits once `splitID` is a refund paying back `allocations`: a refund, mine
     /// (rule 3), in `categoryID` (where the part not matched counts). Checked like the server.
     public func matchingRefund(
-        _ splitID: UUID, to allocations: [RefundAllocation], categoryID: UUID?
+        _ splitID: UUID, to allocations: [RefundAllocation], categoryID: UUID?,
+        from personID: UUID? = nil
     ) throws(AdvanceError) -> [Split] {
         var splits = splits
         guard let index = splits.firstIndex(where: { $0.id == splitID }) else { return splits }
@@ -68,6 +69,7 @@ extension MovementBlock {
         splits[index].transferAccountID = nil
         splits[index].advance = nil
         splits[index].allocations = allocations
+        splits[index].personID = personID
         splits[index].classifiedBy = .user
         try movement.checkAdvances(splits)
         return splits

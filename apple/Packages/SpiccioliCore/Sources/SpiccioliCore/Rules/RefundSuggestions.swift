@@ -41,9 +41,11 @@ extension Suggestions {
     }
 
     /// Yes to a refund: the incoming movement becomes a refund paying back the expense, as much
-    /// as it can, in the expense's category, mine.
+    /// as it can, in the expense's category, mine, from the person who owes me whose name is in
+    /// the counterparty (if just one).
     static func acceptRefund(
-        _ suggestion: Suggestion, in blocks: [MovementBlock], newID: () -> UUID
+        _ suggestion: Suggestion, in blocks: [MovementBlock], people: [Person],
+        newID: () -> UUID
     ) -> [Mutation]? {
         guard
             let incoming = blocks.first(where: { $0.id == suggestion.a || $0.id == suggestion.b }),
@@ -56,11 +58,14 @@ extension Suggestions {
         let amount = try! Money(
             Advances.baseAmount(of: refund, in: incoming.movement),
             currency: incoming.movement.baseAmount.currency)
-        let allocations = Advances(blocks).proposeAllocations(
+        let advances = Advances(blocks)
+        let allocations = advances.proposeAllocations(
             of: amount, refundSplitID: refund.id, to: [expenseSplitID])
+        let sender = advances.proposeSender(
+            of: incoming.movement, for: [expenseSplitID], people: people)
         guard !allocations.isEmpty,
             let splits = try? incoming.matchingRefund(
-                refund.id, to: allocations, categoryID: expense.categoryID)
+                refund.id, to: allocations, categoryID: expense.categoryID, from: sender)
         else { return nil }
         return [
             .replaceSplits(

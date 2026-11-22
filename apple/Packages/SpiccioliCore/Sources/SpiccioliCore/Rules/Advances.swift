@@ -17,6 +17,12 @@ import Foundation
 // (positive). Settled is computed: open, with R ≥ X. If A + R turns positive (more came back
 // than I paid), the excess is income. An allocation whose expense is gone, or is no longer an
 // expense, counts as not matched: the refund stays a refund with nothing to pay back.
+//
+// Who owes me (debtors): each person listed on the advance expects the share I wrote, or else an
+// equal one that follows the amount. Divided by N: a share each (|A|/N), the people I did not
+// list cover the rest. My part is P: what I did not write, divided among the others I listed.
+// Don't know yet: names only. What a person gave back is what the refunds they sent (the refund
+// split's person) pay back to this expense.
 
 /// What the refunds and advances of a set of movements mean. Built once from every block, since
 /// a refund in November may pay back a dinner of October.
@@ -46,7 +52,7 @@ public struct Advances: Sendable {
                     refunds[allocation.expenseSplitID, default: []].append(
                         MatchedRefund(
                             refundSplitID: split.id, movement: block.movement,
-                            amount: allocation.amount))
+                            amount: allocation.amount, personID: split.personID))
                 }
             }
         }
@@ -136,6 +142,72 @@ public struct Advances: Sendable {
         split.kind == .expense && split.advance?.mode == .unknown && split.advance?.closedOn == nil
     }
 
+    // MARK: - Who owes me
+
+    /// What each debtor of an expense expects to give back, in the order I listed them: the share
+    /// I wrote, or else an equal one (nil when I don't know yet). Positive, in the base currency.
+    public static func debtorShares(of split: Split, in movement: Movement) -> [(UUID, Decimal?)] {
+        guard let advance = split.advance else { return [] }
+        let debtors = advance.debtors
+        let paid = -baseAmount(of: split, in: movement)
+        switch advance.mode {
+        case .unknown:
+            return debtors.map { ($0.personID, $0.share?.amount) }
+        case .equalSplit(let parts):
+            let equal = parts > 0 ? max(0, paid / Decimal(parts)).roundedToCents : 0
+            return debtors.map { ($0.personID, $0.share?.amount ?? equal) }
+        case .myPart:
+            let expected = expected(of: split, in: movement) ?? 0
+            let written = debtors.compactMap(\.share?.amount).reduce(0, +)
+            let open = debtors.filter { $0.share == nil }
+            var left = max(0, expected - written)
+            let each = open.isEmpty ? 0 : (left / Decimal(open.count)).roundedToCents
+            return debtors.map { debtor in
+                if let share = debtor.share { return (debtor.personID, share.amount) }
+                let share = debtor.personID == open.last?.personID ? left : min(each, left)
+                left -= share
+                return (debtor.personID, share)
+            }
+        }
+    }
+
+    /// What `personID` gave back for an expense: the refunds they sent, matched to it.
+    public func refunded(_ expenseSplitID: UUID, by personID: UUID) -> Decimal {
+        (refundsByExpense[expenseSplitID] ?? []).filter { $0.personID == personID }
+            .reduce(0) { $0 + $1.amount.amount }
+    }
+
+    /// Where each person who owes me on an expense stands, in the order I listed them.
+    public func debtorStatus(of split: Split, in movement: Movement, baseCurrency: String)
+        -> [DebtorStatus]
+    {
+        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
+        let written = Set(split.advance?.debtors.filter { $0.share != nil }.map(\.personID) ?? [])
+        return Self.debtorShares(of: split, in: movement).map { personID, share in
+            DebtorStatus(
+                personID: personID, expected: share.map(money),
+                refunded: money(refunded(split.id, by: personID)),
+                isShareWritten: written.contains(personID))
+        }
+    }
+
+    /// Who probably sent a refund matched to `expenseSplitIDs`: the only person owing me on them
+    /// whose name is in the refund's counterparty or description (case and accents aside).
+    /// Nil when nobody, or more than one, fits.
+    public func proposeSender(
+        of refund: Movement, for expenseSplitIDs: [UUID], people: [Person]
+    ) -> UUID? {
+        let owing = Set(
+            expenseSplitIDs.flatMap { expenses[$0]?.split.advance?.debtors.map(\.personID) ?? [] })
+        let texts = [refund.counterparty, refund.description].compactMap { $0 }.map(Rule.folded)
+        let fitting = people.filter { person in
+            let name = Rule.folded(person.name)
+            return owing.contains(person.id) && !name.isEmpty
+                && texts.contains { $0.contains(name) }
+        }
+        return fitting.count == 1 ? fitting[0].id : nil
+    }
+
     // MARK: - A refund
 
     /// The part of a refund split matched to expenses that are still there, in the base
@@ -200,6 +272,24 @@ public struct MatchedRefund: Hashable, Sendable {
     public let movement: Movement
     /// Positive, in the base currency.
     public let amount: Money
+    /// Who sent it, if I said so.
+    public let personID: UUID?
+}
+
+/// Where someone who owes me on an expense stands. Amounts are positive, in the base currency.
+public struct DebtorStatus: Hashable, Sendable {
+    public let personID: UUID
+    /// What they owe me; nil when I don't know yet.
+    public let expected: Money?
+    /// What the refunds they sent pay back to this expense.
+    public let refunded: Money
+    /// I wrote their share; otherwise it is an equal one.
+    public let isShareWritten: Bool
+
+    /// What they still owe me, never below zero. Nil when I don't know how much to expect.
+    public var missing: Money? {
+        expected.map { try! Money(max(0, $0.amount - refunded.amount), currency: $0.currency) }
+    }
 }
 
 /// Where an expense I paid for others stands. Amounts are positive, in the base currency.
