@@ -102,6 +102,32 @@ final class MovementsModel {
         }
     }
 
+    /// What is left to split in the editor; nil while an amount is not a number.
+    func remainder(of draft: SplitsDraft, in block: MovementBlock) -> Money? {
+        guard let splits = draft.splits(of: block.movement) else { return nil }
+        return try? block.movement.remainder(of: splits)
+    }
+
+    /// Saves the pieces of the split editor. True when saved; otherwise `message` says why.
+    /// A transfer piece to a manual account makes (or updates) the other half there.
+    func editSplits(_ draft: SplitsDraft, of block: MovementBlock, categories: CategoryTree)
+        -> Bool
+    {
+        guard let pieces = draft.splits(of: block.movement) else {
+            message = "Importo non valido: scrivi per esempio 2,50."
+            return false
+        }
+        let splits: [Split]
+        do throws(SplitEditError) {
+            splits = try block.edited(pieces, categories: categories)
+        } catch {
+            message = error.message
+            return false
+        }
+        guard splits != block.splits else { return true }
+        return edit { try store.replaceSplits(splits, movementID: block.id) }
+    }
+
     /// A typed movement, new or edited. True when saved; otherwise `message` says why.
     func saveTyped(_ draft: TypedDraft, account: Account?, category: Category?) -> Bool {
         guard let account else {
@@ -172,6 +198,21 @@ extension SyncResult {
         case (.blocked, .consentExpired): "\(institution): permesso scaduto, rinnovalo."
         case (.blocked, nil): "\(institution): aggiornamento bloccato."
         case (.failed, _): "\(institution): aggiornamento fallito (\(error ?? "errore"))."
+        }
+    }
+}
+
+extension SplitEditError {
+    var message: String {
+        switch self {
+        case .notEditable: "È l'altra metà di un giroconto: si cambia dal movimento da cui nasce."
+        case .zeroAmount: "Una parte non può essere zero."
+        case .wrongSign: "Ogni parte va nello stesso verso del movimento."
+        case .categoryDoesNotFitKind: "Una categoria non va d'accordo con la sua natura."
+        case .splits: "Le parti devono fare in tutto l'importo del movimento."
+        case .transfer(.moreThanOne): "Solo una parte può dire verso quale conto."
+        case .transfer(.sameAccount): "Un giroconto va verso un altro conto."
+        case .transfer(.notATransfer): "Solo un giroconto dice verso quale conto."
         }
     }
 }

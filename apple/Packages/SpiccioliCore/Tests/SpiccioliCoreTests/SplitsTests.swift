@@ -84,3 +84,116 @@ struct ApplyingMutationTests {
         #expect(block.applying(.setReview(id: UUID(), movementID: UUID(), review: .seen)) == block)
     }
 }
+
+@Suite("The split editor")
+struct SplitEditorTests {
+    let fees = category("Commissioni")
+    let salary = category("Stipendio", kind: .income)
+    var tree: CategoryTree { CategoryTree([fees, salary]) }
+
+    /// Case 2: the bank's −202 € withdrawal, still one automatic split.
+    var atm: MovementBlock { fromBank("-202.00") }
+
+    @Test func theRemainderIsWhatIsLeftToSplit() throws {
+        let movement = atm.movement
+
+        #expect(try movement.remainder(of: []) == eur("-202.00"))
+        #expect(try movement.remainder(of: [split("-200.00")]) == eur("-2.00"))
+        #expect(try movement.remainder(of: [split("-200.00"), split("-2.00")]) == eur("0"))
+    }
+
+    @Test func aWithdrawalSplitsIntoTheMoneyMovedAndTheFee() throws {
+        // The first piece keeps the bank's split id: a half on Cash made from it survives.
+        let block = atm
+        let moved = Split(
+            id: block.splits[0].id, amount: eur("-200.00"), kind: .transfer, classifiedBy: .auto,
+            transferAccountID: cashAccount.id)
+        let fee = Split(
+            id: UUID(), amount: eur("-2.00"), kind: .expense, classifiedBy: .auto,
+            categoryID: fees.id)
+
+        let splits = try block.edited([moved, fee], categories: tree)
+
+        #expect(splits.map(\.id) == [moved.id, fee.id])
+        #expect(splits.map(\.classifiedBy) == [.user, .user])
+        #expect(splits.map(\.transferAccountID) == [cashAccount.id, nil])
+        #expect(
+            Transfers.halves(
+                for: [MovementBlock(movement: block.movement, splits: splits, splitsVersion: 4)],
+                accounts: accounts
+            ).count == 1)
+    }
+
+    @Test func aPieceIDidNotTouchStaysAutomatic() throws {
+        var block = atm
+        block.splits = [
+            Split(id: UUID(), amount: eur("-200.00"), kind: .expense, classifiedBy: .auto),
+            Split(id: UUID(), amount: eur("-2.00"), kind: .expense, classifiedBy: .auto),
+        ]
+        var changed = block.splits
+        changed[1].categoryID = fees.id
+
+        let splits = try block.edited(changed, categories: tree)
+
+        #expect(splits.map(\.classifiedBy) == [.auto, .user])
+    }
+
+    @Test func onlyATransferKeepsItsAccount() throws {
+        let block = atm
+        let piece = Split(
+            id: UUID(), amount: eur("-202.00"), kind: .expense, classifiedBy: .auto,
+            transferAccountID: cashAccount.id)
+
+        #expect(try block.edited([piece], categories: tree).first?.transferAccountID == nil)
+    }
+
+    @Test func piecesMustAddUpToTheMovement() {
+        #expect(throws: SplitEditError.splits(.doNotAddUp)) {
+            try atm.edited([split("-200.00"), split("-1.00")], categories: tree)
+        }
+        #expect(throws: SplitEditError.splits(.empty)) {
+            try atm.edited([], categories: tree)
+        }
+    }
+
+    @Test func aPieceOfZeroIsRefused() {
+        #expect(throws: SplitEditError.zeroAmount) {
+            try atm.edited([split("-202.00"), split("0")], categories: tree)
+        }
+    }
+
+    @Test func everyPieceGoesTheSameWayAsTheMovement() {
+        #expect(throws: SplitEditError.wrongSign) {
+            try atm.edited([split("-210.00"), split("8.00")], categories: tree)
+        }
+    }
+
+    @Test func aCategoryMustFitItsPiece() {
+        var piece = split("-202.00")
+        piece.categoryID = salary.id
+
+        #expect(throws: SplitEditError.categoryDoesNotFitKind) {
+            try atm.edited([piece], categories: tree)
+        }
+    }
+
+    @Test func onlyOnePieceMayNameAnotherAccount() {
+        let pieces = ["-100.00", "-102.00"].map {
+            Split(
+                id: UUID(), amount: eur($0), kind: .transfer, classifiedBy: .user,
+                transferAccountID: cashAccount.id)
+        }
+
+        #expect(throws: SplitEditError.transfer(.moreThanOne)) {
+            try atm.edited(pieces, categories: tree)
+        }
+    }
+
+    @Test func aGeneratedHalfIsChangedFromWhereItComesFrom() {
+        let half = Transfers.halves(for: [withdrawal()], accounts: accounts).values.first!
+
+        #expect(throws: SplitEditError.notEditable) {
+            try half.edited(half.splits, categories: tree)
+        }
+    }
+}

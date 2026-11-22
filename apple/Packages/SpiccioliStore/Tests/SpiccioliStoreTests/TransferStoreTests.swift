@@ -43,6 +43,29 @@ struct TransferStoreTests {
         #expect(try store.pendingEditCount() == 2)  // the splits, then the half
     }
 
+    @Test func splittingOffTheFeeShrinksTheSameHalf() throws {
+        // All 202 € went to Cash; then the split editor says 2 € of it were a fee.
+        let (store, withdrawal) = try storeWithWithdrawal()
+        var all = withdrawal.splits[0]
+        all.kind = .transfer
+        all.transferAccountID = cashID
+        try store.replaceSplits([all], movementID: withdrawal.id)
+        let before = try #require(try halves(store).first)
+        var moved = all
+        moved.amount = eur("-200.00")
+        let fee = Split(id: UUID.v7(), amount: eur("-2.00"), kind: .expense, classifiedBy: .auto)
+        let block = try #require(try store.movementBlocks().first { $0.id == withdrawal.id })
+
+        let splits = try block.edited([moved, fee], categories: CategoryTree([]))
+        try store.replaceSplits(splits, movementID: withdrawal.id)
+
+        let after = try #require(try halves(store).first)
+        #expect(try halves(store).count == 1)
+        #expect(after.id == before.id)
+        #expect(after.movement.amount == eur("200.00"))
+        #expect(try store.balances()[cashID] == eur("200.00"))
+    }
+
     @Test func changingMyMindRemovesAHalfTheServerNeverSaw() throws {
         let (store, withdrawal) = try storeWithWithdrawal()
         try store.replaceSplits(withdrawalSplits(of: withdrawal), movementID: withdrawal.id)

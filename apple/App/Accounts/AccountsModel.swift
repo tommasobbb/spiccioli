@@ -85,7 +85,7 @@ final class AccountsModel {
         return edit { try store.countCash(accountID: account.id, counted: money) }
     }
 
-    static func parseAmount(_ text: String) -> Decimal? {
+    nonisolated static func parseAmount(_ text: String) -> Decimal? {
         let trimmed = text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")
         return Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX"))
     }
