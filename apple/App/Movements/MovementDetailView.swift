@@ -64,7 +64,7 @@ struct MovementDetailView: View {
                     Text(reason.explanation(categories: categories))
                 }
             }
-            let suggestions = model.suggestions(for: movement.id)
+            let suggestions = model.suggestions(for: block)
             if !suggestions.isEmpty {
                 Section("Da confermare") {
                     ForEach(suggestions) { suggestion in

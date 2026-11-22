@@ -227,6 +227,12 @@ public struct AdvanceStatus: Hashable, Sendable {
     public let state: State
     /// An open "I don't know yet": its month is provisional.
     public let isProvisional: Bool
+
+    /// What I still wait for: expected minus what came back, never below zero. Nil when I don't
+    /// know how much to expect.
+    public var missing: Money? {
+        expected.map { try! Money(max(0, $0.amount - refunded.amount), currency: $0.currency) }
+    }
 }
 
 extension Decimal {

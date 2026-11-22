@@ -9,7 +9,7 @@ struct SuggestionRow: View {
     let accounts: AccountsModel
 
     var body: some View {
-        let pair = [model.block(id: suggestion.a), model.block(id: suggestion.b)].compactMap { $0 }
+        let pair = model.blocks(of: suggestion)
         VStack(alignment: .leading, spacing: 6) {
             Text(question(about: pair)).font(.subheadline.weight(.semibold))
             ForEach(pair) { block in
@@ -24,6 +24,13 @@ struct SuggestionRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                if let missing = model.stillExpected(for: suggestion, in: block) {
+                    Text(
+                        "aspetti ancora \(missing.amount, format: .currency(code: missing.currency))"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
             }
             HStack {
                 Button("Sì") { model.accept(suggestion) }

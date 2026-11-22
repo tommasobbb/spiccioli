@@ -11,7 +11,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Rules/ = rule 1, applying a mutation, category tree rules and which
                           category fits a split; RuleEngine (classification rules, pure);
                           Reconciliation (sure merges) and Suggestions (doubtful merges, transfer
-                          halves: asked, a "no" is a DismissedSuggestion); Inbox (what is not
+                          halves, refunds of an open advance: asked, a "no" is a
+                          DismissedSuggestion; a refund's pair is movement + expense split); Inbox (what is not
                           seen yet, and what confirming it changes); Advances (my share of an
                           expense, rule 5: expected, refunded, settled, provisional, proposing how
                           a refund pays back several expenses) and RefundMatching (candidates,
