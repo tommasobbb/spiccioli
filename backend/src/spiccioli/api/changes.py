@@ -26,9 +26,11 @@ from spiccioli.api.schemas import (
     SyncedCategory,
     SyncedConnection,
     SyncedDismissedSuggestion,
+    SyncedMerge,
     SyncedMovement,
     SyncedRule,
     SyncedSplit,
+    UnmergeMovementsIn,
     UpsertAccountIn,
     UpsertCategoryIn,
     UpsertGeneratedMovementIn,
@@ -46,7 +48,7 @@ from spiccioli.db.models import (
     Rule,
     Split,
 )
-from spiccioli.services.changes import pull_changes
+from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
     DeleteMovement,
@@ -60,6 +62,7 @@ from spiccioli.services.mutations import (
     SetReview,
     SetTitle,
     SplitDraft,
+    UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
     UpsertGeneratedMovement,
@@ -96,6 +99,7 @@ def get_changes(
                 changes.splits.get(m.id, []),
                 changes.splits_version.get(m.id, 0),
                 user.base_currency,
+                changes.merges.get(m.id),
             )
             for m in changes.movements
         ],
@@ -172,6 +176,15 @@ def _mutation(m: MutationIn) -> Mutation:
             )
         case MergeMovementsIn():
             return MergeMovements(m.id, m.survivor_id, m.merged_id)
+        case UnmergeMovementsIn():
+            return UnmergeMovements(
+                m.id,
+                m.survivor_id,
+                m.merged_id,
+                m.base_splits_version,
+                _drafts(m.survivor_splits),
+                _drafts(m.merged_splits),
+            )
         case DismissSuggestionIn():
             return DismissSuggestion(m.id, m.suggestion_id, m.kind, m.a, m.b)
         case LinkTransferIn():
@@ -277,7 +290,11 @@ def _category(c: Category) -> SyncedCategory:
 
 
 def _movement(
-    m: Movement, splits: list[Split], splits_version: int, base_currency: str
+    m: Movement,
+    splits: list[Split],
+    splits_version: int,
+    base_currency: str,
+    merge: MergedPart | None,
 ) -> SyncedMovement:
     return SyncedMovement(
         id=m.id,
@@ -298,6 +315,7 @@ def _movement(
         origin=m.origin,
         review=m.review,
         merged_into=m.merged_into,
+        merge=_merge(merge) if merge is not None else None,
         transfer_with=m.transfer_with,
         created_at=m.created_at,
         splits=[
@@ -315,4 +333,14 @@ def _movement(
         splits_version=splits_version,
         version=m.version,
         deleted_at=m.deleted_at,
+    )
+
+
+def _merge(part: MergedPart) -> SyncedMerge:
+    return SyncedMerge(
+        merged_id=part.merged_id,
+        date=part.date,
+        amount=amount_str(part.amount),
+        counterparty=part.counterparty,
+        description=part.description,
     )

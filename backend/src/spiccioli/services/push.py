@@ -31,7 +31,7 @@ from spiccioli.domain.movement import (
 )
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
-from spiccioli.services.merge import merge_movements
+from spiccioli.services.merge import merge_movements, unmerge_facts, unmerged_amount
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
     DeleteMovement,
@@ -48,6 +48,7 @@ from spiccioli.services.mutations import (
     SetReview,
     SetTitle,
     SplitDraft,
+    UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
     UpsertGeneratedMovement,
@@ -93,6 +94,8 @@ class _Batch:
                 return self._upsert_generated_movement(mutation)
             case MergeMovements():
                 return merge_movements(self.session, self.user, mutation, now=self.now)
+            case UnmergeMovements():
+                return self._unmerge(mutation)
             case DismissSuggestion():
                 return dismiss_suggestion(self.session, self.user, mutation, now=self.now)
             case LinkTransfer():
@@ -233,6 +236,52 @@ class _Batch:
         _write_facts(movement, account, facts)
         self._write_splits(movement, mutation.splits, current)
         return self._applied(mutation.id, movement.id)
+
+    # --- separating a merge -----------------------------------------------------------------
+
+    def _unmerge(self, mutation: UnmergeMovements) -> MutationResult:
+        """Facts go back to where they were (merge.py), and each movement gets the block the
+        device sent: the survivor's built on the version it had, the merged one's from nothing
+        (its splits went with the merge, no device could have changed them since)."""
+        survivor = self._live_movement(mutation.survivor_id)
+        merged = self.session.get(Movement, mutation.merged_id)
+        if survivor is None or merged is None or merged.user_id != self.user.id:
+            return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+        if merged.merged_into is None and merged.deleted_at is None:
+            if _same_block(self._live_splits(survivor.id), mutation.survivor_splits) and (
+                _same_block(self._live_splits(merged.id), mutation.merged_splits)
+            ):
+                return self._applied(mutation.id, survivor.id)  # e.g. a batch sent twice
+            return MutationResult.rejected(mutation.id, Rejection.NOT_MERGED)
+        if merged.merged_into != survivor.id:
+            return MutationResult.rejected(mutation.id, Rejection.NOT_MERGED)
+
+        current = {split.id: split for split in self._live_splits(survivor.id)}
+        problem = self._check_block(
+            survivor.id,
+            survivor.account_id,
+            Money(unmerged_amount(survivor), survivor.currency),
+            mutation.base_splits_version,
+            mutation.survivor_splits,
+            current.keys(),
+        ) or self._check_block(
+            merged.id,
+            merged.account_id,
+            Money(
+                survivor.amount if survivor.manual_facts is not None else merged.amount,
+                merged.currency,
+            ),
+            splits_versions(self.session, [merged.id]).get(merged.id, 0),
+            mutation.merged_splits,
+            (),
+        )
+        if problem is not None:
+            return MutationResult(mutation.id, problem[0], problem[1])
+
+        unmerge_facts(self.session, self.user, survivor, merged, now=self.now)
+        self._write_splits(survivor, mutation.survivor_splits, current)
+        self._write_splits(merged, mutation.merged_splits, {})
+        return self._applied(mutation.id, survivor.id)
 
     # --- the generated half of a transfer to a manual account -------------------------------
 

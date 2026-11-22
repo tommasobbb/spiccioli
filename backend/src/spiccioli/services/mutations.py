@@ -167,6 +167,20 @@ class MergeMovements:
 
 
 @dataclass(frozen=True, slots=True)
+class UnmergeMovements:
+    """Two merged movements were not the same payment after all: separate them again. The
+    server puts the facts back (the source row on the source's movement, what I typed on mine);
+    the device sends what each means, as whole split blocks, so rule 1 holds right after."""
+
+    id: UUID
+    survivor_id: UUID
+    merged_id: UUID
+    base_splits_version: int  # the survivor's block the device edited
+    survivor_splits: tuple[SplitDraft, ...]
+    merged_splits: tuple[SplitDraft, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class DismissSuggestion:
     """I said no to a suggestion (rule 7). Its id comes from the pair, so every device that
     dismisses the same suggestion sends the same row."""
@@ -192,7 +206,11 @@ type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | AddBalanceSnapshot
 type ManualMutation = (
-    UpsertManualMovement | UpsertGeneratedMovement | DeleteMovement | MergeMovements
+    UpsertManualMovement
+    | UpsertGeneratedMovement
+    | DeleteMovement
+    | MergeMovements
+    | UnmergeMovements
 )
 type SuggestionMutation = DismissSuggestion | LinkTransfer
 type Mutation = (
@@ -223,6 +241,7 @@ class Rejection(StrEnum):
     TYPE_NOT_MANUAL = "type_not_manual"  # e.g. a manual "current account"
     UNSUPPORTED_CURRENCY = "unsupported_currency"  # until foreign currencies
     NOT_MERGEABLE = "not_mergeable"
+    NOT_MERGED = "not_merged"  # unmerge: the two are not merged with each other
     BAD_PAIR = "bad_pair"  # a suggestion's two ids: different, smaller first
     NOT_LINKABLE = "not_linkable"  # two halves: other accounts, money going opposite ways
     ALREADY_LINKED = "already_linked"  # one of them is already half of another transfer

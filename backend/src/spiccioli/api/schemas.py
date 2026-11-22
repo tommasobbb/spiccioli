@@ -187,6 +187,16 @@ class SyncedSplit(BaseModel):
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
 
 
+class SyncedMerge(BaseModel):
+    """On a movement another one was merged into: which one, and what I had typed."""
+
+    merged_id: UUID
+    date: dt.date
+    amount: str
+    counterparty: str | None
+    description: str
+
+
 class SyncedMovement(BaseModel):
     """A movement with all its live splits: they sync as one block (data model, rule 1)."""
 
@@ -208,6 +218,9 @@ class SyncedMovement(BaseModel):
     origin: Origin
     review: Review
     merged_into: UUID | None
+    merge: SyncedMerge | None = Field(
+        default=None, description="Set on a survivor: what to separate it from (unmerge)."
+    )
     transfer_with: UUID | None
     created_at: dt.datetime
     splits: list[SyncedSplit]
@@ -381,6 +394,19 @@ class MergeMovementsIn(BaseModel):
     merged_id: UUID
 
 
+class UnmergeMovementsIn(BaseModel):
+    """Separate two merged movements. The server puts the facts back; each gets its whole split
+    block (in the account's currency): the survivor's built on `base_splits_version`."""
+
+    type: Literal["unmerge_movements"]
+    id: UUID
+    survivor_id: UUID
+    merged_id: UUID
+    base_splits_version: int
+    survivor_splits: list[SplitIn] = Field(min_length=1, max_length=100)
+    merged_splits: list[SplitIn] = Field(min_length=1, max_length=100)
+
+
 class DismissSuggestionIn(BaseModel):
     """I said no to a suggestion. `suggestion_id` comes from the pair, so every device sends the
     same row."""
@@ -416,6 +442,7 @@ MutationIn = Annotated[
     | DeleteMovementIn
     | AddBalanceSnapshotIn
     | MergeMovementsIn
+    | UnmergeMovementsIn
     | DismissSuggestionIn
     | LinkTransferIn,
     Field(discriminator="type"),

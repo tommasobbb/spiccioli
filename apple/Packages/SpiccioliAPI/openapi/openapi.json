@@ -1064,6 +1064,9 @@
                   "$ref": "#/components/schemas/MergeMovementsIn"
                 },
                 {
+                  "$ref": "#/components/schemas/UnmergeMovementsIn"
+                },
+                {
                   "$ref": "#/components/schemas/DismissSuggestionIn"
                 },
                 {
@@ -1082,6 +1085,7 @@
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
+                  "unmerge_movements": "#/components/schemas/UnmergeMovementsIn",
                   "upsert_account": "#/components/schemas/UpsertAccountIn",
                   "upsert_category": "#/components/schemas/UpsertCategoryIn",
                   "upsert_generated_movement": "#/components/schemas/UpsertGeneratedMovementIn",
@@ -1131,6 +1135,7 @@
           "type_not_manual",
           "unsupported_currency",
           "not_mergeable",
+          "not_merged",
           "bad_pair",
           "not_linkable",
           "already_linked",
@@ -1641,6 +1646,41 @@
         "title": "SyncedDismissedSuggestion",
         "description": "A suggestion I said no to: devices must not suggest it again."
       },
+      "SyncedMerge": {
+        "properties": {
+          "merged_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "counterparty": {
+            "type": "string",
+            "title": "Counterparty"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merged_id",
+          "date",
+          "amount",
+          "description"
+        ],
+        "title": "SyncedMerge",
+        "description": "On a movement another one was merged into: which one, and what I had typed."
+      },
       "SyncedMovement": {
         "properties": {
           "id": {
@@ -1718,6 +1758,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Merged Into"
+          },
+          "merge": {
+            "$ref": "#/components/schemas/SyncedMerge",
+            "description": "Set on a survivor: what to separate it from (unmerge)."
           },
           "transfer_with": {
             "type": "string",
@@ -1888,6 +1932,64 @@
           "classified_by"
         ],
         "title": "SyncedSplit"
+      },
+      "UnmergeMovementsIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unmerge_movements",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "survivor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Survivor Id"
+          },
+          "merged_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Id"
+          },
+          "base_splits_version": {
+            "type": "integer",
+            "title": "Base Splits Version"
+          },
+          "survivor_splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Survivor Splits"
+          },
+          "merged_splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Merged Splits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "survivor_id",
+          "merged_id",
+          "base_splits_version",
+          "survivor_splits",
+          "merged_splits"
+        ],
+        "title": "UnmergeMovementsIn",
+        "description": "Separate two merged movements. The server puts the facts back; each gets its whole split\nblock (in the account's currency): the survivor's built on `base_splits_version`."
       },
       "UpsertAccountIn": {
         "properties": {
