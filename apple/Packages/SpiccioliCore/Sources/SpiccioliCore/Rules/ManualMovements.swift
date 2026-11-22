@@ -80,15 +80,21 @@ extension MovementBlock {
             realigned[0].amount = amount
             return (realigned, false)
         }
-        let largest = realigned.indices.max {
-            (abs(realigned[$0].amount.amount), realigned[$1].id.uuidString)
-                < (abs(realigned[$1].amount.amount), realigned[$0].id.uuidString)
-        }!
+        let largest = largestSplitIndex!
         let current = realigned[largest].amount
         realigned[largest].amount =
             (try? Money(current.amount + difference, currency: current.currency))
             ?? current
         return (realigned, true)
+    }
+
+    /// The split that takes the difference when the amount changes: the largest in absolute
+    /// value (ties: the smallest id, so every device picks the same one). Nil without splits.
+    var largestSplitIndex: Int? {
+        splits.indices.max {
+            (abs(splits[$0].amount.amount), splits[$1].id.uuidString)
+                < (abs(splits[$1].amount.amount), splits[$0].id.uuidString)
+        }
     }
 
     private static func clean(_ text: String?) -> String? {

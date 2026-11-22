@@ -57,6 +57,11 @@ struct MovementDetailView: View {
                     Button("Modifica importo, data, conto") { editing = TypedDraft(block) }
                 }
             }
+            if let reason = block.reviewReason {
+                Section("Da rivedere") {
+                    Text(reason.explanation(categories: categories))
+                }
+            }
             let suggestions = model.suggestions(for: movement.id)
             if !suggestions.isEmpty {
                 Section("Da confermare") {

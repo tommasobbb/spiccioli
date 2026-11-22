@@ -24,7 +24,7 @@ struct MovementRow: View {
                 ? movement.date.startOfDay().formatted(.dateTime.day().month(.abbreviated)) : nil,
             meaning ?? (inInbox ? SplitKind?.none.label : nil),
             movement.status == .pending ? "In attesa" : nil,
-            movement.review == .needsReview ? "Da rivedere" : nil,
+            block.reviewReason.map(\.short),
         ].compactMap { $0 }
     }
 

@@ -14,6 +14,12 @@ public enum Inbox {
         blocks.filter(\.isInInbox).sorted(by: comesFirst)
     }
 
+    /// What "Conferma tutti" confirms: the new movements of the Inbox, in its order. The ones
+    /// to look at again stay out on purpose: they are there so that I look at them.
+    public static func confirmable(in blocks: [MovementBlock]) -> [MovementBlock] {
+        movements(in: blocks).filter { $0.movement.review == .new }
+    }
+
     private static func comesFirst(_ left: MovementBlock, _ right: MovementBlock) -> Bool {
         let (one, other) = (left.movement, right.movement)
         let (oneAgain, otherAgain) = (one.review == .needsReview, other.review == .needsReview)
@@ -24,7 +30,20 @@ public enum Inbox {
     }
 }
 
+/// Why a movement is to look at again. Today there is one cause, so it is derived from the
+/// splits rather than stored: the amount changed (a merge, an edit, Separa) while the movement
+/// had several splits, and the difference went on the largest one (`realigned(to:)`).
+public enum ReviewReason: Hashable, Sendable {
+    case amountChanged(largestSplit: Split)
+}
+
 extension MovementBlock {
+    /// Nil unless the movement is to look at again.
+    public var reviewReason: ReviewReason? {
+        guard movement.review == .needsReview, let largest = largestSplitIndex else { return nil }
+        return .amountChanged(largestSplit: splits[largest])
+    }
+
     /// Whether this movement waits in the Inbox.
     public var isInInbox: Bool {
         movement.review != .seen && movement.mergedInto == nil && movement.origin != .generated

@@ -209,18 +209,30 @@ public final class LocalStore: Sendable {
     /// Confirm from the Inbox: seen, and a meaning a rule gave becomes mine (`confirmed`). A typed
     /// movement travels whole, facts and splits together, like any edit of it.
     public func confirm(movementID: UUID) throws {
-        let visible = try writer.read { db in
-            try Self.visibleBlocks(db).first { $0.id == movementID }
+        try confirmAll(movementIDs: [movementID])
+    }
+
+    /// "Conferma tutti": each movement as `confirm` does, all queued together. One unknown
+    /// movement and none is confirmed.
+    public func confirmAll(movementIDs: [UUID]) throws {
+        try writer.write { db in
+            let visible = try Self.visibleBlocks(db)
+            for movementID in movementIDs {
+                guard let block = visible.first(where: { $0.id == movementID }) else {
+                    throw StoreError.movementNotFound
+                }
+                try Self.confirm(block, db)
+            }
         }
-        guard let block = visible else { throw StoreError.movementNotFound }
+    }
+
+    private static func confirm(_ block: MovementBlock, _ db: Database) throws {
         let mutations = block.confirmed(newID: { UUID.v7() })
         if block.isEditableByHand {
             guard !mutations.isEmpty else { return }
-            return try saveTypedMovement(mutations.reduce(block) { $0.applying($1) })
+            return try saveTypedMovement(mutations.reduce(block) { $0.applying($1) }, db)
         }
-        try writer.write { db in
-            for mutation in mutations { try Outbox.enqueue(mutation, db) }
-        }
+        for mutation in mutations { try Outbox.enqueue(mutation, db) }
     }
 
     /// The whole block: splits left out are removed. They must add up to the amount (rule 1),
@@ -290,25 +302,26 @@ public final class LocalStore: Sendable {
 
     /// A typed movement, new or changed (`MovementBlock.typed`, `editedByHand`), with its splits.
     public func saveTypedMovement(_ block: MovementBlock) throws {
-        try writer.write { db in
-            guard block.isEditableByHand else {
-                throw StoreError.invalidManualMovement(.notEditable)
-            }
-            guard
-                try Self.visibleAccounts(db).contains(where: { $0.id == block.movement.accountID })
-            else { throw StoreError.accountNotFound }
-            do throws(SplitsError) {
-                try block.movement.checkSplits(block.splits)
-            } catch {
-                throw StoreError.invalidSplits(error)
-            }
-            try Self.checkCategories(of: block.splits, db)
-            try Self.checkTransfers(of: block.splits, on: block.movement, db)
-            let base = try Outbox.splitsBase(movementID: block.id, db) ?? 0
-            try Outbox.enqueue(
-                .upsertManualMovement(id: UUID.v7(), block: block, baseSplitsVersion: base), db)
-            try Self.applyTransfers(db)
+        try writer.write { db in try Self.saveTypedMovement(block, db) }
+    }
+
+    private static func saveTypedMovement(_ block: MovementBlock, _ db: Database) throws {
+        guard block.isEditableByHand else {
+            throw StoreError.invalidManualMovement(.notEditable)
         }
+        guard try visibleAccounts(db).contains(where: { $0.id == block.movement.accountID })
+        else { throw StoreError.accountNotFound }
+        do throws(SplitsError) {
+            try block.movement.checkSplits(block.splits)
+        } catch {
+            throw StoreError.invalidSplits(error)
+        }
+        try checkCategories(of: block.splits, db)
+        try checkTransfers(of: block.splits, on: block.movement, db)
+        let base = try Outbox.splitsBase(movementID: block.id, db) ?? 0
+        try Outbox.enqueue(
+            .upsertManualMovement(id: UUID.v7(), block: block, baseSplitsVersion: base), db)
+        try applyTransfers(db)
     }
 
     /// Only a typed movement. One the server never saw simply disappears from the outbox.
