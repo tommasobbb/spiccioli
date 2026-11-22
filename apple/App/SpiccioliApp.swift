@@ -16,6 +16,7 @@ struct SpiccioliApp: App {
     @State private var movements: MovementsModel
     @State private var imports: SatispayImports
     @State private var summary: SummaryModel
+    @State private var weekReview: WeekReviewModel
     @State private var tab = AppTab.summary
     @State private var auth: AuthModel
     @Environment(\.scenePhase) private var scenePhase
@@ -45,6 +46,9 @@ struct SpiccioliApp: App {
             initialValue: SummaryModel(
                 movements: movements, categories: categories,
                 baseCurrency: accounts.baseCurrency))
+        _weekReview = State(
+            initialValue: WeekReviewModel(
+                movements: movements, categories: categories, accounts: accounts))
         _imports = State(
             initialValue: SatispayImports(
                 client: client, engine: engine, uploads: uploads))
@@ -79,7 +83,8 @@ struct SpiccioliApp: App {
             Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
                 SummaryView(
                     model: summary, movements: movements, categories: categories, rules: rules,
-                    accounts: accounts, showInbox: { tab = .inbox })
+                    accounts: accounts, weekReview: weekReview, imports: imports,
+                    showInbox: { tab = .inbox })
             }
             Tab("Inbox", systemImage: "tray", value: .inbox) {
                 InboxView(

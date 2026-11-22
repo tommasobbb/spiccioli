@@ -191,6 +191,47 @@ public struct Advances: Sendable {
         }
     }
 
+    /// Everyone who still owes me something, over every open advance: how much, since when, on
+    /// which expenses. What the people I did not list owe (divided by 4 with 2 names) goes to a
+    /// debt with no person. Oldest first. Closed and settled advances owe nothing.
+    public func openDebts(baseCurrency: String) -> [OpenDebt] {
+        var debts: [UUID?: OpenDebt.Builder] = [:]
+        let open = expenses.values.filter {
+            status(of: $0.split, in: $0.movement, baseCurrency: baseCurrency)?.state == .open
+        }
+        for target in open {
+            let (split, movement) = (target.split, target.movement)
+            let debtors = debtorStatus(of: split, in: movement, baseCurrency: baseCurrency)
+            var named: Decimal = 0
+            for debtor in debtors {
+                let missing = debtor.missing?.amount
+                if let missing, missing <= 0 { continue }  // they gave it all back
+                named += missing ?? 0
+                debts[debtor.personID, default: .init()].add(missing, owedOn: movement)
+            }
+            guard !Self.namesEveryone(split.advance, debtors: debtors.count) else { continue }
+            let missing = status(of: split, in: movement, baseCurrency: baseCurrency)?.missing
+            if let missing {
+                let unnamed = missing.amount - named
+                if unnamed > 0 { debts[nil, default: .init()].add(unnamed, owedOn: movement) }
+            } else {
+                debts[nil, default: .init()].add(nil, owedOn: movement)
+            }
+        }
+        return debts.map { $1.debt(of: $0, baseCurrency: baseCurrency) }.sorted {
+            ($0.since, $0.personID == nil ? 1 : 0, $1.missing.amount)
+                < ($1.since, $1.personID == nil ? 1 : 0, $0.missing.amount)
+        }
+    }
+
+    /// Whether the debtors listed cover all I expect back: then nobody unnamed owes me (and the
+    /// cent lost dividing 100 by 3 is nobody's debt).
+    private static func namesEveryone(_ advance: Advance?, debtors: Int) -> Bool {
+        guard debtors > 0, let advance else { return false }
+        if case .equalSplit(let parts) = advance.mode { return debtors >= parts - 1 }
+        return true
+    }
+
     /// Who probably sent a refund matched to `expenseSplitIDs`: the only person owing me on them
     /// whose name is in the refund's counterparty or description (case and accents aside).
     /// Nil when nobody, or more than one, fits.
@@ -289,6 +330,45 @@ public struct DebtorStatus: Hashable, Sendable {
     /// What they still owe me, never below zero. Nil when I don't know how much to expect.
     public var missing: Money? {
         expected.map { try! Money(max(0, $0.amount - refunded.amount), currency: $0.currency) }
+    }
+}
+
+/// What one person still owes me, over all my open advances. Amounts are positive, in the base
+/// currency.
+public struct OpenDebt: Hashable, Sendable, Identifiable {
+    /// Nil: the people I did not name on the advance.
+    public let personID: UUID?
+    /// What they still owe me where I know how much.
+    public let missing: Money
+    /// On some expense I don't know yet how much they owe.
+    public let hasUnknownShare: Bool
+    /// The payment day of the oldest expense they still owe me on.
+    public let since: CalendarDay
+    /// The movements of those expenses, oldest first.
+    public let movementIDs: [UUID]
+
+    public var id: UUID? { personID }
+
+    fileprivate struct Builder {
+        var missing: Decimal = 0
+        var hasUnknownShare = false
+        var movements: [Movement] = []
+
+        mutating func add(_ amount: Decimal?, owedOn movement: Movement) {
+            missing += amount ?? 0
+            hasUnknownShare = hasUnknownShare || amount == nil
+            if !movements.contains(where: { $0.id == movement.id }) { movements.append(movement) }
+        }
+
+        func debt(of personID: UUID?, baseCurrency: String) -> OpenDebt {
+            let oldest = movements.sorted {
+                ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString)
+            }
+            return OpenDebt(
+                personID: personID, missing: try! Money(missing, currency: baseCurrency),
+                hasUnknownShare: hasUnknownShare, since: oldest[0].date,
+                movementIDs: oldest.map(\.id))
+        }
     }
 }
 

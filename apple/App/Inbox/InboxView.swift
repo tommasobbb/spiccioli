@@ -88,31 +88,23 @@ struct InboxView: View {
     }
 
     private func row(_ block: MovementBlock) -> some View {
-        HStack {
-            Button("Conferma", systemImage: "checkmark.circle") { model.confirm(block.id) }
-                .labelStyle(.iconOnly)
-                .font(.title2)
-                .buttonStyle(.borderless)
-            NavigationLink(value: block.id) {
-                MovementRow(block: block, categories: categories, inInbox: true)
+        InboxRow(block: block, model: model, categories: categories)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button("Conferma", systemImage: "checkmark") { model.confirm(block.id) }
+                    .tint(.green)
             }
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button("Conferma", systemImage: "checkmark") { model.confirm(block.id) }
-                .tint(.green)
-        }
-        .swipeActions(edge: .trailing) {
-            if categoryKind(of: block) != nil {
-                Button("Categoria", systemImage: "folder") { picking = block }
-                    .tint(.blue)
+            .swipeActions(edge: .trailing) {
+                if categoryKind(of: block) != nil {
+                    Button("Categoria", systemImage: "folder") { picking = block }
+                        .tint(.blue)
+                }
             }
-        }
-        .contextMenu {
-            Button("Conferma", systemImage: "checkmark") { model.confirm(block.id) }
-            if categoryKind(of: block) != nil {
-                Button("Cambia categoria", systemImage: "folder") { picking = block }
+            .contextMenu {
+                Button("Conferma", systemImage: "checkmark") { model.confirm(block.id) }
+                if categoryKind(of: block) != nil {
+                    Button("Cambia categoria", systemImage: "folder") { picking = block }
+                }
             }
-        }
     }
 
     /// Picking a category also says what the movement is and makes it seen.

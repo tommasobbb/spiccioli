@@ -14,7 +14,7 @@ import Foundation
 // - not classified yet: on its own, so the totals never hide what is still to say.
 // A movement counts in the month of its payment day, pending ones too: a payment is spent even
 // before the bank books it. Accrual over several months (the yearly car tax) is not in the model
-// yet: when it comes, only `month(of:)` here changes.
+// yet: when it comes, only `counted(_:during:)` here changes.
 
 public enum Summary {
     /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
@@ -22,13 +22,21 @@ public enum Summary {
         of blocks: [MovementBlock], in month: CalendarMonth, categories: CategoryTree,
         baseCurrency: String
     ) -> SpendingSummary {
+        spending(of: blocks, during: month.days, categories: categories, baseCurrency: baseCurrency)
+    }
+
+    /// The same for any run of payment days, such as a week (`CalendarWeek.days`).
+    public static func spending(
+        of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
+        categories: CategoryTree, baseCurrency: String
+    ) -> SpendingSummary {
         var spent: [UUID?: [UUID?: Decimal]] = [:]  // root → leaf → spent
         var income: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
         var isProvisional = false
         let advances = Advances(blocks)
-        for block in counted(blocks, in: month) {
+        for block in counted(blocks, during: days) {
             var toClassify = false
             for split in block.splits {
                 let base = Advances.baseAmount(of: split, in: block.movement)
@@ -70,7 +78,7 @@ public enum Summary {
         }
         let totalExpenses = spent.values.flatMap(\.values).reduce(0, +)
         return SpendingSummary(
-            month: month, expenses: sorted(expenses, in: categories),
+            days: days, expenses: sorted(expenses, in: categories),
             totalExpenses: money(totalExpenses), totalIncome: money(income),
             net: money(income - totalExpenses), unclassified: money(unclassified),
             unclassifiedMovements: unclassifiedMovements, isProvisional: isProvisional)
@@ -86,7 +94,7 @@ public enum Summary {
     ) -> [SummaryLine] {
         let advances = Advances(blocks)
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
-        return counted(blocks, in: month).compactMap { block -> SummaryLine? in
+        return counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
             var spent: Decimal = 0
             var paid: Decimal = 0
             var isProvisional = false
@@ -122,10 +130,10 @@ public enum Summary {
         }
     }
 
-    private static func counted(_ blocks: [MovementBlock], in month: CalendarMonth)
+    private static func counted(_ blocks: [MovementBlock], during days: ClosedRange<CalendarDay>)
         -> [MovementBlock]
     {
-        blocks.filter { $0.movement.mergedInto == nil && month.contains($0.movement.date) }
+        blocks.filter { $0.movement.mergedInto == nil && days.contains($0.movement.date) }
     }
 
     /// The top-level category a category adds up into. A category the tree does not know yet
@@ -151,9 +159,11 @@ public enum Summary {
     }
 }
 
-/// Where the money went in a month, in the base currency. Spending is positive ("I spent 320 €").
+/// Where the money went in a month (or a week), in the base currency. Spending is positive
+/// ("I spent 320 €").
 public struct SpendingSummary: Hashable, Sendable {
-    public let month: CalendarMonth
+    /// The payment days counted.
+    public let days: ClosedRange<CalendarDay>
     /// One per top-level category, largest first, each with its subcategories.
     public let expenses: [CategoryTotal]
     public let totalExpenses: Money

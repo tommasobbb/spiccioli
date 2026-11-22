@@ -15,13 +15,19 @@ struct SummaryView: View {
     let categories: CategoriesModel
     let rules: RulesModel
     let accounts: AccountsModel
+    let weekReview: WeekReviewModel
+    let imports: SatispayImports
     /// "Da classificare" opens the Inbox tab.
     let showInbox: () -> Void
+    @State private var reviewingWeek = false
 
     var body: some View {
         let summary = model.summary
         NavigationStack {
             List {
+                Section {
+                    WeekReviewCard(model: weekReview) { reviewingWeek = true }
+                }
                 Section {
                     monthPicker
                     LabeledContent("Spese") { MoneyText(money: summary.totalExpenses) }
@@ -77,6 +83,11 @@ struct SummaryView: View {
                 }
             }
             .navigationTitle("Riepilogo")
+            .sheet(isPresented: $reviewingWeek) {
+                WeekReviewView(
+                    model: weekReview, movements: movements, categories: categories,
+                    rules: rules, accounts: accounts, imports: imports)
+            }
             .navigationDestination(for: SummaryCategory.self) { line in
                 CategorySpendingView(
                     model: model, categories: categories, categoryID: line.categoryID)

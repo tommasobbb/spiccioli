@@ -182,6 +182,24 @@ struct SummaryTests {
         #expect(noCategory.map(\.id) == [atm.id])
         #expect(noCategory.first?.amount == eur("2.00"))
     }
+
+    @Test func aWeekCountsOnlyMondayToSunday() {
+        // 16–22 November 2026: Sunday the 22nd counts, Monday the 23rd is the next week.
+        let week = CalendarWeek(containing: day(18))
+        let blocks = [
+            spending([split("-10.00", .expense, in: food)], on: day(15)),
+            spending([split("-20.00", .expense, in: food)], on: day(16)),
+            spending([split("-30.00", .expense, in: transport)], on: day(22)),
+            spending([split("-40.00", .expense, in: food)], on: day(23)),
+        ]
+
+        let result = Summary.spending(
+            of: blocks, during: week.days, categories: tree, baseCurrency: "EUR")
+
+        #expect(result.totalExpenses == eur("50.00"))
+        #expect(result.expenses.map(\.categoryID) == [transport.id, food.id])
+        #expect(result.days == week.days)
+    }
 }
 
 @Suite("Calendar month")
@@ -204,4 +222,5 @@ struct CalendarMonthTests {
         #expect(!november.contains(day(1, month: 12)))
         #expect(!november.contains(try! CalendarDay(year: 2025, month: 11, day: 20)))
     }
+
 }

@@ -18,7 +18,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           a refund pays back several expenses; who owes me: each debtor's share,
                           written or equal, what they gave back, who probably sent a refund) and
                           RefundMatching (candidates, making a split a refund); Summary counts my
-                          share, not what I paid. An Advance (with its debtors) lives on its
+                          share, not what I paid, over a month or any run of days; WeekReview
+                          (Chiudi la settimana: the steps to close a Monday–Sunday CalendarWeek,
+                          read from the rules above, nothing stored). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
                           own. People are synced on their own (`upsertPerson`).
