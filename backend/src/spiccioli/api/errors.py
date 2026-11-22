@@ -9,11 +9,13 @@ from spiccioli.services.errors import (
     AuthorizationFailedError,
     ConnectionNotActiveError,
     FileTooLargeError,
+    NotAuthenticatedError,
     NotFoundError,
     UnsupportedFileError,
 )
 
 _STATUS: list[tuple[type[Exception], int, str]] = [
+    (NotAuthenticatedError, status.HTTP_401_UNAUTHORIZED, "not_authenticated"),
     (NotFoundError, status.HTTP_404_NOT_FOUND, "not_found"),
     (ConnectionNotActiveError, status.HTTP_409_CONFLICT, "connection_not_active"),
     (AuthorizationFailedError, status.HTTP_400_BAD_REQUEST, "authorization_failed"),
@@ -31,7 +33,12 @@ def register_error_handlers(app: FastAPI) -> None:
 
 
 def _handler(code: int, slug: str):  # type: ignore[no-untyped-def]
+    # A 401 says which scheme it wants (RFC 9110).
+    headers = {"WWW-Authenticate": "Bearer"} if code == status.HTTP_401_UNAUTHORIZED else None
+
     async def handle(request: Request, error: Exception) -> JSONResponse:
-        return JSONResponse(status_code=code, content={"error": slug, "detail": str(error)})
+        return JSONResponse(
+            status_code=code, content={"error": slug, "detail": str(error)}, headers=headers
+        )
 
     return handle

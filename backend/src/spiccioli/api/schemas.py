@@ -482,3 +482,11 @@ class ImportOut(BaseModel):
     updated: int
     removed: int
     skipped: int
+
+
+class MeOut(BaseModel):
+    """Who the token belongs to. The app keeps `user_id` next to its local copy of the data: a
+    different user (another server, a database made again) means that copy must be dropped."""
+
+    user_id: UUID
+    device: str

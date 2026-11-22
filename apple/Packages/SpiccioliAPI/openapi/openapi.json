@@ -33,6 +33,11 @@
         ],
         "summary": "List Institutions",
         "operationId": "list_institutions",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "country",
@@ -95,7 +100,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -135,7 +145,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/v1/connections/{connection_id}/sync": {
@@ -146,6 +161,11 @@
         "summary": "Sync",
         "description": "Pull to refresh. Counts toward the bank's limit of 4 fetches a day.",
         "operationId": "sync",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "connection_id",
@@ -190,6 +210,11 @@
         "summary": "Reauthorize",
         "description": "Renew the consent (about every 6 months). Accounts and movements are kept.",
         "operationId": "reauthorize",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "connection_id",
@@ -234,6 +259,11 @@
         "summary": "Disconnect",
         "description": "Disconnect a bank. With `purge=true` its accounts and movements are removed too.",
         "operationId": "disconnect",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "connection_id",
@@ -295,7 +325,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/v1/changes": {
@@ -306,6 +341,11 @@
         "summary": "Get Changes",
         "description": "Rows changed after version `since`, deleted ones included. Start from 0; keep calling\nwith `since=until` while `has_more`. A movement always arrives with all its splits.",
         "operationId": "get_changes",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
@@ -361,6 +401,11 @@
         "summary": "Push Changes",
         "description": "Apply a device's edits in order. Each one is `applied`, a `conflict` (another device\nchanged it first: drop the edit, the next pull brings the winner) or `rejected` (it can never\napply: drop it). Sending the same batch again is safe.",
         "operationId": "push_changes",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -434,7 +479,58 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Get Me",
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/token": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Sign Out",
+        "description": "The app's \"Esci\": this device's token stops working.",
+        "operationId": "sign_out",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     }
   },
@@ -1021,6 +1117,26 @@
         ],
         "title": "LinkTransferIn",
         "description": "Two movements from sources are the halves of one transfer: they point to each other.\nTheir transfer splits come as `replace_splits`."
+      },
+      "MeOut": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "device"
+        ],
+        "title": "MeOut",
+        "description": "Who the token belongs to. The app keeps `user_id` next to its local copy of the data: a\ndifferent user (another server, a database made again) means that copy must be dropped."
       },
       "MergeMovementsIn": {
         "properties": {
@@ -2485,6 +2601,13 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "A device token from `make token`.",
+        "scheme": "bearer"
       }
     }
   }
