@@ -1,0 +1,156 @@
+import Foundation
+
+// The summary (Riepilogo): where the money went in a month. Statistics read the meaning, not the
+// facts (rule 4), so they sum splits, not movements, in the base currency:
+// - expense: spending in its category;
+// - refund: lowers the spending of its category in its month. Refunds are not matched to
+//   expenses yet (`RefundAllocation`), and an unmatched refund counts exactly like this;
+// - income: income;
+// - transfer: never, so the two halves of a transfer are not counted at all;
+// - not classified yet: on its own, so the totals never hide what is still to say.
+// A movement counts in the month of its payment day, pending ones too: a payment is spent even
+// before the bank books it. Accrual over several months (the yearly car tax) is not in the model
+// yet: when it comes, only `month(of:)` here changes.
+
+public enum Summary {
+    /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
+    public static func spending(
+        of blocks: [MovementBlock], in month: CalendarMonth, categories: CategoryTree,
+        baseCurrency: String
+    ) -> SpendingSummary {
+        var spent: [UUID?: [UUID?: Decimal]] = [:]  // root → leaf → spent
+        var income: Decimal = 0
+        var unclassified: Decimal = 0
+        var unclassifiedMovements = 0
+        for block in counted(blocks, in: month) {
+            var toClassify = false
+            for split in block.splits {
+                let base = baseAmount(of: split, in: block.movement)
+                switch split.kind {
+                case .expense, .refund:
+                    let leaf = split.categoryID
+                    spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -= base
+                case .income:
+                    income += base
+                case .transfer:
+                    continue
+                case nil:
+                    toClassify = true
+                    if base < 0 { unclassified -= base }
+                }
+            }
+            if toClassify { unclassifiedMovements += 1 }
+        }
+        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
+        let expenses = spent.map { root, leaves in
+            let children = leaves.filter { $0.key != root }.map {
+                CategoryTotal(categoryID: $0.key, amount: money($0.value), children: [])
+            }
+            return CategoryTotal(
+                categoryID: root, amount: money(leaves.values.reduce(0, +)),
+                children: sorted(children, in: categories))
+        }
+        let totalExpenses = spent.values.flatMap(\.values).reduce(0, +)
+        return SpendingSummary(
+            month: month, expenses: sorted(expenses, in: categories),
+            totalExpenses: money(totalExpenses), totalIncome: money(income),
+            net: money(income - totalExpenses), unclassified: money(unclassified),
+            unclassifiedMovements: unclassifiedMovements)
+    }
+
+    /// The movements behind one line of the summary: those with spending or refunds in
+    /// `categoryID` (nil: "no category") or in its subcategories, each with how much it counts
+    /// there. Newest first.
+    public static func lines(
+        of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
+        categories: CategoryTree, baseCurrency: String
+    ) -> [SummaryLine] {
+        counted(blocks, in: month).compactMap { block -> SummaryLine? in
+            let splits = block.splits.filter {
+                ($0.kind == .expense || $0.kind == .refund)
+                    && ($0.categoryID == categoryID
+                        || (categoryID != nil
+                            && root(of: $0.categoryID, in: categories) == categoryID))
+            }
+            guard !splits.isEmpty else { return nil }
+            let spent = -splits.map { baseAmount(of: $0, in: block.movement) }.reduce(0, +)
+            return SummaryLine(block: block, amount: try! Money(spent, currency: baseCurrency))
+        }
+        .sorted {
+            ($0.block.movement.date, $0.block.id.uuidString) > (
+                $1.block.movement.date, $1.block.id.uuidString
+            )
+        }
+    }
+
+    private static func counted(_ blocks: [MovementBlock], in month: CalendarMonth)
+        -> [MovementBlock]
+    {
+        blocks.filter { $0.movement.mergedInto == nil && month.contains($0.movement.date) }
+    }
+
+    /// A split in the base currency: its share of the movement's `baseAmount`. On an account in
+    /// the base currency the two amounts are the same, so this is the split's own amount.
+    private static func baseAmount(of split: Split, in movement: Movement) -> Decimal {
+        let amount = movement.amount.amount
+        guard amount != 0 else { return 0 }
+        if movement.baseAmount.amount == amount { return split.amount.amount }
+        return split.amount.amount * movement.baseAmount.amount / amount
+    }
+
+    /// The top-level category a category adds up into. A category the tree does not know yet
+    /// (not synced) stands on its own.
+    private static func root(of categoryID: UUID?, in categories: CategoryTree) -> UUID? {
+        guard let categoryID, let parentID = categories[categoryID]?.parentID else {
+            return categoryID
+        }
+        return parentID
+    }
+
+    /// Largest spending first; ties in the order of the category tree, "no category" last.
+    private static func sorted(_ totals: [CategoryTotal], in categories: CategoryTree)
+        -> [CategoryTotal]
+    {
+        let order = Dictionary(
+            uniqueKeysWithValues: categories.all.enumerated().map { ($1.id, $0) })
+        let rank = { (total: CategoryTotal) in total.categoryID.flatMap { order[$0] } ?? Int.max }
+        return totals.sorted {
+            $0.amount.amount != $1.amount.amount
+                ? $0.amount.amount > $1.amount.amount : rank($0) < rank($1)
+        }
+    }
+}
+
+/// Where the money went in a month, in the base currency. Spending is positive ("I spent 320 €").
+public struct SpendingSummary: Hashable, Sendable {
+    public let month: CalendarMonth
+    /// One per top-level category, largest first, each with its subcategories.
+    public let expenses: [CategoryTotal]
+    public let totalExpenses: Money
+    public let totalIncome: Money
+    /// Income minus spending: what is left of the month.
+    public let net: Money
+    /// The money that went out and is not classified yet.
+    public let unclassified: Money
+    /// How many movements still have a part to classify.
+    public let unclassifiedMovements: Int
+}
+
+/// Spending in a category: expenses minus refunds, positive when money went out.
+public struct CategoryTotal: Hashable, Sendable, Identifiable {
+    /// Nil: spending with no category.
+    public let categoryID: UUID?
+    public let amount: Money
+    /// Only on a top-level category: its subcategories that have spending, largest first.
+    public let children: [CategoryTotal]
+
+    public var id: UUID? { categoryID }
+}
+
+/// A movement behind a line of the summary, and how much of it counts there.
+public struct SummaryLine: Hashable, Sendable, Identifiable {
+    public let block: MovementBlock
+    public let amount: Money
+
+    public var id: UUID { block.id }
+}

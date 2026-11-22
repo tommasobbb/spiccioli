@@ -55,6 +55,45 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
     private static let calendar = Calendar(identifier: .gregorian)
 }
 
+/// A month on the calendar (November 2026): the period the summary looks at.
+public struct CalendarMonth: Hashable, Comparable, Sendable {
+    public let year: Int
+    /// 1 to 12.
+    public let month: Int
+
+    public init(containing day: CalendarDay) {
+        self.init(year: day.year, month: day.month)
+    }
+
+    private init(year: Int, month: Int) {
+        self.year = year
+        self.month = month
+    }
+
+    public var previous: CalendarMonth {
+        month == 1
+            ? CalendarMonth(year: year - 1, month: 12) : CalendarMonth(year: year, month: month - 1)
+    }
+
+    public var next: CalendarMonth {
+        month == 12
+            ? CalendarMonth(year: year + 1, month: 1) : CalendarMonth(year: year, month: month + 1)
+    }
+
+    public func contains(_ day: CalendarDay) -> Bool {
+        day.year == year && day.month == month
+    }
+
+    /// The first day of the month, only to format it for display ("novembre 2026").
+    public var firstDay: CalendarDay {
+        try! CalendarDay(year: year, month: month, day: 1)
+    }
+
+    public static func < (lhs: CalendarMonth, rhs: CalendarMonth) -> Bool {
+        (lhs.year, lhs.month) < (rhs.year, rhs.month)
+    }
+}
+
 public enum CalendarDayError: Error, Equatable, Sendable {
     case invalidDay(String)
 }

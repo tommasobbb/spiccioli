@@ -1,0 +1,119 @@
+import Charts
+import SpiccioliCore
+import SwiftUI
+
+/// A line of the summary to open: a category, or the spending with no category (nil).
+struct SummaryCategory: Hashable {
+    let categoryID: UUID?
+}
+
+struct SummaryView: View {
+    @Bindable var model: SummaryModel
+    let movements: MovementsModel
+    let categories: CategoriesModel
+    let rules: RulesModel
+    let accounts: AccountsModel
+    /// "Da classificare" opens the Inbox tab.
+    let showInbox: () -> Void
+
+    var body: some View {
+        let summary = model.summary
+        NavigationStack {
+            List {
+                Section {
+                    monthPicker
+                    LabeledContent("Spese") { MoneyText(money: summary.totalExpenses) }
+                    LabeledContent("Entrate") { MoneyText(money: summary.totalIncome) }
+                    LabeledContent("Differenza") { MoneyText(money: summary.net) }
+                        .fontWeight(.semibold)
+                }
+                if summary.unclassifiedMovements > 0 {
+                    Section {
+                        Button(action: showInbox) {
+                            LabeledContent {
+                                MoneyText(money: summary.unclassified)
+                            } label: {
+                                Text("Da classificare")
+                                Text(
+                                    summary.unclassifiedMovements == 1
+                                        ? "1 movimento"
+                                        : "\(summary.unclassifiedMovements) movimenti")
+                            }
+                        }
+                    }
+                }
+                if !summary.expenses.isEmpty {
+                    Section("Per categoria") {
+                        SpendingChart(totals: summary.expenses, name: model.name(of:))
+                        ForEach(summary.expenses) { total in
+                            NavigationLink(value: SummaryCategory(categoryID: total.categoryID)) {
+                                LabeledContent(model.name(of: total.categoryID)) {
+                                    MoneyText(money: total.amount)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if movements.hasLoaded && summary.expenses.isEmpty
+                    && summary.totalIncome.amount == 0
+                    && summary.unclassifiedMovements == 0
+                {
+                    ContentUnavailableView(
+                        "Niente in \(model.monthName)", systemImage: "chart.bar",
+                        description: Text("Qui vedi dove vanno i soldi, mese per mese."))
+                }
+            }
+            .navigationTitle("Riepilogo")
+            .navigationDestination(for: SummaryCategory.self) { line in
+                CategorySpendingView(
+                    model: model, categories: categories, categoryID: line.categoryID)
+            }
+            .navigationDestination(for: UUID.self) { id in
+                MovementDetailView(
+                    model: movements, categories: categories, rules: rules, accounts: accounts,
+                    id: id)
+            }
+        }
+    }
+
+    private var monthPicker: some View {
+        HStack {
+            Button("Mese prima", systemImage: "chevron.left") { model.month = model.month.previous }
+            Spacer()
+            Text(model.monthName).font(.headline)
+            Spacer()
+            Button("Mese dopo", systemImage: "chevron.right") { model.month = model.month.next }
+                .disabled(model.isCurrentMonth)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)  // in a List row, each button gets its own tap
+    }
+}
+
+/// One horizontal bar per category, largest on top.
+struct SpendingChart: View {
+    let totals: [CategoryTotal]
+    let name: (UUID?) -> String
+
+    var body: some View {
+        Chart(totals) { total in
+            // Only the bar's length: money is a Decimal everywhere else.
+            BarMark(
+                x: .value("Speso", NSDecimalNumber(decimal: total.amount.amount).doubleValue),
+                y: .value("Categoria", name(total.categoryID)))
+        }
+        .chartXAxis(.hidden)
+        .frame(height: CGFloat(totals.count) * 28 + 8)
+    }
+}
+
+/// An amount in its currency, with digits that line up.
+struct MoneyText: View {
+    let money: Money
+
+    var body: some View {
+        Text(money.amount, format: .currency(code: money.currency)).monospacedDigit()
+    }
+}
