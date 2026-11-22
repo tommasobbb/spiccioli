@@ -210,6 +210,26 @@ extension Rule {
     }
 }
 
+extension DismissedSuggestion {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), kind: try row.mirror("kind"), a: try row.value("a"),
+            b: try row.value("b"))
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql:
+                "INSERT OR REPLACE INTO dismissed_suggestions (id, kind, a, b) VALUES (?, ?, ?, ?)",
+            arguments: [id, kind.rawValue, a, b])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [DismissedSuggestion] {
+        try Row.fetchAll(db, sql: "SELECT * FROM dismissed_suggestions").map(
+            DismissedSuggestion.init(row:))
+    }
+}
+
 extension Movement {
     init(row: Row) throws {
         self.init(

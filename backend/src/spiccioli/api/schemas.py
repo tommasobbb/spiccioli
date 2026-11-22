@@ -21,6 +21,7 @@ from spiccioli.domain.movement import (
     SplitKind,
 )
 from spiccioli.domain.rules import RuleDirection
+from spiccioli.domain.suggestions import SuggestionKind
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome
 from spiccioli.services.mutations import Outcome, Rejection
 
@@ -165,6 +166,17 @@ class SyncedRule(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedDismissedSuggestion(BaseModel):
+    """A suggestion I said no to: devices must not suggest it again."""
+
+    id: UUID
+    kind: SuggestionKind
+    a: UUID = Field(description="Smaller id first: a movement, or a split for a refund.")
+    b: UUID
+    version: int
+    deleted_at: dt.datetime | None
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
@@ -212,6 +224,7 @@ class ChangesOut(BaseModel):
     balances: list[SyncedBalance]
     categories: list[SyncedCategory]
     rules: list[SyncedRule]
+    dismissed_suggestions: list[SyncedDismissedSuggestion]
     movements: list[SyncedMovement]
 
 
@@ -368,6 +381,28 @@ class MergeMovementsIn(BaseModel):
     merged_id: UUID
 
 
+class DismissSuggestionIn(BaseModel):
+    """I said no to a suggestion. `suggestion_id` comes from the pair, so every device sends the
+    same row."""
+
+    type: Literal["dismiss_suggestion"]
+    id: UUID
+    suggestion_id: UUID
+    kind: SuggestionKind
+    a: UUID = Field(description="Smaller id first.")
+    b: UUID
+
+
+class LinkTransferIn(BaseModel):
+    """Two movements from sources are the halves of one transfer: they point to each other.
+    Their transfer splits come as `replace_splits`."""
+
+    type: Literal["link_transfer"]
+    id: UUID
+    a: UUID
+    b: UUID
+
+
 MutationIn = Annotated[
     SetTitleIn
     | SetReviewIn
@@ -380,7 +415,9 @@ MutationIn = Annotated[
     | UpsertGeneratedMovementIn
     | DeleteMovementIn
     | AddBalanceSnapshotIn
-    | MergeMovementsIn,
+    | MergeMovementsIn
+    | DismissSuggestionIn
+    | LinkTransferIn,
     Field(discriminator="type"),
 ]
 

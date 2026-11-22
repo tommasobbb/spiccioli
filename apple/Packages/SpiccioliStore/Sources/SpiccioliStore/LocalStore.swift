@@ -76,6 +76,16 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleRules).values(in: writer)
     }
 
+    /// What to ask me about now (rule 7): suggestions I have not said no to.
+    public func suggestions() throws -> [Suggestion] {
+        try writer.read(Self.visibleSuggestions)
+    }
+
+    /// The suggestions now, then again after every change. For SwiftUI.
+    public func suggestionUpdates() -> some AsyncSequence<[Suggestion], any Error> {
+        ValueObservation.tracking(Self.visibleSuggestions).values(in: writer)
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
@@ -91,6 +101,9 @@ public final class LocalStore: Sendable {
                 blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
             case .deleteMovement(_, let movementID):
                 blocks[movementID] = nil
+            case .linkTransfer(_, let a, let b):
+                blocks[a] = blocks[a]?.applying(mutation)
+                blocks[b] = blocks[b]?.applying(mutation)
             case .mergeMovements(_, let survivorID, let mergedID):
                 guard let survivor = blocks[survivorID], let merged = blocks[mergedID] else {
                     continue
@@ -107,6 +120,17 @@ public final class LocalStore: Sendable {
         return blocks.values.filter { $0.movement.mergedInto == nil }.sorted {
             ($0.movement.date, $0.id.uuidString) > ($1.movement.date, $1.id.uuidString)
         }
+    }
+
+    /// The "no"s from the server and the ones waiting to be sent.
+    static func visibleDismissals(_ db: Database) throws -> [DismissedSuggestion] {
+        var dismissed = try DismissedSuggestion.fetchAll(db)
+        for case .dismissSuggestion(_, let no) in try Outbox.all(db) { dismissed.append(no) }
+        return dismissed
+    }
+
+    static func visibleSuggestions(_ db: Database) throws -> [Suggestion] {
+        Suggestions.suggestions(for: try visibleBlocks(db), dismissed: try visibleDismissals(db))
     }
 
     static func visibleAccounts(_ db: Database) throws -> [Account] {
@@ -414,6 +438,26 @@ public final class LocalStore: Sendable {
         try (rules().map(\.position).max() ?? -1) + 1
     }
 
+    /// Yes to a suggestion: the edits it suggests (a merge, two linked transfer halves), queued
+    /// together. A half on Cash follows at once, as after any edit of splits.
+    public func accept(_ suggestion: Suggestion) throws {
+        try writer.write { db in
+            guard
+                let mutations = Suggestions.accept(
+                    suggestion, in: try Self.visibleBlocks(db), newID: { UUID.v7() })
+            else { throw StoreError.movementNotFound }
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+            try Self.applyTransfers(db)
+        }
+    }
+
+    /// No to a suggestion: it goes away here at once, and on the other device after the sync.
+    public func dismiss(_ suggestion: Suggestion) throws {
+        try writer.write { db in
+            try Outbox.enqueue(Suggestions.dismiss(suggestion, newID: { UUID.v7() }), db)
+        }
+    }
+
     /// Runs the automatisms over the movements as this device sees them and queues what they
     /// change: first merging typed movements with the bank's rows (Level 2), then the rules,
     /// then the generated halves of transfers.
@@ -500,6 +544,10 @@ public final class LocalStore: Sendable {
             for row in page.rules {
                 try row.deletedAt == nil ? row.value.save(db) : delete("rules", row.value.id, db)
             }
+            for row in page.dismissedSuggestions {
+                try row.deletedAt == nil
+                    ? row.value.save(db) : delete("dismissed_suggestions", row.value.id, db)
+            }
             for row in page.movements {  // a deleted movement takes its splits with it
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("movements", row.value.id, db)
@@ -541,6 +589,14 @@ public final class LocalStore: Sendable {
                     continue
                 case .deleteMovement(_, let movementID):
                     try delete("movements", movementID, db)
+                    continue
+                case .dismissSuggestion(_, let no):
+                    try no.save(db)
+                    continue
+                case .linkTransfer(_, let a, let b):
+                    for id in [a, b] {
+                        try MovementBlock.fetchOne(db, id: id)?.applying(mutation).save(db)
+                    }
                     continue
                 case .mergeMovements(_, let survivorID, let mergedID):
                     if let survivor = try MovementBlock.fetchOne(db, id: survivorID),

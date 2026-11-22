@@ -211,6 +211,8 @@ extension Components {
             internal var categories: [Components.Schemas.SyncedCategory]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/rules`.
             internal var rules: [Components.Schemas.SyncedRule]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/dismissed_suggestions`.
+            internal var dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/movements`.
             internal var movements: [Components.Schemas.SyncedMovement]
             /// Creates a new `ChangesOut`.
@@ -223,6 +225,7 @@ extension Components {
             ///   - balances:
             ///   - categories:
             ///   - rules:
+            ///   - dismissedSuggestions:
             ///   - movements:
             internal init(
                 until: Swift.Int,
@@ -232,6 +235,7 @@ extension Components {
                 balances: [Components.Schemas.SyncedBalance],
                 categories: [Components.Schemas.SyncedCategory],
                 rules: [Components.Schemas.SyncedRule],
+                dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion],
                 movements: [Components.Schemas.SyncedMovement]
             ) {
                 self.until = until
@@ -241,6 +245,7 @@ extension Components {
                 self.balances = balances
                 self.categories = categories
                 self.rules = rules
+                self.dismissedSuggestions = dismissedSuggestions
                 self.movements = movements
             }
             internal enum CodingKeys: String, CodingKey {
@@ -251,6 +256,7 @@ extension Components {
                 case balances
                 case categories
                 case rules
+                case dismissedSuggestions = "dismissed_suggestions"
                 case movements
             }
         }
@@ -416,6 +422,62 @@ extension Components {
                 case ruleId = "rule_id"
             }
         }
+        /// I said no to a suggestion. `suggestion_id` comes from the pair, so every device sends the
+        /// same row.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn`.
+        internal struct DismissSuggestionIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case dismissSuggestion = "dismiss_suggestion"
+            }
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/type`.
+            internal var _type: Components.Schemas.DismissSuggestionIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/suggestion_id`.
+            internal var suggestionId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/kind`.
+            internal var kind: Components.Schemas.SuggestionKind
+            /// Smaller id first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/a`.
+            internal var a: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DismissSuggestionIn/b`.
+            internal var b: Swift.String
+            /// Creates a new `DismissSuggestionIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - suggestionId:
+            ///   - kind:
+            ///   - a: Smaller id first.
+            ///   - b:
+            internal init(
+                _type: Components.Schemas.DismissSuggestionIn._TypePayload,
+                id: Swift.String,
+                suggestionId: Swift.String,
+                kind: Components.Schemas.SuggestionKind,
+                a: Swift.String,
+                b: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.suggestionId = suggestionId
+                self.kind = kind
+                self.a = a
+                self.b = b
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case suggestionId = "suggestion_id"
+                case kind
+                case a
+                case b
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Feed`.
         internal enum Feed: String, Codable, Hashable, Sendable, CaseIterable {
             case bank = "bank"
@@ -497,6 +559,48 @@ extension Components {
                 case name
                 case country
                 case logoUrl = "logo_url"
+            }
+        }
+        /// Two movements from sources are the halves of one transfer: they point to each other.
+        /// Their transfer splits come as `replace_splits`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LinkTransferIn`.
+        internal struct LinkTransferIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LinkTransferIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case linkTransfer = "link_transfer"
+            }
+            /// - Remark: Generated from `#/components/schemas/LinkTransferIn/type`.
+            internal var _type: Components.Schemas.LinkTransferIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/LinkTransferIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LinkTransferIn/a`.
+            internal var a: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LinkTransferIn/b`.
+            internal var b: Swift.String
+            /// Creates a new `LinkTransferIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - a:
+            ///   - b:
+            internal init(
+                _type: Components.Schemas.LinkTransferIn._TypePayload,
+                id: Swift.String,
+                a: Swift.String,
+                b: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.a = a
+                self.b = b
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case a
+                case b
             }
         }
         /// The same payment in two movements: a typed one and one from a source, same account.
@@ -605,6 +709,10 @@ extension Components {
                 case deleteMovement(Components.Schemas.DeleteMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteRuleIn`.
                 case deleteRule(Components.Schemas.DeleteRuleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DismissSuggestionIn`.
+                case dismissSuggestion(Components.Schemas.DismissSuggestionIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/LinkTransferIn`.
+                case linkTransfer(Components.Schemas.LinkTransferIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/MergeMovementsIn`.
                 case mergeMovements(Components.Schemas.MergeMovementsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
@@ -639,6 +747,10 @@ extension Components {
                         self = .deleteMovement(try .init(from: decoder))
                     case "delete_rule":
                         self = .deleteRule(try .init(from: decoder))
+                    case "dismiss_suggestion":
+                        self = .dismissSuggestion(try .init(from: decoder))
+                    case "link_transfer":
+                        self = .linkTransfer(try .init(from: decoder))
                     case "merge_movements":
                         self = .mergeMovements(try .init(from: decoder))
                     case "replace_splits":
@@ -672,6 +784,10 @@ extension Components {
                     case let .deleteMovement(value):
                         try value.encode(to: encoder)
                     case let .deleteRule(value):
+                        try value.encode(to: encoder)
+                    case let .dismissSuggestion(value):
+                        try value.encode(to: encoder)
+                    case let .linkTransfer(value):
                         try value.encode(to: encoder)
                     case let .mergeMovements(value):
                         try value.encode(to: encoder)
@@ -737,6 +853,9 @@ extension Components {
             case typeNotManual = "type_not_manual"
             case unsupportedCurrency = "unsupported_currency"
             case notMergeable = "not_mergeable"
+            case badPair = "bad_pair"
+            case notLinkable = "not_linkable"
+            case alreadyLinked = "already_linked"
             case generated = "generated"
             case notGenerated = "not_generated"
             case noTransferSplit = "no_transfer_split"
@@ -942,6 +1061,12 @@ extension Components {
             case income = "income"
             case transfer = "transfer"
             case refund = "refund"
+        }
+        /// - Remark: Generated from `#/components/schemas/SuggestionKind`.
+        internal enum SuggestionKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case merge = "merge"
+            case refund = "refund"
+            case transfer = "transfer"
         }
         /// - Remark: Generated from `#/components/schemas/SyncBlock`.
         internal enum SyncBlock: String, Codable, Hashable, Sendable, CaseIterable {
@@ -1272,6 +1397,57 @@ extension Components {
                 case status
                 case expiresAt = "expires_at"
                 case lastSyncedAt = "last_synced_at"
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
+        /// A suggestion I said no to: devices must not suggest it again.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion`.
+        internal struct SyncedDismissedSuggestion: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/kind`.
+            internal var kind: Components.Schemas.SuggestionKind
+            /// Smaller id first: a movement, or a split for a refund.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/a`.
+            internal var a: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/b`.
+            internal var b: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedDismissedSuggestion/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedDismissedSuggestion`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - kind:
+            ///   - a: Smaller id first: a movement, or a split for a refund.
+            ///   - b:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                kind: Components.Schemas.SuggestionKind,
+                a: Swift.String,
+                b: Swift.String,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.kind = kind
+                self.a = a
+                self.b = b
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case kind
+                case a
+                case b
                 case version
                 case deletedAt = "deleted_at"
             }

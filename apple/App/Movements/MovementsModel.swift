@@ -9,6 +9,8 @@ import SpiccioliStore
 @Observable @MainActor
 final class MovementsModel {
     private(set) var blocks: [MovementBlock] = []
+    /// What the app asks me to confirm: doubtful merges, transfers between my accounts.
+    private(set) var suggestions: [Suggestion] = []
     /// Edits made on this device that the server does not have yet.
     private(set) var pendingEdits = 0
     private(set) var hasLoaded = false
@@ -49,6 +51,33 @@ final class MovementsModel {
         } catch {
             message = "Lettura dell'archivio locale non riuscita."
         }
+    }
+
+    /// Follows the suggestions: they change with every pull and every answer.
+    func observeSuggestions() async {
+        do {
+            for try await suggestions in store.suggestionUpdates() {
+                self.suggestions = suggestions
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = "Lettura dei suggerimenti non riuscita."
+        }
+    }
+
+    func suggestions(for id: UUID) -> [Suggestion] {
+        suggestions.filter { $0.involves(id) }
+    }
+
+    /// Yes: the merge or the link happens here at once, then reaches the server.
+    func accept(_ suggestion: Suggestion) {
+        edit { try store.accept(suggestion) }
+    }
+
+    /// No: the suggestion goes away, here and on the other devices.
+    func dismiss(_ suggestion: Suggestion) {
+        edit { try store.dismiss(suggestion) }
     }
 
     /// Sends this device's edits and downloads what changed on the server.

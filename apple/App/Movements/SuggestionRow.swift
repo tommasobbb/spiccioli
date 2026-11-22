@@ -1,0 +1,60 @@
+import SpiccioliCore
+import SwiftUI
+
+/// One suggestion with its question and the two answers. Used in "Da confermare" and in the
+/// movement's details.
+struct SuggestionRow: View {
+    let suggestion: Suggestion
+    let model: MovementsModel
+    let accounts: AccountsModel
+
+    var body: some View {
+        let pair = [model.block(id: suggestion.a), model.block(id: suggestion.b)].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(question(about: pair)).font(.subheadline.weight(.semibold))
+            ForEach(pair) { block in
+                HStack {
+                    Text(line(for: block)).lineLimit(1)
+                    Spacer()
+                    Text(
+                        block.movement.amount.amount,
+                        format: .currency(code: block.movement.amount.currency)
+                    )
+                    .monospacedDigit()
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Sì") { model.accept(suggestion) }
+                    .buttonStyle(.borderedProminent)
+                Button("No") { model.dismiss(suggestion) }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func question(about pair: [MovementBlock]) -> String {
+        switch suggestion.kind {
+        case .merge:
+            return "Stesso pagamento?"
+        case .transfer:
+            let names = pair.compactMap { accounts.account(id: $0.movement.accountID)?.displayName }
+            return names.count == 2
+                ? "Giroconto tra \(names[0]) e \(names[1])?" : "Giroconto tra i tuoi conti?"
+        case .refund:
+            return "Rimborso di questa spesa?"
+        }
+    }
+
+    /// "Segnato a mano · Bar · 20 nov", "Banca · BAR MARIO SRL · 21 nov".
+    private func line(for block: MovementBlock) -> String {
+        let movement = block.movement
+        let origin =
+            movement.sourceRecordID == nil
+            ? "Segnato a mano" : accounts.account(id: movement.accountID)?.displayName ?? "Banca"
+        let day = movement.date.startOfDay().formatted(.dateTime.day().month(.abbreviated))
+        return [origin, movement.displayTitle, day].joined(separator: " · ")
+    }
+}

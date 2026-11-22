@@ -149,6 +149,15 @@ enum Schema {
                 t.add(column: "transfer_account_id", .blob)
             }
         }
+        // Suggestions I said no to (rule 7): the pair, smaller id first.
+        migrator.registerMigration("v6") { db in
+            try db.create(table: "dismissed_suggestions") { t in
+                t.primaryKey("id", .blob)
+                t.column("kind", .text).notNull()
+                t.column("a", .blob).notNull()
+                t.column("b", .blob).notNull()
+            }
+        }
         return migrator
     }
 }

@@ -14,6 +14,7 @@ from spiccioli.domain.account import AccountType
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, Review, SplitKind
 from spiccioli.domain.rules import RuleDirection
+from spiccioli.domain.suggestions import SuggestionKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,13 +166,43 @@ class MergeMovements:
     merged_id: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class DismissSuggestion:
+    """I said no to a suggestion (rule 7). Its id comes from the pair, so every device that
+    dismisses the same suggestion sends the same row."""
+
+    id: UUID
+    suggestion_id: UUID
+    kind: SuggestionKind
+    a: UUID  # smaller id first
+    b: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class LinkTransfer:
+    """Two movements are the halves of one transfer (both from a source: a top-up of Revolut
+    from the bank). I said yes to the suggestion; the device classifies both halves itself."""
+
+    id: UUID
+    a: UUID
+    b: UUID
+
+
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | AddBalanceSnapshot
 type ManualMutation = (
     UpsertManualMovement | UpsertGeneratedMovement | DeleteMovement | MergeMovements
 )
-type Mutation = MovementMutation | UpsertCategory | RuleMutation | AccountMutation | ManualMutation
+type SuggestionMutation = DismissSuggestion | LinkTransfer
+type Mutation = (
+    MovementMutation
+    | UpsertCategory
+    | RuleMutation
+    | AccountMutation
+    | ManualMutation
+    | SuggestionMutation
+)
 
 
 class Outcome(StrEnum):
@@ -192,6 +223,9 @@ class Rejection(StrEnum):
     TYPE_NOT_MANUAL = "type_not_manual"  # e.g. a manual "current account"
     UNSUPPORTED_CURRENCY = "unsupported_currency"  # until foreign currencies
     NOT_MERGEABLE = "not_mergeable"
+    BAD_PAIR = "bad_pair"  # a suggestion's two ids: different, smaller first
+    NOT_LINKABLE = "not_linkable"  # two halves: other accounts, money going opposite ways
+    ALREADY_LINKED = "already_linked"  # one of them is already half of another transfer
     # A generated half changes only through the split it mirrors.
     GENERATED = "generated"
     NOT_GENERATED = "not_generated"  # that id belongs to a movement that is not a generated half

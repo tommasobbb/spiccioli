@@ -56,6 +56,14 @@ struct MovementDetailView: View {
                     Button("Modifica importo, data, conto") { editing = TypedDraft(block) }
                 }
             }
+            let suggestions = model.suggestions(for: movement.id)
+            if !suggestions.isEmpty {
+                Section("Da confermare") {
+                    ForEach(suggestions) { suggestion in
+                        SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
+                    }
+                }
+            }
             Section("Titolo") {
                 TextField(movement.counterparty ?? movement.description, text: $title)
                     .onSubmit { model.setTitle(title, for: id) }

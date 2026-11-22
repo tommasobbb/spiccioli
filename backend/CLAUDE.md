@@ -14,6 +14,7 @@ providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_b
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
             queries, changes (device sync: pull by version, pages cut between versions),
             mutations (what devices push + the answers) and push (applies a batch in order),
+            suggestions (my "no"s, kept and synced; linking two transfer halves),
             categories (seeds the default set, idempotent by key). Orchestrate domain + db + provider. Never commit: the caller owns the transaction.
 db/         `Base` + mixins (base.py), all ORM models (models.py), engine/session.
             versioning.py: a before_flush listener stamps every `SyncedMixin` row with the owner's

@@ -20,6 +20,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
+    Uuid,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -31,6 +33,7 @@ from spiccioli.domain.bank_row import RowStatus
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
 from spiccioli.domain.rules import RuleDirection
+from spiccioli.domain.suggestions import SuggestionKind
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
 
 AMOUNT = Numeric(19, 4)
@@ -239,6 +242,24 @@ class Rule(SyncedMixin, Base):
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"))
     transfer_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
     sure: Mapped[bool] = mapped_column(Boolean)  # a sure rule also marks the movement as seen
+
+
+class DismissedSuggestion(SyncedMixin, Base):
+    """A suggestion I said no to (rule 7): kept so it never comes back, on any device.
+
+    `a` and `b` are the two things the app wanted to link (movements, or splits for a refund),
+    smaller id first: no foreign key, since they may be either.
+    """
+
+    __tablename__ = "dismissed_suggestions"
+    __table_args__ = (
+        Index("ix_dismissed_suggestions_user_id_version", "user_id", "version"),
+        UniqueConstraint("user_id", "kind", "a", "b", name="uq_dismissed_suggestions_pair"),
+    )
+
+    kind: Mapped[SuggestionKind] = mapped_column(enum_column(SuggestionKind, "suggestion_kind"))
+    a: Mapped[UUID] = mapped_column(Uuid)
+    b: Mapped[UUID] = mapped_column(Uuid)
 
 
 class SyncRun(OwnedMixin, Base):

@@ -86,12 +86,15 @@ extension Components.Schemas.ChangesOut {
         for row in categories { parsedCategories.append(try row.model()) }
         var parsedRules: [Synced<Rule>] = []
         for row in rules { parsedRules.append(try row.model()) }
+        var parsedDismissals: [Synced<DismissedSuggestion>] = []
+        for row in dismissedSuggestions { parsedDismissals.append(try row.model()) }
         var parsedMovements: [Synced<MovementBlock>] = []
         for row in movements { parsedMovements.append(try row.model()) }
         return ChangePage(
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
             accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
-            rules: parsedRules, movements: parsedMovements)
+            rules: parsedRules, dismissedSuggestions: parsedDismissals,
+            movements: parsedMovements)
     }
 }
 
@@ -158,6 +161,16 @@ extension Components.Schemas.SyncedRule {
                     try parseID(value)
                 },
                 sure: sure),
+            version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedDismissedSuggestion {
+    func model() throws(APIError) -> Synced<DismissedSuggestion> {
+        Synced(
+            DismissedSuggestion(
+                id: try parseID(id), kind: try mirror(kind), a: try parseID(a),
+                b: try parseID(b)),
             version: Int64(version), deletedAt: deletedAt)
     }
 }
@@ -294,6 +307,13 @@ extension Mutation {
                 .init(
                     _type: .mergeMovements, id: apiID(id), survivorId: apiID(survivorID),
                     mergedId: apiID(mergedID)))
+        case .dismissSuggestion(let id, let no):
+            .dismissSuggestion(
+                .init(
+                    _type: .dismissSuggestion, id: apiID(id), suggestionId: apiID(no.id),
+                    kind: mirrorKnown(no.kind), a: apiID(no.a), b: apiID(no.b)))
+        case .linkTransfer(let id, let a, let b):
+            .linkTransfer(.init(_type: .linkTransfer, id: apiID(id), a: apiID(a), b: apiID(b)))
         }
     }
 }

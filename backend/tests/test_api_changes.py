@@ -1,6 +1,6 @@
 """GET /v1/changes: the device sync contract."""
 
-from uuid import uuid7
+from uuid import UUID, uuid7
 
 from fastapi.testclient import TestClient
 
@@ -332,3 +332,45 @@ def test_a_device_types_a_cash_expense_and_pulls_it_back(client: TestClient) -> 
     assert movement["booking_date"] == "2026-11-20"
     [balance] = changes["balances"]
     assert balance["amount"] == "37.60"
+
+
+def test_a_dismissed_suggestion_reaches_the_other_device(
+    client: TestClient, provider: FakeProvider
+) -> None:
+    provider.transactions[FAKE_ACCOUNT.uid] = [
+        sample_row("r1", "1.20", NOW.date(), "Bar"),
+        sample_row("r2", "1.20", NOW.date(), "Bar"),
+    ]
+    connect(client)
+    first = client.get("/v1/changes").json()
+    a, b = sorted((m["id"] for m in first["movements"]), key=lambda i: UUID(i).int)
+    suggestion = str(uuid7())
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "dismiss_suggestion",
+                    "id": str(uuid7()),
+                    "suggestion_id": suggestion,
+                    "kind": "merge",
+                    "a": a,
+                    "b": b,
+                }
+            ]
+        },
+    ).json()
+    after = client.get("/v1/changes", params={"since": first["until"]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    assert after["dismissed_suggestions"] == [
+        {
+            "id": suggestion,
+            "kind": "merge",
+            "a": a,
+            "b": b,
+            "version": after["until"],
+            "deleted_at": None,
+        }
+    ]

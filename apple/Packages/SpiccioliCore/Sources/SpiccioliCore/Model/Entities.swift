@@ -226,3 +226,19 @@ public struct Rule: Identifiable, Hashable, Sendable {
         self.sure = sure
     }
 }
+
+/// A suggestion I said no to (suggerimento scartato, rule 7): its kind and the two things the
+/// app wanted to link, smaller id first. Kept so the suggestion never comes back, on any device.
+public struct DismissedSuggestion: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let kind: SuggestionKind
+    public let a: UUID
+    public let b: UUID
+
+    public init(id: UUID, kind: SuggestionKind, a: UUID, b: UUID) {
+        self.id = id
+        self.kind = kind
+        self.a = a
+        self.b = b
+    }
+}

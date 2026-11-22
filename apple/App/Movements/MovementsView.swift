@@ -14,6 +14,14 @@ struct MovementsView: View {
                 if let message = model.message {
                     Text(message).font(.footnote).foregroundStyle(.orange)
                 }
+                if !model.suggestions.isEmpty {
+                    // Until the Inbox: what the app is not sure about, on top.
+                    Section("Da confermare (\(model.suggestions.count))") {
+                        ForEach(model.suggestions) { suggestion in
+                            SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
+                        }
+                    }
+                }
                 ForEach(model.days, id: \.day) { group in
                     Section(group.day.startOfDay().formatted(date: .complete, time: .omitted)) {
                         ForEach(group.blocks) { block in
@@ -68,6 +76,7 @@ struct MovementsView: View {
         // On the stack, not on the list: the list counts as gone while a detail is open, and
         // SwiftUI cancels a view's tasks when it goes.
         .task { await model.observe() }
+        .task { await model.observeSuggestions() }
         .task { await model.syncNow() }
     }
 }

@@ -16,6 +16,7 @@ actor FakeServer: ChangesRemote {
     private var blocks: [UUID: Synced<MovementBlock>] = [:]
     private var categories: [UUID: Synced<Category>] = [:]
     private var rules: [UUID: Synced<Rule>] = [:]
+    private var dismissals: [UUID: Synced<DismissedSuggestion>] = [:]
     private(set) var pushes: [[Mutation]] = []
     private(set) var pulls = 0
     private var offline = false
@@ -50,6 +51,7 @@ actor FakeServer: ChangesRemote {
     func rule(_ id: UUID) -> Synced<Rule>? { rules[id] }
     func synced(_ id: UUID) -> Synced<MovementBlock>? { blocks[id] }
     func balanceCount() -> Int { balances.count }
+    func dismissalCount() -> Int { dismissals.count }
 
     /// The bank's row arrives: a movement from a source, not classified yet.
     @discardableResult
@@ -77,7 +79,7 @@ actor FakeServer: ChangesRemote {
         let versions = Set(
             accounts.map(\.version) + blocks.values.map(\.version)
                 + categories.values.map(\.version) + rules.values.map(\.version)
-                + balances.map(\.version)
+                + balances.map(\.version) + dismissals.values.map(\.version)
         )
         .filter { $0 > since }.sorted()
         var taken: [Int64] = []
@@ -89,6 +91,7 @@ actor FakeServer: ChangesRemote {
                 + categories.values.count { $0.version == version }
                 + rules.values.count { $0.version == version }
                 + balances.count { $0.version == version }
+                + dismissals.values.count { $0.version == version }
             if !taken.isEmpty && rows + count > limit { break }
             taken.append(version)
             rows += count
@@ -100,6 +103,7 @@ actor FakeServer: ChangesRemote {
             balances: balances.filter { included.contains($0.version) },
             categories: categories.values.filter { included.contains($0.version) },
             rules: rules.values.filter { included.contains($0.version) },
+            dismissedSuggestions: dismissals.values.filter { included.contains($0.version) },
             movements: blocks.values.filter { included.contains($0.version) }
                 .sorted { $0.version < $1.version })
     }
@@ -175,6 +179,17 @@ actor FakeServer: ChangesRemote {
                 return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
             }
             blocks[movementID] = Synced(block, version: stamp, deletedAt: Date())
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .dismissSuggestion(_, let no):
+            dismissals[no.id] = dismissals[no.id] ?? Synced(no, version: stamp, deletedAt: nil)
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .linkTransfer(_, let a, let b):
+            guard let first = blocks[a]?.value, let second = blocks[b]?.value else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+            }
+            for half in [first, second] {
+                blocks[half.id] = Synced(half.applying(mutation), version: stamp, deletedAt: nil)
+            }
             return MutationResult(id: mutation.id, outcome: .applied)
         case .mergeMovements(_, let survivorID, let mergedID):
             guard let survivor = blocks[survivorID]?.value, var merged = blocks[mergedID]?.value

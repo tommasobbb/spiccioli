@@ -44,12 +44,14 @@ public struct ChangePage: Hashable, Sendable {
     public let balances: [Synced<BalanceSnapshot>]
     public let categories: [Synced<Category>]
     public let rules: [Synced<Rule>]
+    public let dismissedSuggestions: [Synced<DismissedSuggestion>]
     public let movements: [Synced<MovementBlock>]
 
     public init(
         until: Int64, hasMore: Bool, connections: [Synced<Connection>] = [],
         accounts: [Synced<Account>] = [], balances: [Synced<BalanceSnapshot>] = [],
         categories: [Synced<Category>] = [], rules: [Synced<Rule>] = [],
+        dismissedSuggestions: [Synced<DismissedSuggestion>] = [],
         movements: [Synced<MovementBlock>] = []
     ) {
         self.until = until
@@ -59,6 +61,7 @@ public struct ChangePage: Hashable, Sendable {
         self.balances = balances
         self.categories = categories
         self.rules = rules
+        self.dismissedSuggestions = dismissedSuggestions
         self.movements = movements
     }
 }
@@ -89,6 +92,11 @@ public enum Mutation: Hashable, Sendable {
     case addBalanceSnapshot(id: UUID, snapshot: BalanceSnapshot)
     /// The same payment in two movements: the server moves the facts (rule 6).
     case mergeMovements(id: UUID, survivorID: UUID, mergedID: UUID)
+    /// I said no to a suggestion: it must not come back (rule 7).
+    case dismissSuggestion(id: UUID, dismissed: DismissedSuggestion)
+    /// Two movements from sources are the halves of one transfer: they point to each other.
+    /// Their transfer splits travel as `replaceSplits`.
+    case linkTransfer(id: UUID, a: UUID, b: UUID)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
@@ -97,6 +105,7 @@ public enum Mutation: Hashable, Sendable {
         case rule(UUID)
         case account(UUID)
         case balance(UUID)
+        case suggestion(UUID)
     }
 
     public var id: UUID {
@@ -105,8 +114,8 @@ public enum Mutation: Hashable, Sendable {
             .upsertCategory(let id, _), .upsertRule(let id, _), .deleteRule(let id, _),
             .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
-            .addBalanceSnapshot(let id, _),
-            .mergeMovements(let id, _, _):
+            .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
+            .dismissSuggestion(let id, _), .linkTransfer(let id, _, _):
             id
         }
     }
@@ -115,7 +124,7 @@ public enum Mutation: Hashable, Sendable {
         switch self {
         case .setTitle(_, let movementID, _), .setReview(_, let movementID, _),
             .replaceSplits(_, let movementID, _, _), .deleteMovement(_, let movementID),
-            .mergeMovements(_, _, let movementID):
+            .mergeMovements(_, _, let movementID), .linkTransfer(_, let movementID, _):
             .movement(movementID)
         case .upsertManualMovement(_, let block, _), .upsertGeneratedMovement(_, let block, _):
             .movement(block.id)
@@ -129,10 +138,13 @@ public enum Mutation: Hashable, Sendable {
             .rule(rule.id)
         case .deleteRule(_, let ruleID):
             .rule(ruleID)
+        case .dismissSuggestion(_, let dismissed):
+            .suggestion(dismissed.id)
         }
     }
 
-    /// The movement it changes (the merged one, for a merge); nil for anything else.
+    /// The movement it changes (the merged one for a merge, the first half for a link); nil for
+    /// anything else.
     public var movementID: UUID? {
         if case .movement(let id) = target { id } else { nil }
     }

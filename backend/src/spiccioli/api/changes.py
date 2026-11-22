@@ -11,6 +11,8 @@ from spiccioli.api.schemas import (
     ChangesOut,
     DeleteMovementIn,
     DeleteRuleIn,
+    DismissSuggestionIn,
+    LinkTransferIn,
     MergeMovementsIn,
     MutationIn,
     MutationResultOut,
@@ -23,6 +25,7 @@ from spiccioli.api.schemas import (
     SyncedBalance,
     SyncedCategory,
     SyncedConnection,
+    SyncedDismissedSuggestion,
     SyncedMovement,
     SyncedRule,
     SyncedSplit,
@@ -38,6 +41,7 @@ from spiccioli.db.models import (
     BalanceSnapshot,
     Category,
     Connection,
+    DismissedSuggestion,
     Movement,
     Rule,
     Split,
@@ -47,6 +51,8 @@ from spiccioli.services.mutations import (
     AddBalanceSnapshot,
     DeleteMovement,
     DeleteRule,
+    DismissSuggestion,
+    LinkTransfer,
     ManualFacts,
     MergeMovements,
     Mutation,
@@ -83,6 +89,7 @@ def get_changes(
         balances=[_balance(b) for b in changes.balances],
         categories=[_category(c) for c in changes.categories],
         rules=[_rule(r) for r in changes.rules],
+        dismissed_suggestions=[_dismissed(d) for d in changes.dismissed_suggestions],
         movements=[
             _movement(
                 m,
@@ -165,6 +172,10 @@ def _mutation(m: MutationIn) -> Mutation:
             )
         case MergeMovementsIn():
             return MergeMovements(m.id, m.survivor_id, m.merged_id)
+        case DismissSuggestionIn():
+            return DismissSuggestion(m.id, m.suggestion_id, m.kind, m.a, m.b)
+        case LinkTransferIn():
+            return LinkTransfer(m.id, m.a, m.b)
         case _:
             return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
 
@@ -201,6 +212,12 @@ def _rule(r: Rule) -> SyncedRule:
         sure=r.sure,
         version=r.version,
         deleted_at=r.deleted_at,
+    )
+
+
+def _dismissed(d: DismissedSuggestion) -> SyncedDismissedSuggestion:
+    return SyncedDismissedSuggestion(
+        id=d.id, kind=d.kind, a=d.a, b=d.b, version=d.version, deleted_at=d.deleted_at
     )
 
 

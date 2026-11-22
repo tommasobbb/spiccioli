@@ -89,6 +89,12 @@ extension MovementBlock {
     /// The block as it is once `mutation` applies, exactly as the server applies it.
     /// A mutation for another movement leaves it unchanged.
     public func applying(_ mutation: Mutation) -> MovementBlock {
+        if case .linkTransfer(_, let a, let b) = mutation {  // it changes two blocks
+            var block = self
+            if movement.id == a { block.movement.transferWith = b }
+            if movement.id == b { block.movement.transferWith = a }
+            return block
+        }
         guard mutation.movementID == movement.id else { return self }
         var block = self
         switch mutation {
@@ -105,7 +111,7 @@ extension MovementBlock {
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
         case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,
-            .addBalanceSnapshot:
+            .addBalanceSnapshot, .dismissSuggestion, .linkTransfer:
             break  // nothing to change on the block: the store adds or removes rows
         }
         return block

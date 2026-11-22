@@ -31,6 +31,12 @@ public enum ClassifiedBy: String, Sendable, CaseIterable {
     case auto, user
 }
 
+/// What a suggestion links (suggerimento): two movements that are the same payment, a refund
+/// and the expense it pays back, two movements that are the halves of one transfer.
+public enum SuggestionKind: String, Sendable, CaseIterable {
+    case merge, refund, transfer
+}
+
 public enum AccountType: String, Sendable, CaseIterable {
     case current, card, savings, wallet, cash, satispay, deposit, investments, other
     case mealVouchers = "meal_vouchers"
