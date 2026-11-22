@@ -462,3 +462,12 @@ class MutationResultOut(BaseModel):
 
 class PushOut(BaseModel):
     results: list[MutationResultOut]
+
+
+class ImportOut(BaseModel):
+    """What an imported file changed, in movements; `skipped` counts rows that were not read."""
+
+    new: int
+    updated: int
+    removed: int
+    skipped: int
