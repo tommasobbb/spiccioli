@@ -196,6 +196,25 @@ enum Schema {
                 t.primaryKey(["refund_split_id", "expense_split_id"])
             }
         }
+        // People (free names), who owes me on an advance (the share I wrote, base currency, or
+        // none for an equal one) and who sent a refund. Debtors travel inside their split.
+        migrator.registerMigration("v10") { db in
+            try db.create(table: "people") { t in
+                t.primaryKey("id", .blob)
+                t.column("name", .text).notNull()
+            }
+            try db.create(table: "advance_debtors") { t in
+                t.column("split_id", .blob).notNull().references("splits", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("person_id", .blob).notNull()
+                t.column("share", .text)
+                t.column("share_currency", .text)
+                t.primaryKey(["split_id", "person_id"])
+            }
+            try db.alter(table: "splits") { t in
+                t.add(column: "person_id", .blob)
+            }
+        }
         return migrator
     }
 }

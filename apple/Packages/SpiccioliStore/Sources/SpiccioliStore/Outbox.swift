@@ -109,6 +109,7 @@ enum Outbox {
         case setReview = "set_review"
         case replaceSplits = "replace_splits"
         case upsertCategory = "upsert_category"
+        case upsertPerson = "upsert_person"
         case upsertRule = "upsert_rule"
         case deleteRule = "delete_rule"
         case upsertAccount = "upsert_account"
@@ -128,6 +129,7 @@ enum Outbox {
             case .setReview: self = .setReview
             case .replaceSplits: self = .replaceSplits
             case .upsertCategory: self = .upsertCategory
+            case .upsertPerson: self = .upsertPerson
             case .upsertRule: self = .upsertRule
             case .deleteRule: self = .deleteRule
             case .upsertAccount: self = .upsertAccount
@@ -148,6 +150,7 @@ enum Outbox {
     private enum TargetKind {
         static let movement = "movement"
         static let category = "category"
+        static let person = "person"
         static let rule = "rule"
         static let account = "account"
         static let balance = "balance"
@@ -158,6 +161,7 @@ enum Outbox {
         switch mutation.target {
         case .movement(let id): (TargetKind.movement, id)
         case .category(let id): (TargetKind.category, id)
+        case .person(let id): (TargetKind.person, id)
         case .rule(let id): (TargetKind.rule, id)
         case .account(let id): (TargetKind.account, id)
         case .balance(let id): (TargetKind.balance, id)
@@ -173,6 +177,8 @@ enum Outbox {
         var baseSplitsVersion: Int64?
         var splits: [SplitPayload]?
         var category: CategoryPayload?
+        /// A person's name (the id is the target).
+        var name: String?
         var rule: RulePayload?
         var account: AccountPayload?
         var movement: MovementPayload?
@@ -274,6 +280,8 @@ enum Outbox {
         // Optional: rows queued before advances decode without them.
         var advance: AdvancePayload?
         var allocations: [AllocationPayload]?
+        // Optional: rows queued before people decode without them.
+        var personID: UUID?
     }
 
     private struct AdvancePayload: Codable {
@@ -282,6 +290,13 @@ enum Outbox {
         var myPart: String?
         var currency: String?
         var closedOn: String?
+        var debtors: [DebtorPayload]?
+    }
+
+    private struct DebtorPayload: Codable {
+        var personID: UUID
+        var share: String?
+        var currency: String?
     }
 
     private struct AllocationPayload: Codable {
@@ -313,6 +328,8 @@ enum Outbox {
             payload.category = CategoryPayload(
                 parentID: category.parentID, kind: category.kind.rawValue, key: category.key,
                 name: category.name, position: category.position, archivedAt: category.archivedAt)
+        case .upsertPerson(_, let person):
+            payload.name = person.name
         case .upsertRule(_, let rule):
             payload.rule = RulePayload(
                 position: rule.position, text: rule.text, accountID: rule.accountID,
@@ -388,6 +405,9 @@ enum Outbox {
                     id: targetID, parentID: category.parentID, kind: categoryKind,
                     key: category.key, name: category.name, position: category.position,
                     archivedAt: category.archivedAt))
+        case .upsertPerson:
+            guard let name = payload.name else { throw StoreError.corrupt(column: "payload") }
+            return .upsertPerson(id: id, person: Person(id: targetID, name: name))
         case .upsertRule:
             guard let rule = payload.rule,
                 let direction = RuleDirection(rawValue: rule.direction),
@@ -532,20 +552,27 @@ enum Outbox {
                 AllocationPayload(
                     expenseSplitID: $0.expenseSplitID, amount: text($0.amount.amount),
                     currency: $0.amount.currency)
-            })
+            },
+            personID: split.personID)
     }
 
     private static func advancePayload(_ advance: Advance) -> AdvancePayload {
         let closedOn = advance.closedOn?.iso
+        let debtors = advance.debtors.map {
+            DebtorPayload(
+                personID: $0.personID, share: $0.share.map { text($0.amount) },
+                currency: $0.share?.currency)
+        }
         switch advance.mode {
         case .equalSplit(let parts):
-            return AdvancePayload(mode: "equal_split", parts: parts, closedOn: closedOn)
+            return AdvancePayload(
+                mode: "equal_split", parts: parts, closedOn: closedOn, debtors: debtors)
         case .myPart(let part):
             return AdvancePayload(
                 mode: "my_part", myPart: text(part.amount), currency: part.currency,
-                closedOn: closedOn)
+                closedOn: closedOn, debtors: debtors)
         case .unknown:
-            return AdvancePayload(mode: "unknown", closedOn: closedOn)
+            return AdvancePayload(mode: "unknown", closedOn: closedOn, debtors: debtors)
         }
     }
 
@@ -555,17 +582,24 @@ enum Outbox {
             guard let day = try? CalendarDay(iso: iso) else { throw corrupt }
             return day
         }
+        let debtors = try (payload.debtors ?? []).map { debtor in
+            guard let share = debtor.share else { return Debtor(personID: debtor.personID) }
+            guard let currency = debtor.currency,
+                let money = try? Money(parsing: share, currency: currency)
+            else { throw corrupt }
+            return Debtor(personID: debtor.personID, share: money)
+        }
         switch payload.mode {
         case "equal_split":
             guard let parts = payload.parts else { throw corrupt }
-            return Advance(mode: .equalSplit(parts: parts), closedOn: closedOn)
+            return Advance(mode: .equalSplit(parts: parts), closedOn: closedOn, debtors: debtors)
         case "my_part":
             guard let amount = payload.myPart, let currency = payload.currency,
                 let part = try? Money(parsing: amount, currency: currency)
             else { throw corrupt }
-            return Advance(mode: .myPart(part), closedOn: closedOn)
+            return Advance(mode: .myPart(part), closedOn: closedOn, debtors: debtors)
         case "unknown":
-            return Advance(mode: .unknown, closedOn: closedOn)
+            return Advance(mode: .unknown, closedOn: closedOn, debtors: debtors)
         default:
             throw corrupt
         }
@@ -590,6 +624,7 @@ enum Outbox {
         return Split(
             id: payload.id, amount: amount, kind: kind, classifiedBy: classifiedBy,
             categoryID: payload.categoryID, transferAccountID: payload.transferAccountID,
-            advance: try payload.advance.map(advance(from:)), allocations: allocations)
+            advance: try payload.advance.map(advance(from:)), allocations: allocations,
+            personID: payload.personID)
     }
 }
