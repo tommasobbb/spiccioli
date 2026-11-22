@@ -15,18 +15,26 @@ struct SpiccioliApp: App {
     /// Shared by the Inbox and the movements list: the same movements, the same suggestions.
     @State private var movements: MovementsModel
     @State private var imports: SatispayImports
+    @State private var summary: SummaryModel
+    @State private var tab = AppTab.summary
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         client = SpiccioliClient(serverURL: ServerAddress.url)
         (store, storeProblem) = LocalData.open()
         engine = SyncEngine(store: store, remote: ServerChanges(client: client))
-        _categories = State(initialValue: CategoriesModel(store: store, engine: engine))
+        let categories = CategoriesModel(store: store, engine: engine)
+        _categories = State(initialValue: categories)
         _rules = State(initialValue: RulesModel(store: store, engine: engine))
-        _accounts = State(initialValue: AccountsModel(store: store, engine: engine))
-        _movements = State(
-            initialValue: MovementsModel(
-                store: store, engine: engine, client: client, message: storeProblem))
+        let accounts = AccountsModel(store: store, engine: engine)
+        _accounts = State(initialValue: accounts)
+        let movements = MovementsModel(
+            store: store, engine: engine, client: client, message: storeProblem)
+        _movements = State(initialValue: movements)
+        _summary = State(
+            initialValue: SummaryModel(
+                movements: movements, categories: categories,
+                baseCurrency: accounts.baseCurrency))
         _imports = State(
             initialValue: SatispayImports(
                 client: client, engine: engine, uploads: LocalData.pendingUploads()))
@@ -35,23 +43,28 @@ struct SpiccioliApp: App {
     var body: some Scene {
         WindowGroup {
             // Development screens: system components only, the real design comes later.
-            TabView {
-                Tab("Inbox", systemImage: "tray") {
+            TabView(selection: $tab) {
+                Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
+                    SummaryView(
+                        model: summary, movements: movements, categories: categories,
+                        rules: rules, accounts: accounts, showInbox: { tab = .inbox })
+                }
+                Tab("Inbox", systemImage: "tray", value: .inbox) {
                     InboxView(
                         model: movements, categories: categories, rules: rules, accounts: accounts)
                 }
                 .badge(movements.inboxCount)
-                Tab("Movimenti", systemImage: "list.bullet") {
+                Tab("Movimenti", systemImage: "list.bullet", value: .movements) {
                     MovementsView(
                         model: movements, categories: categories, rules: rules, accounts: accounts)
                 }
-                Tab("Conti", systemImage: "wallet.bifold") {
+                Tab("Conti", systemImage: "wallet.bifold", value: .accounts) {
                     AccountsView(model: accounts, imports: imports)
                 }
-                Tab("Categorie", systemImage: "folder") {
+                Tab("Categorie", systemImage: "folder", value: .categories) {
                     CategoriesView(model: categories, rules: rules)
                 }
-                Tab("Banche", systemImage: "building.columns") {
+                Tab("Banche", systemImage: "building.columns", value: .banks) {
                     BanksView(model: BanksModel(client: client))
                 }
             }
@@ -82,4 +95,9 @@ struct SpiccioliApp: App {
             }
         }
     }
+}
+
+/// The app's tabs, so that a screen can open another one (Riepilogo → Inbox).
+enum AppTab: Hashable {
+    case summary, inbox, movements, accounts, categories, banks
 }
