@@ -218,6 +218,16 @@ class Category(SyncedMixin, Base):
     archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Person(SyncedMixin, Base):
+    """Someone who owes me money or pays it back: a free name, no address book. The device
+    creates it; two people may share a name. Last writer wins on the name."""
+
+    __tablename__ = "people"
+    __table_args__ = (Index("ix_people_user_id_version", "user_id", "version"),)
+
+    name: Mapped[str] = mapped_column(String(100))
+
+
 class Split(SyncedMixin, Base):
     """What a piece of a movement means to me. Event, person... come with features.
 

@@ -53,6 +53,15 @@ class ReplaceSplits:
 
 
 @dataclass(frozen=True, slots=True)
+class UpsertPerson:
+    """A person, new (id created on the device) or renamed. Last writer wins."""
+
+    id: UUID
+    person_id: UUID
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class UpsertCategory:
     """The whole category: a new one (id created on the device) or the new value of one."""
 
@@ -230,6 +239,7 @@ type SuggestionMutation = DismissSuggestion | LinkTransfer | UnlinkTransfer
 type Mutation = (
     MovementMutation
     | UpsertCategory
+    | UpsertPerson
     | RuleMutation
     | AccountMutation
     | ManualMutation

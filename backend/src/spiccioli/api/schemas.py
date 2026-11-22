@@ -178,6 +178,15 @@ class SyncedDismissedSuggestion(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedPerson(BaseModel):
+    """Someone who owes me money or pays it back: a free name."""
+
+    id: UUID
+    name: str
+    version: int
+    deleted_at: dt.datetime | None
+
+
 class SyncedAdvance(BaseModel):
     """On an expense I paid for others too: what I said, never the expected amount."""
 
@@ -257,6 +266,7 @@ class ChangesOut(BaseModel):
     accounts: list[SyncedAccount]
     balances: list[SyncedBalance]
     categories: list[SyncedCategory]
+    people: list[SyncedPerson]
     rules: list[SyncedRule]
     dismissed_suggestions: list[SyncedDismissedSuggestion]
     movements: list[SyncedMovement]
@@ -315,6 +325,15 @@ class ReplaceSplitsIn(BaseModel):
     movement_id: UUID
     base_splits_version: int
     splits: list[SplitIn] = Field(min_length=1, max_length=100)
+
+
+class UpsertPersonIn(BaseModel):
+    """A person, new or renamed. Last writer wins."""
+
+    type: Literal["upsert_person"]
+    id: UUID
+    person_id: UUID
+    name: str = Field(max_length=100)
 
 
 class UpsertCategoryIn(BaseModel):
@@ -480,6 +499,7 @@ MutationIn = Annotated[
     | SetReviewIn
     | ReplaceSplitsIn
     | UpsertCategoryIn
+    | UpsertPersonIn
     | UpsertRuleIn
     | DeleteRuleIn
     | UpsertAccountIn

@@ -289,6 +289,8 @@ extension Components {
             internal var balances: [Components.Schemas.SyncedBalance]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/categories`.
             internal var categories: [Components.Schemas.SyncedCategory]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/people`.
+            internal var people: [Components.Schemas.SyncedPerson]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/rules`.
             internal var rules: [Components.Schemas.SyncedRule]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/dismissed_suggestions`.
@@ -304,6 +306,7 @@ extension Components {
             ///   - accounts:
             ///   - balances:
             ///   - categories:
+            ///   - people:
             ///   - rules:
             ///   - dismissedSuggestions:
             ///   - movements:
@@ -314,6 +317,7 @@ extension Components {
                 accounts: [Components.Schemas.SyncedAccount],
                 balances: [Components.Schemas.SyncedBalance],
                 categories: [Components.Schemas.SyncedCategory],
+                people: [Components.Schemas.SyncedPerson],
                 rules: [Components.Schemas.SyncedRule],
                 dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion],
                 movements: [Components.Schemas.SyncedMovement]
@@ -324,6 +328,7 @@ extension Components {
                 self.accounts = accounts
                 self.balances = balances
                 self.categories = categories
+                self.people = people
                 self.rules = rules
                 self.dismissedSuggestions = dismissedSuggestions
                 self.movements = movements
@@ -335,6 +340,7 @@ extension Components {
                 case accounts
                 case balances
                 case categories
+                case people
                 case rules
                 case dismissedSuggestions = "dismissed_suggestions"
                 case movements
@@ -876,6 +882,8 @@ extension Components {
                 case upsertGeneratedMovement(Components.Schemas.UpsertGeneratedMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertManualMovementIn`.
                 case upsertManualMovement(Components.Schemas.UpsertManualMovementIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertPersonIn`.
+                case upsertPerson(Components.Schemas.UpsertPersonIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertRuleIn`.
                 case upsertRule(Components.Schemas.UpsertRuleIn)
                 internal enum CodingKeys: String, CodingKey {
@@ -918,6 +926,8 @@ extension Components {
                         self = .upsertGeneratedMovement(try .init(from: decoder))
                     case "upsert_manual_movement":
                         self = .upsertManualMovement(try .init(from: decoder))
+                    case "upsert_person":
+                        self = .upsertPerson(try .init(from: decoder))
                     case "upsert_rule":
                         self = .upsertRule(try .init(from: decoder))
                     default:
@@ -959,6 +969,8 @@ extension Components {
                     case let .upsertGeneratedMovement(value):
                         try value.encode(to: encoder)
                     case let .upsertManualMovement(value):
+                        try value.encode(to: encoder)
+                    case let .upsertPerson(value):
                         try value.encode(to: encoder)
                     case let .upsertRule(value):
                         try value.encode(to: encoder)
@@ -1908,6 +1920,43 @@ extension Components {
                 case deletedAt = "deleted_at"
             }
         }
+        /// Someone who owes me money or pays it back: a free name.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedPerson`.
+        internal struct SyncedPerson: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedPerson`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
         /// A classification rule. Devices run rules; the server only stores them.
         ///
         /// - Remark: Generated from `#/components/schemas/SyncedRule`.
@@ -2464,6 +2513,47 @@ extension Components {
                 case description
                 case baseSplitsVersion = "base_splits_version"
                 case splits
+            }
+        }
+        /// A person, new or renamed. Last writer wins.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertPersonIn`.
+        internal struct UpsertPersonIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertPerson = "upsert_person"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/type`.
+            internal var _type: Components.Schemas.UpsertPersonIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/person_id`.
+            internal var personId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/name`.
+            internal var name: Swift.String
+            /// Creates a new `UpsertPersonIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - personId:
+            ///   - name:
+            internal init(
+                _type: Components.Schemas.UpsertPersonIn._TypePayload,
+                id: Swift.String,
+                personId: Swift.String,
+                name: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.personId = personId
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case personId = "person_id"
+                case name
             }
         }
         /// The whole rule, new or changed. Last writer wins. At least one condition.

@@ -456,3 +456,25 @@ def test_a_refund_goes_up_with_the_expense_it_pays_back(client: TestClient) -> N
     assert refund["allocations"] == [{"expense_split_id": expense_id, "amount": "75.00"}]
     [expense] = [m["splits"][0] for m in movements if m["amount"] == "-100.00"]
     assert expense["allocations"] == []
+
+
+def test_a_person_goes_up_and_comes_back(client: TestClient) -> None:
+    person_id = str(uuid7())
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_person",
+                    "id": str(uuid7()),
+                    "person_id": person_id,
+                    "name": "Marco",
+                }
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    [person] = client.get("/v1/changes").json()["people"]
+    assert (person["id"], person["name"], person["deleted_at"]) == (person_id, "Marco", None)

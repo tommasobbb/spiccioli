@@ -55,8 +55,10 @@ from spiccioli.services.mutations import (
     UpsertCategory,
     UpsertGeneratedMovement,
     UpsertManualMovement,
+    UpsertPerson,
     UpsertRule,
 )
+from spiccioli.services.people import upsert_person
 from spiccioli.services.rules import delete_rule, upsert_rule
 from spiccioli.services.suggestions import dismiss_suggestion, link_transfer, unlink_transfer
 
@@ -82,6 +84,8 @@ class _Batch:
         match mutation:
             case UpsertCategory():
                 return self._upsert_category(mutation)
+            case UpsertPerson():
+                return upsert_person(self.session, self.user, mutation)
             case UpsertRule():
                 return upsert_rule(self.session, self.user, mutation, now=self.now)
             case DeleteRule():

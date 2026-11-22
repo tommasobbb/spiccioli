@@ -824,6 +824,13 @@
             "type": "array",
             "title": "Categories"
           },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
           "rules": {
             "items": {
               "$ref": "#/components/schemas/SyncedRule"
@@ -854,6 +861,7 @@
           "accounts",
           "balances",
           "categories",
+          "people",
           "rules",
           "dismissed_suggestions",
           "movements"
@@ -1304,6 +1312,9 @@
                   "$ref": "#/components/schemas/UpsertCategoryIn"
                 },
                 {
+                  "$ref": "#/components/schemas/UpsertPersonIn"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertRuleIn"
                 },
                 {
@@ -1358,6 +1369,7 @@
                   "upsert_category": "#/components/schemas/UpsertCategoryIn",
                   "upsert_generated_movement": "#/components/schemas/UpsertGeneratedMovementIn",
                   "upsert_manual_movement": "#/components/schemas/UpsertManualMovementIn",
+                  "upsert_person": "#/components/schemas/UpsertPersonIn",
                   "upsert_rule": "#/components/schemas/UpsertRuleIn"
                 }
               }
@@ -2151,6 +2163,36 @@
         "title": "SyncedMovement",
         "description": "A movement with all its live splits: they sync as one block (data model, rule 1)."
       },
+      "SyncedPerson": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "title": "SyncedPerson",
+        "description": "Someone who owes me money or pays it back: a free name."
+      },
       "SyncedRule": {
         "properties": {
           "id": {
@@ -2622,6 +2664,39 @@
         ],
         "title": "UpsertManualMovementIn",
         "description": "A movement I typed, new or changed, with its whole split block (in the account's\ncurrency). Refused once a source row has replaced its facts."
+      },
+      "UpsertPersonIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_person",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "person_id",
+          "name"
+        ],
+        "title": "UpsertPersonIn",
+        "description": "A person, new or renamed. Last writer wins."
       },
       "UpsertRuleIn": {
         "properties": {

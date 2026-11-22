@@ -33,6 +33,7 @@ from spiccioli.api.schemas import (
     SyncedDismissedSuggestion,
     SyncedMerge,
     SyncedMovement,
+    SyncedPerson,
     SyncedRule,
     SyncedSplit,
     UnlinkTransferIn,
@@ -41,6 +42,7 @@ from spiccioli.api.schemas import (
     UpsertCategoryIn,
     UpsertGeneratedMovementIn,
     UpsertManualMovementIn,
+    UpsertPersonIn,
     UpsertRuleIn,
     amount_str,
 )
@@ -51,6 +53,7 @@ from spiccioli.db.models import (
     Connection,
     DismissedSuggestion,
     Movement,
+    Person,
     RefundAllocation,
     Rule,
     Split,
@@ -76,6 +79,7 @@ from spiccioli.services.mutations import (
     UpsertCategory,
     UpsertGeneratedMovement,
     UpsertManualMovement,
+    UpsertPerson,
     UpsertRule,
 )
 from spiccioli.services.push import apply_mutations
@@ -100,6 +104,7 @@ def get_changes(
         accounts=[_account(a) for a in changes.accounts],
         balances=[_balance(b) for b in changes.balances],
         categories=[_category(c) for c in changes.categories],
+        people=[_person(p) for p in changes.people],
         rules=[_rule(r) for r in changes.rules],
         dismissed_suggestions=[_dismissed(d) for d in changes.dismissed_suggestions],
         movements=[
@@ -138,6 +143,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return SetTitle(m.id, m.movement_id, m.title)
         case SetReviewIn():
             return SetReview(m.id, m.movement_id, m.review)
+        case UpsertPersonIn():
+            return UpsertPerson(m.id, m.person_id, m.name)
         case UpsertCategoryIn():
             return UpsertCategory(
                 m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
@@ -315,6 +322,10 @@ def _balance(b: BalanceSnapshot) -> SyncedBalance:
         version=b.version,
         deleted_at=b.deleted_at,
     )
+
+
+def _person(p: Person) -> SyncedPerson:
+    return SyncedPerson(id=p.id, name=p.name, version=p.version, deleted_at=p.deleted_at)
 
 
 def _category(c: Category) -> SyncedCategory:
