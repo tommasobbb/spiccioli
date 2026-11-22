@@ -133,6 +133,8 @@ extension Components {
             internal var myPart: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AdvanceIn/closed_on`.
             internal var closedOn: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AdvanceIn/debtors`.
+            internal var debtors: [Components.Schemas.DebtorIn]?
             /// Creates a new `AdvanceIn`.
             ///
             /// - Parameters:
@@ -140,22 +142,26 @@ extension Components {
             ///   - parts:
             ///   - myPart:
             ///   - closedOn:
+            ///   - debtors:
             internal init(
                 mode: Components.Schemas.AdvanceMode,
                 parts: Swift.Int? = nil,
                 myPart: Swift.String? = nil,
-                closedOn: Swift.String? = nil
+                closedOn: Swift.String? = nil,
+                debtors: [Components.Schemas.DebtorIn]? = nil
             ) {
                 self.mode = mode
                 self.parts = parts
                 self.myPart = myPart
                 self.closedOn = closedOn
+                self.debtors = debtors
             }
             internal enum CodingKeys: String, CodingKey {
                 case mode
                 case parts
                 case myPart = "my_part"
                 case closedOn = "closed_on"
+                case debtors
             }
         }
         /// - Remark: Generated from `#/components/schemas/AdvanceMode`.
@@ -289,6 +295,8 @@ extension Components {
             internal var balances: [Components.Schemas.SyncedBalance]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/categories`.
             internal var categories: [Components.Schemas.SyncedCategory]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/people`.
+            internal var people: [Components.Schemas.SyncedPerson]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/rules`.
             internal var rules: [Components.Schemas.SyncedRule]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/dismissed_suggestions`.
@@ -304,6 +312,7 @@ extension Components {
             ///   - accounts:
             ///   - balances:
             ///   - categories:
+            ///   - people:
             ///   - rules:
             ///   - dismissedSuggestions:
             ///   - movements:
@@ -314,6 +323,7 @@ extension Components {
                 accounts: [Components.Schemas.SyncedAccount],
                 balances: [Components.Schemas.SyncedBalance],
                 categories: [Components.Schemas.SyncedCategory],
+                people: [Components.Schemas.SyncedPerson],
                 rules: [Components.Schemas.SyncedRule],
                 dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion],
                 movements: [Components.Schemas.SyncedMovement]
@@ -324,6 +334,7 @@ extension Components {
                 self.accounts = accounts
                 self.balances = balances
                 self.categories = categories
+                self.people = people
                 self.rules = rules
                 self.dismissedSuggestions = dismissedSuggestions
                 self.movements = movements
@@ -335,6 +346,7 @@ extension Components {
                 case accounts
                 case balances
                 case categories
+                case people
                 case rules
                 case dismissedSuggestions = "dismissed_suggestions"
                 case movements
@@ -433,6 +445,29 @@ extension Components {
             case active = "active"
             case expiringSoon = "expiring_soon"
             case expired = "expired"
+        }
+        /// - Remark: Generated from `#/components/schemas/DebtorIn`.
+        internal struct DebtorIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DebtorIn/person_id`.
+            internal var personId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DebtorIn/expected_share`.
+            internal var expectedShare: Swift.String?
+            /// Creates a new `DebtorIn`.
+            ///
+            /// - Parameters:
+            ///   - personId:
+            ///   - expectedShare:
+            internal init(
+                personId: Swift.String,
+                expectedShare: Swift.String? = nil
+            ) {
+                self.personId = personId
+                self.expectedShare = expectedShare
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case personId = "person_id"
+                case expectedShare = "expected_share"
+            }
         }
         /// Only a movement I typed and not reconciled yet, or a generated half.
         ///
@@ -876,6 +911,8 @@ extension Components {
                 case upsertGeneratedMovement(Components.Schemas.UpsertGeneratedMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertManualMovementIn`.
                 case upsertManualMovement(Components.Schemas.UpsertManualMovementIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertPersonIn`.
+                case upsertPerson(Components.Schemas.UpsertPersonIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertRuleIn`.
                 case upsertRule(Components.Schemas.UpsertRuleIn)
                 internal enum CodingKeys: String, CodingKey {
@@ -918,6 +955,8 @@ extension Components {
                         self = .upsertGeneratedMovement(try .init(from: decoder))
                     case "upsert_manual_movement":
                         self = .upsertManualMovement(try .init(from: decoder))
+                    case "upsert_person":
+                        self = .upsertPerson(try .init(from: decoder))
                     case "upsert_rule":
                         self = .upsertRule(try .init(from: decoder))
                     default:
@@ -959,6 +998,8 @@ extension Components {
                     case let .upsertGeneratedMovement(value):
                         try value.encode(to: encoder)
                     case let .upsertManualMovement(value):
+                        try value.encode(to: encoder)
+                    case let .upsertPerson(value):
                         try value.encode(to: encoder)
                     case let .upsertRule(value):
                         try value.encode(to: encoder)
@@ -1020,9 +1061,12 @@ extension Components {
             case moreThanOneTransferAccount = "more_than_one_transfer_account"
             case advanceNotOnExpense = "advance_not_on_expense"
             case badAdvance = "bad_advance"
+            case badDebtors = "bad_debtors"
             case allocationNotOnRefund = "allocation_not_on_refund"
             case badAllocation = "bad_allocation"
             case allocationsExceedRefund = "allocations_exceed_refund"
+            case personNotOnRefund = "person_not_on_refund"
+            case personNotFound = "person_not_found"
             case allocationTargetNotExpense = "allocation_target_not_expense"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
@@ -1188,6 +1232,8 @@ extension Components {
             internal var advance: Components.Schemas.AdvanceIn?
             /// - Remark: Generated from `#/components/schemas/SplitIn/allocations`.
             internal var allocations: [Components.Schemas.AllocationIn]?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/person_id`.
+            internal var personId: Swift.String?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -1199,6 +1245,7 @@ extension Components {
             ///   - transferAccountId:
             ///   - advance:
             ///   - allocations:
+            ///   - personId:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1207,7 +1254,8 @@ extension Components {
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
                 advance: Components.Schemas.AdvanceIn? = nil,
-                allocations: [Components.Schemas.AllocationIn]? = nil
+                allocations: [Components.Schemas.AllocationIn]? = nil,
+                personId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1217,6 +1265,7 @@ extension Components {
                 self.transferAccountId = transferAccountId
                 self.advance = advance
                 self.allocations = allocations
+                self.personId = personId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1227,6 +1276,7 @@ extension Components {
                 case transferAccountId = "transfer_account_id"
                 case advance
                 case allocations
+                case personId = "person_id"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1405,6 +1455,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedAdvance/closed_on`.
             internal var closedOn: Swift.String?
+            /// Who owes me, in the order I listed them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAdvance/debtors`.
+            internal var debtors: [Components.Schemas.SyncedDebtor]
             /// Creates a new `SyncedAdvance`.
             ///
             /// - Parameters:
@@ -1412,22 +1466,26 @@ extension Components {
             ///   - parts: Only for `equal_split`: how many, me included.
             ///   - myPart: Only for `my_part`: positive, in the base currency.
             ///   - closedOn: Set when I closed it by hand.
+            ///   - debtors: Who owes me, in the order I listed them.
             internal init(
                 mode: Components.Schemas.AdvanceMode,
                 parts: Swift.Int? = nil,
                 myPart: Swift.String? = nil,
-                closedOn: Swift.String? = nil
+                closedOn: Swift.String? = nil,
+                debtors: [Components.Schemas.SyncedDebtor]
             ) {
                 self.mode = mode
                 self.parts = parts
                 self.myPart = myPart
                 self.closedOn = closedOn
+                self.debtors = debtors
             }
             internal enum CodingKeys: String, CodingKey {
                 case mode
                 case parts
                 case myPart = "my_part"
                 case closedOn = "closed_on"
+                case debtors
             }
         }
         /// How much of a refund split pays back an expense split.
@@ -1643,6 +1701,33 @@ extension Components {
                 case lastSyncedAt = "last_synced_at"
                 case version
                 case deletedAt = "deleted_at"
+            }
+        }
+        /// Someone who owes me part of an advance.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedDebtor`.
+        internal struct SyncedDebtor: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedDebtor/person_id`.
+            internal var personId: Swift.String
+            /// Only when I wrote it: zero or more, in the base currency. Left out: an equal share, computed on the device.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedDebtor/expected_share`.
+            internal var expectedShare: Swift.String?
+            /// Creates a new `SyncedDebtor`.
+            ///
+            /// - Parameters:
+            ///   - personId:
+            ///   - expectedShare: Only when I wrote it: zero or more, in the base currency. Left out: an equal share, computed on the device.
+            internal init(
+                personId: Swift.String,
+                expectedShare: Swift.String? = nil
+            ) {
+                self.personId = personId
+                self.expectedShare = expectedShare
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case personId = "person_id"
+                case expectedShare = "expected_share"
             }
         }
         /// A suggestion I said no to: devices must not suggest it again.
@@ -1908,6 +1993,43 @@ extension Components {
                 case deletedAt = "deleted_at"
             }
         }
+        /// Someone who owes me money or pays it back: a free name.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedPerson`.
+        internal struct SyncedPerson: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedPerson/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedPerson`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
         /// A classification rule. Devices run rules; the server only stores them.
         ///
         /// - Remark: Generated from `#/components/schemas/SyncedRule`.
@@ -2031,6 +2153,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/advance`.
             internal var advance: Components.Schemas.SyncedAdvance?
+            /// Only on a refund: who sent it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/person_id`.
+            internal var personId: Swift.String?
             /// Only on a refund: the expenses it pays back.
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/allocations`.
@@ -2046,6 +2172,7 @@ extension Components {
             ///   - categoryId:
             ///   - transferAccountId: Only for a transfer: the other account.
             ///   - advance: Only on an expense I paid for others too.
+            ///   - personId: Only on a refund: who sent it.
             ///   - allocations: Only on a refund: the expenses it pays back.
             internal init(
                 id: Swift.String,
@@ -2056,6 +2183,7 @@ extension Components {
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
                 advance: Components.Schemas.SyncedAdvance? = nil,
+                personId: Swift.String? = nil,
                 allocations: [Components.Schemas.SyncedAllocation]
             ) {
                 self.id = id
@@ -2066,6 +2194,7 @@ extension Components {
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
                 self.advance = advance
+                self.personId = personId
                 self.allocations = allocations
             }
             internal enum CodingKeys: String, CodingKey {
@@ -2077,6 +2206,7 @@ extension Components {
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
                 case advance
+                case personId = "person_id"
                 case allocations
             }
         }
@@ -2464,6 +2594,47 @@ extension Components {
                 case description
                 case baseSplitsVersion = "base_splits_version"
                 case splits
+            }
+        }
+        /// A person, new or renamed. Last writer wins.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertPersonIn`.
+        internal struct UpsertPersonIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertPerson = "upsert_person"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/type`.
+            internal var _type: Components.Schemas.UpsertPersonIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/person_id`.
+            internal var personId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertPersonIn/name`.
+            internal var name: Swift.String
+            /// Creates a new `UpsertPersonIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - personId:
+            ///   - name:
+            internal init(
+                _type: Components.Schemas.UpsertPersonIn._TypePayload,
+                id: Swift.String,
+                personId: Swift.String,
+                name: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.personId = personId
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case personId = "person_id"
+                case name
             }
         }
         /// The whole rule, new or changed. Last writer wins. At least one condition.

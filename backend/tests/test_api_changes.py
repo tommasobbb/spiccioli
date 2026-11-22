@@ -378,18 +378,24 @@ def test_a_dismissed_suggestion_reaches_the_other_device(
 
 def test_an_advance_goes_up_and_comes_back_with_its_split(client: TestClient) -> None:
     [cash] = client.get("/v1/changes").json()["accounts"]
+    marco = str(uuid7())
     split = {
         "id": str(uuid7()),
         "amount": "-100.00",
         "kind": "expense",
         "classified_by": "user",
-        "advance": {"mode": "my_part", "my_part": "25.00"},
+        "advance": {
+            "mode": "my_part",
+            "my_part": "25.00",
+            "debtors": [{"person_id": marco, "expected_share": "50.00"}],
+        },
     }
 
     pushed = client.post(
         "/v1/changes",
         json={
             "mutations": [
+                {"type": "upsert_person", "id": str(uuid7()), "person_id": marco, "name": "Marco"},
                 {
                     "type": "upsert_manual_movement",
                     "id": str(uuid7()),
@@ -400,12 +406,12 @@ def test_an_advance_goes_up_and_comes_back_with_its_split(client: TestClient) ->
                     "description": "Cena",
                     "base_splits_version": 0,
                     "splits": [split],
-                }
+                },
             ]
         },
     ).json()
 
-    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    assert [r["outcome"] for r in pushed["results"]] == ["applied", "applied"]
     [movement] = client.get("/v1/changes").json()["movements"]
     [synced] = movement["splits"]
     assert synced["advance"] == {
@@ -413,7 +419,9 @@ def test_an_advance_goes_up_and_comes_back_with_its_split(client: TestClient) ->
         "parts": None,
         "my_part": "25.00",
         "closed_on": None,
+        "debtors": [{"person_id": marco, "expected_share": "50.00"}],
     }
+    assert synced["person_id"] is None
 
 
 def test_a_refund_goes_up_with_the_expense_it_pays_back(client: TestClient) -> None:
@@ -456,3 +464,25 @@ def test_a_refund_goes_up_with_the_expense_it_pays_back(client: TestClient) -> N
     assert refund["allocations"] == [{"expense_split_id": expense_id, "amount": "75.00"}]
     [expense] = [m["splits"][0] for m in movements if m["amount"] == "-100.00"]
     assert expense["allocations"] == []
+
+
+def test_a_person_goes_up_and_comes_back(client: TestClient) -> None:
+    person_id = str(uuid7())
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_person",
+                    "id": str(uuid7()),
+                    "person_id": person_id,
+                    "name": "Marco",
+                }
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    [person] = client.get("/v1/changes").json()["people"]
+    assert (person["id"], person["name"], person["deleted_at"]) == (person_id, "Marco", None)

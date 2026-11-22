@@ -42,6 +42,7 @@ class SplitDraft:
     transfer_account_id: UUID | None = None  # only for a transfer: the other account
     advance: Advance | None = None  # only on an expense I paid for others too
     allocations: tuple[Allocation, ...] = ()  # only on a refund: the expenses it pays back
+    person_id: UUID | None = None  # only on a refund: who sent it
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,15 @@ class ReplaceSplits:
     movement_id: UUID
     base_splits_version: int  # the block the device edited
     splits: tuple[SplitDraft, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class UpsertPerson:
+    """A person, new (id created on the device) or renamed. Last writer wins."""
+
+    id: UUID
+    person_id: UUID
+    name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +240,7 @@ type SuggestionMutation = DismissSuggestion | LinkTransfer | UnlinkTransfer
 type Mutation = (
     MovementMutation
     | UpsertCategory
+    | UpsertPerson
     | RuleMutation
     | AccountMutation
     | ManualMutation
@@ -270,10 +281,14 @@ class Rejection(StrEnum):
     # From domain/advances.AdvanceProblem, same values.
     ADVANCE_NOT_ON_EXPENSE = "advance_not_on_expense"
     BAD_ADVANCE = "bad_advance"
+    BAD_DEBTORS = "bad_debtors"
     # From domain/advances.AllocationProblem, same values.
     ALLOCATION_NOT_ON_REFUND = "allocation_not_on_refund"
     BAD_ALLOCATION = "bad_allocation"
     ALLOCATIONS_EXCEED_REFUND = "allocations_exceed_refund"
+    PERSON_NOT_ON_REFUND = "person_not_on_refund"
+    # A debtor or a refund's sender that is not a person of mine still there.
+    PERSON_NOT_FOUND = "person_not_found"
     # A refund pays back only an expense of mine that is still there.
     ALLOCATION_TARGET_NOT_EXPENSE = "allocation_target_not_expense"
     # From domain/categories.CategoryProblem, same values.

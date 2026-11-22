@@ -20,8 +20,9 @@ extension Movement {
 }
 
 /// Why an advance or a refund's allocations cannot be on a split. The server refuses the same
-/// (`advance_not_on_expense`, `bad_advance`, `allocation_not_on_refund`, `bad_allocation`,
-/// `allocations_exceed_refund`).
+/// (`advance_not_on_expense`, `bad_advance`, `bad_debtors`, `allocation_not_on_refund`,
+/// `bad_allocation`, `allocations_exceed_refund`, `person_not_on_refund`); whether the shares
+/// fit what I expect back only the Core knows.
 public enum AdvanceError: Error, Equatable, Sendable {
     case notOnExpense
     /// Divided by fewer than 2.
@@ -32,6 +33,13 @@ public enum AdvanceError: Error, Equatable, Sendable {
     /// Zero or less, or the same expense twice.
     case badAllocation
     case allocationsExceedRefund
+    /// The same person twice, a share below zero or with "I don't know yet", more people than
+    /// the others in "divided by N".
+    case badDebtors
+    /// The shares I wrote add up to more than I expect back.
+    case sharesExceedExpected
+    /// Only a refund says who sent it.
+    case personNotOnRefund
 }
 
 extension Movement {
@@ -53,7 +61,9 @@ extension Movement {
                 case .unknown:
                     break
                 }
+                try checkDebtors(of: split, advance: advance)
             }
+            if split.personID != nil, split.kind != .refund { throw .personNotOnRefund }
             guard !split.allocations.isEmpty else { continue }
             guard split.kind == .refund else { throw .allocationsNotOnRefund }
             let targets = Set(split.allocations.map(\.expenseSplitID))
@@ -62,6 +72,29 @@ extension Movement {
             else { throw .badAllocation }
             let total = split.allocations.reduce(Decimal.zero) { $0 + $1.amount.amount }
             guard total <= abs(base) else { throw .allocationsExceedRefund }
+        }
+    }
+}
+
+extension Movement {
+    fileprivate func checkDebtors(of split: Split, advance: Advance) throws(AdvanceError) {
+        let debtors = advance.debtors
+        let shares = debtors.compactMap(\.share?.amount)
+        guard Set(debtors.map(\.personID)).count == debtors.count, shares.allSatisfy({ $0 >= 0 })
+        else { throw .badDebtors }
+        switch advance.mode {
+        case .unknown:
+            guard shares.isEmpty else { throw .badDebtors }
+        case .equalSplit(let parts):
+            guard debtors.count <= parts - 1 else { throw .badDebtors }
+            fallthrough
+        case .myPart:
+            let expected = Advances.expected(of: split, in: self) ?? 0
+            let cent = Decimal(string: "0.01")!
+            let total = Advances.debtorShares(of: split, in: self).compactMap(\.1).reduce(0, +)
+            guard shares.reduce(0, +) <= expected, total <= expected + cent else {
+                throw .sharesExceedExpected
+            }
         }
     }
 }
@@ -179,7 +212,8 @@ extension MovementBlock {
             block.splits = whole.splits
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
-        case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,
+        case .upsertCategory, .upsertPerson, .upsertRule, .deleteRule, .upsertAccount,
+            .deleteMovement,
             .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unlinkTransfer,
             .unmergeMovements:
             break  // nothing to change on the block: the store adds or removes rows

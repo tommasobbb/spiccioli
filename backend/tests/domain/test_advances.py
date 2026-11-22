@@ -11,6 +11,7 @@ from spiccioli.domain.advances import (
     AdvanceProblem,
     Allocation,
     AllocationProblem,
+    Debtor,
     check_advance,
     check_allocations,
 )
@@ -88,3 +89,41 @@ def test_the_same_expense_twice_is_refused() -> None:
     assert check_allocations(SplitKind.REFUND, Decimal("75"), twice) is (
         AllocationProblem.BAD_ALLOCATION
     )
+
+
+MARCO, LUCA = uuid7(), uuid7()
+
+
+@pytest.mark.parametrize(
+    "advance",
+    [
+        Advance(AdvanceMode.EQUAL_SPLIT, parts=4, debtors=(Debtor(MARCO), Debtor(LUCA))),
+        Advance(
+            AdvanceMode.EQUAL_SPLIT, parts=3, debtors=(Debtor(MARCO, Decimal("40")), Debtor(LUCA))
+        ),
+        Advance(AdvanceMode.MY_PART, my_part=Decimal("25"), debtors=(Debtor(MARCO, Decimal(0)),)),
+        Advance(AdvanceMode.UNKNOWN, debtors=(Debtor(MARCO), Debtor(LUCA))),
+    ],
+)
+def test_debtors_that_make_sense_are_fine(advance: Advance) -> None:
+    assert check_advance(SplitKind.EXPENSE, advance) is None
+
+
+@pytest.mark.parametrize(
+    "advance",
+    [
+        Advance(AdvanceMode.EQUAL_SPLIT, parts=4, debtors=(Debtor(MARCO), Debtor(MARCO))),
+        Advance(AdvanceMode.EQUAL_SPLIT, parts=2, debtors=(Debtor(MARCO), Debtor(LUCA))),
+        Advance(AdvanceMode.MY_PART, my_part=Decimal("25"), debtors=(Debtor(MARCO, Decimal(-1)),)),
+        Advance(AdvanceMode.UNKNOWN, debtors=(Debtor(MARCO, Decimal("10")),)),
+    ],
+    ids=["same person twice", "more than the others", "share below zero", "share when unknown"],
+)
+def test_debtors_that_make_no_sense_are_refused(advance: Advance) -> None:
+    assert check_advance(SplitKind.EXPENSE, advance) is AdvanceProblem.BAD_DEBTORS
+
+
+def test_only_a_refund_says_who_sent_it() -> None:
+    assert check_allocations(SplitKind.REFUND, Decimal("25"), [], MARCO) is None
+    problem = check_allocations(SplitKind.INCOME, Decimal("25"), [], MARCO)
+    assert problem is AllocationProblem.PERSON_NOT_ON_REFUND

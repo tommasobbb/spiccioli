@@ -9,9 +9,9 @@ versions commit in order.
 
 One version per user per transaction: a movement and its splits written together share it.
 A split never travels alone (splits sync as one block with their movement), so writing a split
-also stamps its movement; a refund's allocations travel inside the refund split, so writing one
-stamps that split (and so its movement). The listener runs on every flush, so no service can
-forget it.
+also stamps its movement; a refund's allocations and an advance's debtors travel inside their
+split, so writing one stamps that split (and so its movement). The listener runs on every flush,
+so no service can forget it.
 """
 
 from uuid import UUID
@@ -20,7 +20,7 @@ from sqlalchemy import event, update
 from sqlalchemy.orm import Session, SessionTransaction, UOWTransaction
 
 from spiccioli.db.base import SyncedMixin
-from spiccioli.db.models import Movement, RefundAllocation, Split, User
+from spiccioli.db.models import AdvanceDebtor, Movement, RefundAllocation, Split, User
 
 _VERSIONS_KEY = "spiccioli.versions"
 
@@ -70,11 +70,17 @@ def _stamp_versions(session: Session, _context: UOWTransaction, _instances: obje
         obj.version = next_version(session, obj.user_id)
 
     splits = {obj.id: obj for obj in changed if isinstance(obj, Split)}
-    for allocation in (obj for obj in changed if isinstance(obj, RefundAllocation)):
-        refund = allocation.refund_split or session.get_one(Split, allocation.refund_split_id)
-        if refund.id not in splits:
-            refund.version = next_version(session, refund.user_id)
-            splits[refund.id] = refund
+    for child in changed:
+        match child:
+            case RefundAllocation():
+                parent = child.refund_split or session.get_one(Split, child.refund_split_id)
+            case AdvanceDebtor():
+                parent = child.split or session.get_one(Split, child.split_id)
+            case _:
+                continue
+        if parent.id not in splits:
+            parent.version = next_version(session, parent.user_id)
+            splits[parent.id] = parent
 
     stamped = {obj.id for obj in changed if isinstance(obj, Movement)}
     for split in splits.values():

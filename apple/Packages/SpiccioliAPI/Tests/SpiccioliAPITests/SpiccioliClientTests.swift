@@ -131,6 +131,7 @@ private let changesJSON = """
         "amount": "1234.56", "currency": "EUR", "balance_type": "booked",
         "observed_at": "2026-11-21T12:00:00Z", "version": 3, "deleted_at": null
       }],
+      "people": [],
       "categories": [{
         "id": "019aa1c2-0000-7000-8000-0000000000e1", "parent_id": null, "kind": "expense",
         "key": "eating_out", "name": null, "position": 2, "archived_at": null,
@@ -589,6 +590,8 @@ private let advancesJSON = """
     {
       "until": 3, "has_more": false, "connections": [], "accounts": [], "balances": [],
       "categories": [], "rules": [], "dismissed_suggestions": [],
+      "people": [{"id": "019aa1c2-0000-7000-8000-0000000000e1", "name": "Marco", "version": 3,
+                  "deleted_at": null}],
       "movements": [{
         "id": "019aa1c2-0000-7000-8000-000000000001",
         "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
@@ -600,6 +603,7 @@ private let advancesJSON = """
         "created_at": "2026-11-20T08:00:00Z", "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "75.00", "currency": "EUR",
            "kind": "refund", "classified_by": "user", "advance": null,
+           "person_id": "019aa1c2-0000-7000-8000-0000000000e1",
            "allocations": [
              {"expense_split_id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "75.00"}
            ]}
@@ -616,7 +620,9 @@ private let advancesJSON = """
           {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-100.00",
            "currency": "EUR", "kind": "expense", "classified_by": "user",
            "advance": {"mode": "equal_split", "parts": 4, "my_part": null,
-                       "closed_on": "2026-11-21"},
+                       "closed_on": "2026-11-21",
+                       "debtors": [{"person_id": "019aa1c2-0000-7000-8000-0000000000e1",
+                                    "expected_share": null}]},
            "allocations": []}
         ], "splits_version": 2, "version": 3, "deleted_at": null
       }]
@@ -629,7 +635,10 @@ struct SpiccioliClientAdvanceTests {
         let page = try await client(CannedTransport(status: 200, json: advancesJSON))
             .changes(since: 0, limit: 500)
 
+        let marco = UUID(uuidString: "019aa1c2-0000-7000-8000-0000000000e1")!
+        #expect(page.people.map(\.value) == [Person(id: marco, name: "Marco")])
         let refund = try #require(page.movements.first?.value.splits.first)
+        #expect(refund.personID == marco)
         #expect(
             refund.allocations == [
                 RefundAllocation(
@@ -640,7 +649,8 @@ struct SpiccioliClientAdvanceTests {
         #expect(
             dinner.advance
                 == Advance(
-                    mode: .equalSplit(parts: 4), closedOn: try CalendarDay(iso: "2026-11-21"))
+                    mode: .equalSplit(parts: 4), closedOn: try CalendarDay(iso: "2026-11-21"),
+                    debtors: [Debtor(personID: marco)])
         )
         #expect(dinner.allocations.isEmpty)
     }
@@ -686,5 +696,46 @@ struct SpiccioliClientAdvanceTests {
             allocations.first?["expense_split_id"] as? String == expenseID.uuidString.lowercased())
         #expect(allocations.first?["amount"] as? String == "74.5")
         #expect(second["advance"] == nil)
+    }
+
+    @Test func aPersonDebtorsAndASenderGoUp() async throws {
+        let recorder = BodyRecorder()
+        let marco = Person(id: UUID(), name: "Marco")
+        let dinner = Split(
+            id: UUID(), amount: try Money(parsing: "-100", currency: "EUR"), kind: .expense,
+            classifiedBy: .user,
+            advance: Advance(
+                mode: .equalSplit(parts: 4),
+                debtors: [
+                    Debtor(personID: marco.id, share: try Money(parsing: "30", currency: "EUR"))
+                ]))
+        let refund = Split(
+            id: UUID(), amount: try Money(parsing: "30", currency: "EUR"), kind: .refund,
+            classifiedBy: .user, personID: marco.id)
+        let mutations: [Mutation] = [
+            .upsertPerson(id: UUID(), person: marco),
+            .replaceSplits(id: UUID(), movementID: UUID(), baseSplitsVersion: 1, splits: [dinner]),
+            .replaceSplits(id: UUID(), movementID: UUID(), baseSplitsVersion: 1, splits: [refund]),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let markedID = marco.id.uuidString.lowercased()
+        #expect(sent[0]["type"] as? String == "upsert_person")
+        #expect(sent[0]["person_id"] as? String == markedID)
+        #expect(sent[0]["name"] as? String == "Marco")
+        let expense = try #require((sent[1]["splits"] as? [[String: Any]])?.first)
+        let advance = try #require(expense["advance"] as? [String: Any])
+        let debtors = try #require(advance["debtors"] as? [[String: Any]])
+        #expect(debtors.first?["person_id"] as? String == markedID)
+        #expect(debtors.first?["expected_share"] as? String == "30")
+        let paidBack = try #require((sent[2]["splits"] as? [[String: Any]])?.first)
+        #expect(paidBack["person_id"] as? String == markedID)
     }
 }

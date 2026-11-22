@@ -71,12 +71,14 @@ public enum Suggestions {
         }
     }
 
-    /// The edits a "yes" makes. Nil when what it links is not here any more.
+    /// The edits a "yes" makes. Nil when what it links is not here any more. `people` lets a
+    /// refund say who sent it.
     public static func accept(
-        _ suggestion: Suggestion, in blocks: [MovementBlock], newID: () -> UUID
+        _ suggestion: Suggestion, in blocks: [MovementBlock], people: [Person] = [],
+        newID: () -> UUID
     ) -> [Mutation]? {
         if suggestion.kind == .refund {
-            return acceptRefund(suggestion, in: blocks, newID: newID)
+            return acceptRefund(suggestion, in: blocks, people: people, newID: newID)
         }
         guard let first = blocks.first(where: { $0.id == suggestion.a }),
             let second = blocks.first(where: { $0.id == suggestion.b })

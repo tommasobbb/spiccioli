@@ -105,6 +105,7 @@ struct SpiccioliApp: App {
         // Here, not on a tab: the badge needs them whichever tab is open.
         .task { await movements.observe() }
         .task { await movements.observeSuggestions() }
+        .task { await movements.observePeople() }
         .task {
             await auth.recordOwnerIfUnknown(using: client)
             await imports.uploadPending()  // files shared while offline, before the pull

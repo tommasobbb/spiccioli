@@ -66,6 +66,28 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleCategories).values(in: writer)
     }
 
+    /// Everyone I named, by name, with this device's pending edits on top.
+    public func people() throws -> [Person] {
+        try writer.read(Self.visiblePeople)
+    }
+
+    /// The people now, then again after every change. For SwiftUI.
+    public func peopleUpdates() -> some AsyncSequence<[Person], any Error> {
+        ValueObservation.tracking(Self.visiblePeople).values(in: writer)
+    }
+
+    /// A new person with this name (trimmed), saved now and sent at the next sync.
+    @discardableResult
+    public func addPerson(named name: String) throws -> Person {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.nameRequired }
+        let person = Person(id: UUID.v7(), name: trimmed)
+        try writer.write { db in
+            try Outbox.enqueue(.upsertPerson(id: UUID.v7(), person: person), db)
+        }
+        return person
+    }
+
     /// The rules in the order they are tried, with this device's pending edits on top.
     public func rules() throws -> [Rule] {
         try writer.read(Self.visibleRules)
@@ -178,6 +200,18 @@ public final class LocalStore: Sendable {
             }
         }
         return categories
+    }
+
+    static func visiblePeople(_ db: Database) throws -> [Person] {
+        var people = try Person.fetchAll(db)
+        for case .upsertPerson(_, let person) in try Outbox.all(db) {
+            if let position = people.firstIndex(where: { $0.id == person.id }) {
+                people[position] = person
+            } else {
+                people.append(person)
+            }
+        }
+        return people
     }
 
     static func visibleRules(_ db: Database) throws -> [Rule] {
@@ -483,7 +517,8 @@ public final class LocalStore: Sendable {
         try writer.write { db in
             guard
                 let mutations = Suggestions.accept(
-                    suggestion, in: try Self.visibleBlocks(db), newID: { UUID.v7() })
+                    suggestion, in: try Self.visibleBlocks(db), people: try Self.visiblePeople(db),
+                    newID: { UUID.v7() })
             else { throw StoreError.movementNotFound }
             for mutation in mutations { try Outbox.enqueue(mutation, db) }
             try Self.applyTransfers(db)
@@ -646,6 +681,9 @@ public final class LocalStore: Sendable {
             for row in page.categories {
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("categories", row.value.id, db)
+            }
+            for row in page.people {
+                try row.deletedAt == nil ? row.value.save(db) : delete("people", row.value.id, db)
             }
             for row in page.rules {
                 try row.deletedAt == nil ? row.value.save(db) : delete("rules", row.value.id, db)

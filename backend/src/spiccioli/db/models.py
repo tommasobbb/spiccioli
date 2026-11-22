@@ -218,11 +218,22 @@ class Category(SyncedMixin, Base):
     archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Person(SyncedMixin, Base):
+    """Someone who owes me money or pays it back: a free name, no address book. The device
+    creates it; two people may share a name. Last writer wins on the name."""
+
+    __tablename__ = "people"
+    __table_args__ = (Index("ix_people_user_id_version", "user_id", "version"),)
+
+    name: Mapped[str] = mapped_column(String(100))
+
+
 class Split(SyncedMixin, Base):
-    """What a piece of a movement means to me. Event, person... come with features.
+    """What a piece of a movement means to me. Event... come with features.
 
     An expense I paid for others too carries an advance (domain/advances.py): the four
-    `advance_*` columns, all null without one.
+    `advance_*` columns, all null without one, and who owes me (`debtors`). A refund may say
+    who sent it (`person_id`).
     """
 
     __tablename__ = "splits"
@@ -243,6 +254,7 @@ class Split(SyncedMixin, Base):
             "advance_closed_on IS NULL OR advance_mode IS NOT NULL",
             name="advance_closed_on_with_advance",
         ),
+        CheckConstraint("person_id IS NULL OR kind = 'refund'", name="person_only_on_refund"),
     )
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
@@ -261,12 +273,15 @@ class Split(SyncedMixin, Base):
     advance_parts: Mapped[int | None] = mapped_column(Integer)  # only "divided by N"
     advance_my_part: Mapped[Decimal | None] = mapped_column(AMOUNT)  # base currency, positive
     advance_closed_on: Mapped[dt.date | None] = mapped_column(Date)  # closed by hand
+    person_id: Mapped[UUID | None] = mapped_column(ForeignKey("people.id"), index=True)  # refunds
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
     # On a refund: the expenses it pays back. Deleted ones too (filter on `deleted_at`).
     allocations: Mapped[list[RefundAllocation]] = relationship(
         back_populates="refund_split", foreign_keys="RefundAllocation.refund_split_id"
     )
+    # On an expense with an advance: who owes me. Deleted ones too (filter on `deleted_at`).
+    debtors: Mapped[list[AdvanceDebtor]] = relationship(back_populates="split")
 
 
 class RefundAllocation(SyncedMixin, Base):
@@ -289,6 +304,29 @@ class RefundAllocation(SyncedMixin, Base):
     refund_split: Mapped[Split] = relationship(
         back_populates="allocations", foreign_keys=[refund_split_id]
     )
+
+
+class AdvanceDebtor(SyncedMixin, Base):
+    """Someone who owes me part of an expense's advance, with the part I wrote (base currency),
+    or none: then the device computes an equal share. It travels inside its split, so writing
+    one changes that split's block. One row per pair: listed again after being removed, the
+    same row comes back."""
+
+    __tablename__ = "advance_debtors"
+    __table_args__ = (
+        Index("ix_advance_debtors_user_id_version", "user_id", "version"),
+        UniqueConstraint("split_id", "person_id", name="uq_advance_debtors_pair"),
+        CheckConstraint(
+            "expected_share IS NULL OR expected_share >= 0", name="expected_share_not_negative"
+        ),
+    )
+
+    split_id: Mapped[UUID] = mapped_column(ForeignKey("splits.id"), index=True)
+    person_id: Mapped[UUID] = mapped_column(ForeignKey("people.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # the order I listed them in
+    expected_share: Mapped[Decimal | None] = mapped_column(AMOUNT)
+
+    split: Mapped[Split] = relationship(back_populates="debtors")
 
 
 class Rule(SyncedMixin, Base):

@@ -17,7 +17,8 @@ providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_b
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
             queries, changes (device sync: pull by version, pages cut between versions),
             mutations (what devices push + the answers) and push (applies a batch in order;
-            a split's advance and a refund's allocations come inside `replace_splits`),
+            a split's advance with its debtors, a refund's allocations and sender come inside
+            `replace_splits`), people (free names the device creates: `upsert_person`),
             suggestions (my "no"s, kept and synced; linking two transfer halves),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
             server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),
@@ -29,7 +30,8 @@ db/         `Base` + mixins (base.py), all ORM models (models.py), engine/sessio
             next `version` (one per transaction, taken under a lock on the user row, so versions
             commit in order). Devices pull "changes after version X". Synced rows are never
             hard-deleted: set `deleted_at`. A split stamps its movement; a refund allocation
-            (one row per refund/expense pair, revived when matched again) stamps its refund split.
+            (one row per refund/expense pair, revived when matched again) stamps its refund split,
+            an advance debtor (one row per split/person, revived the same way) its expense split.
 api/        thin routers under /v1 (+ /connections/callback, outside /v1 because it is registered
             with the bank). Every /v1 router but health is included with `get_current_token`
             (api/__init__.py): `Authorization: Bearer <device token>`, else 401 `not_authenticated`.
