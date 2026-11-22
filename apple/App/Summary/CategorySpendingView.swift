@@ -51,11 +51,13 @@ struct SummaryLineRow: View {
 
     private var movement: Movement { line.block.movement }
 
-    /// "su 202,00 €" when only part of the movement counts here.
+    /// "su 100,00 €" when only my share counts (a dinner for four), else "su 202,00 €" when
+    /// only part of the movement counts here (the fee of a withdrawal).
     private var whole: String? {
-        let paid = -movement.baseAmount.amount
+        let paid =
+            line.paid != line.amount ? line.paid.amount : -movement.baseAmount.amount
         guard paid != line.amount.amount else { return nil }
-        return "su " + paid.formatted(.currency(code: movement.baseAmount.currency))
+        return "su " + paid.formatted(.currency(code: line.amount.currency))
     }
 
     var body: some View {
@@ -64,6 +66,10 @@ struct SummaryLineRow: View {
                 Text(movement.displayTitle).lineLimit(1)
                 if let whole {
                     Text(whole).font(.caption).foregroundStyle(.secondary)
+                }
+                if line.isProvisional {
+                    Text("Provvisorio: non so ancora quanto torna")
+                        .font(.caption).foregroundStyle(.orange)
                 }
             }
             Spacer()

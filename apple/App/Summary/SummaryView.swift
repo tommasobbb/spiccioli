@@ -7,6 +7,8 @@ struct SummaryCategory: Hashable {
     let categoryID: UUID?
 }
 
+/// The month's spending counts my share of each expense: a 100 € dinner for four is 25 €, and
+/// the 75 € that come back for it are not negative spending in their month (Core `Summary`).
 struct SummaryView: View {
     @Bindable var model: SummaryModel
     let movements: MovementsModel
@@ -26,6 +28,15 @@ struct SummaryView: View {
                     LabeledContent("Entrate") { MoneyText(money: summary.totalIncome) }
                     LabeledContent("Differenza") { MoneyText(money: summary.net) }
                         .fontWeight(.semibold)
+                } footer: {
+                    if summary.isProvisional {
+                        Label(
+                            "Mese provvisorio: per una spesa pagata anche per altri non so "
+                                + "ancora quanto torna.",
+                            systemImage: "hourglass"
+                        )
+                        .foregroundStyle(.orange)
+                    }
                 }
                 if summary.unclassifiedMovements > 0 {
                     Section {
