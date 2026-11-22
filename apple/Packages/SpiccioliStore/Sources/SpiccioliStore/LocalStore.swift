@@ -576,6 +576,45 @@ public final class LocalStore: Sendable {
         }
     }
 
+    // MARK: Owner
+
+    /// Makes the store hold `owner`'s data, before the first sync with a new device token. If it
+    /// holds another user's data (another server, a server database made again) it is emptied
+    /// first, outbox included, and the next sync downloads everything from version 0. A store
+    /// made before owners were recorded is kept as it is. Returns whether it was emptied.
+    @discardableResult
+    public func prepare(forOwner owner: UUID) throws -> Bool {
+        try writer.write { db in
+            let current = try UUID.fetchOne(db, sql: "SELECT owner_id FROM sync_state")
+            if current == owner { return false }
+            let emptied = current != nil
+            if emptied {
+                for table in try Self.dataTables(db) {
+                    try db.execute(sql: "DELETE FROM \(table.quotedDatabaseIdentifier)")
+                }
+                try db.execute(sql: "UPDATE sync_state SET last_version = 0")
+            }
+            try db.execute(sql: "UPDATE sync_state SET owner_id = ?", arguments: [owner])
+            return emptied
+        }
+    }
+
+    /// The user whose data this is; nil until the first sign-in.
+    public func owner() throws -> UUID? {
+        try writer.read { db in try UUID.fetchOne(db, sql: "SELECT owner_id FROM sync_state") }
+    }
+
+    /// Every table with the user's data or edits: all but GRDB's and SQLite's own and sync_state.
+    private static func dataTables(_ db: Database) throws -> [String] {
+        try String.fetchAll(
+            db,
+            sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
+                  AND name != 'sync_state'
+                """)
+    }
+
     // MARK: Sync (used by SyncEngine)
 
     /// Ask the server for the changes after this version.
