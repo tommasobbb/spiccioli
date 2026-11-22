@@ -3,12 +3,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Every account with its balance. Manual ones (cash, meal vouchers...) are created and edited
-/// here; banks are linked from the Banche tab, Satispay exports imported from here.
+/// here; banks are linked from the Banche tab, Satispay exports imported from here. "Esci" sits at
+/// the bottom until there is a settings screen.
 struct AccountsView: View {
     let model: AccountsModel
     let imports: SatispayImports
+    let auth: AuthModel
     @State private var adding = false
     @State private var pickingFile = false
+    @State private var signingOut = false
 
     var body: some View {
         NavigationStack {
@@ -30,8 +33,18 @@ struct AccountsView: View {
                         }
                     }
                 }
+                Section {
+                    Button("Esci", role: .destructive) { signingOut = true }
+                }
             }
             .navigationTitle("Conti")
+            .confirmationDialog("Uscire da questo dispositivo?", isPresented: $signingOut) {
+                Button("Esci", role: .destructive) { Task { await auth.signOut() } }
+            } message: {
+                Text(
+                    "Il codice smette di funzionare: per rientrare ne serve uno nuovo. I dati restano."
+                )
+            }
             .navigationDestination(for: UUID.self) { id in
                 AccountDetailView(model: model, id: id)
             }

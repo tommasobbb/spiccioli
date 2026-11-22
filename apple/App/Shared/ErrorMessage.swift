@@ -7,6 +7,8 @@ extension APIError {
         switch self {
         case .unreachable:
             "Server non raggiungibile. È acceso? (make api)"
+        case .server(401, _):
+            "Il server non accetta più il codice di accesso."
         case .server(429, _):
             "La banca ha raggiunto il limite di accessi: riprova più tardi."
         case .server(let status, let code):
