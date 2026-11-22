@@ -96,6 +96,19 @@ def test_the_same_pair_of_another_kind_is_another_no(db: Session, user: User) ->
     }
 
 
+def test_a_no_to_a_refund_names_the_expense_split(db: Session, user: User) -> None:
+    account = bank_account(db, user)
+    back = from_bank(db, user, account, "25.00")
+    [dinner] = from_bank(db, user, account, "-100.00").splits
+    a, b = sorted([back.id, dinner.id], key=lambda u: u.int)
+
+    [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.REFUND))
+
+    assert result.outcome is Outcome.APPLIED
+    [no] = dismissed(db, user)
+    assert (no.kind, no.a, no.b) == (SuggestionKind.REFUND, a, b)
+
+
 def test_a_pair_out_of_order_is_refused(db: Session, user: User) -> None:
     account = bank_account(db, user)
     a, b = pair(from_bank(db, user, account), from_bank(db, user, account))
