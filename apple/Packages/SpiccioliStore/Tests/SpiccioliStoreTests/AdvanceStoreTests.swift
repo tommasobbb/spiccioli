@@ -62,6 +62,19 @@ struct AdvanceStoreTests {
         #expect(queued == [divided, refund.splits])
     }
 
+    @Test func aRefundMatchedForMoreThanItIsIsRefused() throws {
+        let store = try LocalStore.inMemory()
+        let (dinner, refund) = dinnerAndRefund(advance: nil)
+        try store.apply(page(1, [dinner, refund]))
+        var tooMuch = refund.splits
+        tooMuch[0].allocations[0].amount = eur("1.21")
+
+        #expect(throws: StoreError.invalidAdvance(.allocationsExceedRefund)) {
+            try store.replaceSplits(tooMuch, movementID: refund.id)
+        }
+        #expect(try store.pendingEditCount() == 0)
+    }
+
     @Test func aDeletedMovementTakesItsAllocationsWithIt() throws {
         let store = try LocalStore.inMemory()
         let (dinner, refund) = dinnerAndRefund(advance: Advance(mode: .equalSplit(parts: 4)))

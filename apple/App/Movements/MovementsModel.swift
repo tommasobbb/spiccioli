@@ -285,6 +285,20 @@ extension SplitEditError {
         case .transfer(.moreThanOne): "Solo una parte può dire verso quale conto."
         case .transfer(.sameAccount): "Un giroconto va verso un altro conto."
         case .transfer(.notATransfer): "Solo un giroconto dice verso quale conto."
+        case .advance(let error): error.message
+        }
+    }
+}
+
+extension AdvanceError {
+    var message: String {
+        switch self {
+        case .notOnExpense: "Solo una spesa si paga anche per altri."
+        case .tooFewParts: "Dividi per almeno 2."
+        case .myPartOutOfRange: "La mia parte va da zero a quanto ho pagato."
+        case .allocationsNotOnRefund: "Solo un rimborso si abbina a una spesa."
+        case .badAllocation: "Ogni spesa abbinata ha un importo più grande di zero."
+        case .allocationsExceedRefund: "Gli importi abbinati superano il rimborso."
         }
     }
 }

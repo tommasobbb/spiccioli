@@ -2,9 +2,13 @@ import Foundation
 
 // The summary (Riepilogo): where the money went in a month. Statistics read the meaning, not the
 // facts (rule 4), so they sum splits, not movements, in the base currency:
-// - expense: spending in its category;
-// - refund: lowers the spending of its category in its month. Refunds are not matched to
-//   expenses yet (`RefundAllocation`), and an unmatched refund counts exactly like this;
+// - expense: my share of it (`Advances`, rule 5) is spending in its category, in its month: a
+//   100 € dinner divided by 4 counts 25 €. If more came back than I paid, the excess is income.
+//   An open "I don't know yet" counts what is left after the refunds so far, and makes its
+//   month provisional;
+// - refund: the part matched to expenses lowers them, in their month and category (through my
+//   share above), so it does not count here. The rest (a return of something bought before the
+//   app) lowers the spending of the refund's category in its month;
 // - income: income;
 // - transfer: never, so the two halves of a transfer are not counted at all;
 // - not classified yet: on its own, so the totals never hide what is still to say.
@@ -22,14 +26,28 @@ public enum Summary {
         var income: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
+        var isProvisional = false
+        let advances = Advances(blocks)
         for block in counted(blocks, in: month) {
             var toClassify = false
             for split in block.splits {
-                let base = baseAmount(of: split, in: block.movement)
+                let base = Advances.baseAmount(of: split, in: block.movement)
+                let leaf = split.categoryID
                 switch split.kind {
-                case .expense, .refund:
-                    let leaf = split.categoryID
-                    spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -= base
+                case .expense:
+                    let share = advances.myShare(of: split, in: block.movement)
+                    if share > 0 {
+                        income += share
+                    } else {
+                        spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -=
+                            share
+                    }
+                    isProvisional = isProvisional || Advances.isProvisional(split)
+                case .refund:
+                    let unmatched = base - advances.matched(split)
+                    guard unmatched != 0 else { continue }
+                    spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -=
+                        unmatched
                 case .income:
                     income += base
                 case .transfer:
@@ -55,26 +73,47 @@ public enum Summary {
             month: month, expenses: sorted(expenses, in: categories),
             totalExpenses: money(totalExpenses), totalIncome: money(income),
             net: money(income - totalExpenses), unclassified: money(unclassified),
-            unclassifiedMovements: unclassifiedMovements)
+            unclassifiedMovements: unclassifiedMovements, isProvisional: isProvisional)
     }
 
     /// The movements behind one line of the summary: those with spending or refunds in
     /// `categoryID` (nil: "no category") or in its subcategories, each with how much it counts
-    /// there. Newest first.
+    /// there (my share) and how much it was. A refund all matched to expenses counts in their
+    /// month, not here. Newest first.
     public static func lines(
         of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
         categories: CategoryTree, baseCurrency: String
     ) -> [SummaryLine] {
-        counted(blocks, in: month).compactMap { block -> SummaryLine? in
-            let splits = block.splits.filter {
-                ($0.kind == .expense || $0.kind == .refund)
-                    && ($0.categoryID == categoryID
-                        || (categoryID != nil
-                            && root(of: $0.categoryID, in: categories) == categoryID))
+        let advances = Advances(blocks)
+        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
+        return counted(blocks, in: month).compactMap { block -> SummaryLine? in
+            var spent: Decimal = 0
+            var paid: Decimal = 0
+            var isProvisional = false
+            var counts = false
+            for split in block.splits
+            where split.categoryID == categoryID
+                || (categoryID != nil && root(of: split.categoryID, in: categories) == categoryID)
+            {
+                let base = Advances.baseAmount(of: split, in: block.movement)
+                switch split.kind {
+                case .expense:
+                    spent -= min(0, advances.myShare(of: split, in: block.movement))
+                    isProvisional = isProvisional || Advances.isProvisional(split)
+                case .refund:
+                    let unmatched = base - advances.matched(split)
+                    guard unmatched != 0 else { continue }
+                    spent -= unmatched
+                case .income, .transfer, nil:
+                    continue
+                }
+                paid -= base
+                counts = true
             }
-            guard !splits.isEmpty else { return nil }
-            let spent = -splits.map { baseAmount(of: $0, in: block.movement) }.reduce(0, +)
-            return SummaryLine(block: block, amount: try! Money(spent, currency: baseCurrency))
+            guard counts else { return nil }
+            return SummaryLine(
+                block: block, amount: money(spent), paid: money(paid),
+                isProvisional: isProvisional)
         }
         .sorted {
             ($0.block.movement.date, $0.block.id.uuidString) > (
@@ -87,15 +126,6 @@ public enum Summary {
         -> [MovementBlock]
     {
         blocks.filter { $0.movement.mergedInto == nil && month.contains($0.movement.date) }
-    }
-
-    /// A split in the base currency: its share of the movement's `baseAmount`. On an account in
-    /// the base currency the two amounts are the same, so this is the split's own amount.
-    private static func baseAmount(of split: Split, in movement: Movement) -> Decimal {
-        let amount = movement.amount.amount
-        guard amount != 0 else { return 0 }
-        if movement.baseAmount.amount == amount { return split.amount.amount }
-        return split.amount.amount * movement.baseAmount.amount / amount
     }
 
     /// The top-level category a category adds up into. A category the tree does not know yet
@@ -134,6 +164,8 @@ public struct SpendingSummary: Hashable, Sendable {
     public let unclassified: Money
     /// How many movements still have a part to classify.
     public let unclassifiedMovements: Int
+    /// Some spending is an open "I don't know yet": the month may still change.
+    public let isProvisional: Bool
 }
 
 /// Spending in a category: expenses minus refunds, positive when money went out.
@@ -150,7 +182,13 @@ public struct CategoryTotal: Hashable, Sendable, Identifiable {
 /// A movement behind a line of the summary, and how much of it counts there.
 public struct SummaryLine: Hashable, Sendable, Identifiable {
     public let block: MovementBlock
+    /// What counts: my share ("25 €").
     public let amount: Money
+    /// What it was before refunds and advances ("of 100 €"): the same as `amount` for an
+    /// expense I paid only for me.
+    public let paid: Money
+    /// An open "I don't know yet": what counts may still change.
+    public let isProvisional: Bool
 
     public var id: UUID { block.id }
 }

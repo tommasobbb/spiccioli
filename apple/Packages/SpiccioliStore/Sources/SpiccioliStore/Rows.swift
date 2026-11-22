@@ -24,6 +24,7 @@ public enum StoreError: Error, Equatable, Sendable {
     case invalidAccount
     case invalidManualMovement(ManualMovementError)
     case invalidTransfer(TransferError)
+    case invalidAdvance(AdvanceError)
 }
 
 extension Row {

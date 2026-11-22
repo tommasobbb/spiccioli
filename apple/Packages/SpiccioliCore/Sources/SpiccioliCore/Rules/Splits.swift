@@ -19,6 +19,53 @@ extension Movement {
     }
 }
 
+/// Why an advance or a refund's allocations cannot be on a split. The server refuses the same
+/// (`advance_not_on_expense`, `bad_advance`, `allocation_not_on_refund`, `bad_allocation`,
+/// `allocations_exceed_refund`).
+public enum AdvanceError: Error, Equatable, Sendable {
+    case notOnExpense
+    /// Divided by fewer than 2.
+    case tooFewParts
+    /// My part below zero, or more than I paid.
+    case myPartOutOfRange
+    case allocationsNotOnRefund
+    /// Zero or less, or the same expense twice.
+    case badAllocation
+    case allocationsExceedRefund
+}
+
+extension Movement {
+    /// The advances and allocations of `splits` make sense: an advance only on an expense, with
+    /// at least 2 parts or a part between zero and what I paid; allocations only on a refund,
+    /// positive, one per expense, not more than the refund (in the base currency).
+    public func checkAdvances(_ splits: [Split]) throws(AdvanceError) {
+        for split in splits {
+            let base = Advances.baseAmount(of: split, in: self)
+            if let advance = split.advance {
+                guard split.kind == .expense else { throw .notOnExpense }
+                switch advance.mode {
+                case .equalSplit(let parts):
+                    guard parts >= 2 else { throw .tooFewParts }
+                case .myPart(let part):
+                    guard part.amount >= 0, part.amount <= abs(base) else {
+                        throw .myPartOutOfRange
+                    }
+                case .unknown:
+                    break
+                }
+            }
+            guard !split.allocations.isEmpty else { continue }
+            guard split.kind == .refund else { throw .allocationsNotOnRefund }
+            let targets = Set(split.allocations.map(\.expenseSplitID))
+            guard targets.count == split.allocations.count,
+                split.allocations.allSatisfy({ $0.amount.amount > 0 })
+            else { throw .badAllocation }
+            let total = split.allocations.reduce(Decimal.zero) { $0 + $1.amount.amount }
+            guard total <= abs(base) else { throw .allocationsExceedRefund }
+        }
+    }
+}
+
 /// Why the split editor cannot save the pieces as they are.
 public enum SplitEditError: Error, Equatable, Sendable {
     /// A generated half follows the movement it comes from: it is changed there.
@@ -30,6 +77,7 @@ public enum SplitEditError: Error, Equatable, Sendable {
     case categoryDoesNotFitKind
     case splits(SplitsError)
     case transfer(TransferError)
+    case advance(AdvanceError)
 }
 
 extension Movement {
@@ -83,6 +131,11 @@ extension MovementBlock {
             try movement.checkTransferAccounts(edited)
         } catch {
             throw .transfer(error)
+        }
+        do throws(AdvanceError) {
+            try movement.checkAdvances(edited)
+        } catch {
+            throw .advance(error)
         }
         return edited
     }

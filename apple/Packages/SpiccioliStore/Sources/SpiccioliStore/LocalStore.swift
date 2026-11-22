@@ -243,6 +243,11 @@ public final class LocalStore: Sendable {
         let visible = try writer.read { db in
             try Self.visibleBlocks(db).first { $0.id == movementID }
         }
+        do throws(AdvanceError) {
+            try visible?.movement.checkAdvances(splits)
+        } catch {
+            throw StoreError.invalidAdvance(error)
+        }
         if var typed = visible, typed.isEditableByHand {
             typed.splits = splits
             return try saveTypedMovement(typed)
