@@ -14,8 +14,11 @@ final class MovementsModel {
     /// Edits made on this device that the server does not have yet.
     private(set) var pendingEdits = 0
     private(set) var hasLoaded = false
+    /// What the advances and refunds of every movement mean (my share, settled...): computed
+    /// again each time the movements change.
+    private(set) var advances = Advances([])
     var message: String?
-    private let store: LocalStore
+    let store: LocalStore
     private let engine: SyncEngine
     private let client: SpiccioliClient
 
@@ -52,6 +55,7 @@ final class MovementsModel {
         do {
             for try await blocks in store.movementBlockUpdates() {
                 self.blocks = blocks
+                advances = Advances(blocks)
                 pendingEdits = (try? store.pendingEditCount()) ?? 0
                 hasLoaded = true
             }
@@ -244,7 +248,7 @@ final class MovementsModel {
     /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
     /// simply waits: the next sync sends it.
     @discardableResult
-    private func edit(_ change: () throws -> Void) -> Bool {
+    func edit(_ change: () throws -> Void) -> Bool {
         do {
             try change()
             try store.applyAutomations()

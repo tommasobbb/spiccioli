@@ -179,7 +179,7 @@ public struct Advances: Sendable {
 
     /// A split in the base currency: its share of the movement's `baseAmount`. On an account
     /// in the base currency the two amounts are the same, so this is the split's own amount.
-    static func baseAmount(of split: Split, in movement: Movement) -> Decimal {
+    public static func baseAmount(of split: Split, in movement: Movement) -> Decimal {
         let amount = movement.amount.amount
         guard amount != 0 else { return 0 }
         if movement.baseAmount.amount == amount { return split.amount.amount }

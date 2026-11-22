@@ -85,6 +85,7 @@ struct MovementDetailView: View {
                 generatedHalf(block)
             } else {
                 classification(of: block)
+                advanceSections(of: block)
                 Section {
                     Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
                         newRule = rules.draft(from: block)
@@ -216,6 +217,20 @@ struct MovementDetailView: View {
                 Button("Modifica le parti", systemImage: "square.split.2x1") {
                     splitting = SplitsDraft(block)
                 }
+            }
+        }
+    }
+
+    /// "Per altri" on every expense of the movement: paid for others too, and the refunds
+    /// that came back for it.
+    @ViewBuilder
+    private func advanceSections(of block: MovementBlock) -> some View {
+        let several = block.splits.count > 1
+        ForEach(Array(block.splits.enumerated()), id: \.element.id) { index, split in
+            if split.kind == .expense {
+                AdvanceSection(
+                    model: model, block: block, split: split,
+                    pieceName: several ? "Parte \(index + 1)" : nil)
             }
         }
     }
