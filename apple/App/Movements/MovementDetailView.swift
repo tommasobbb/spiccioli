@@ -232,13 +232,13 @@ struct MovementDetailView: View {
         }
     }
 
-    /// "Per altri" on every expense of the movement: paid for others too, and the refunds
-    /// that came back for it.
+    /// "Per altri" on every expense of money that went out: paid for others too, and the
+    /// refunds that came back for it.
     @ViewBuilder
     private func advanceSections(of block: MovementBlock) -> some View {
         let several = block.splits.count > 1
         ForEach(Array(block.splits.enumerated()), id: \.element.id) { index, split in
-            if split.kind == .expense {
+            if Advances.canPayForOthers(split) {
                 AdvanceSection(
                     model: model, block: block, split: split,
                     pieceName: several ? "Parte \(index + 1)" : nil)

@@ -105,6 +105,17 @@ struct AdvancesTests {
         #expect(closedStatus?.state == .closed)
     }
 
+    @Test func onlyMoneyThatWentOutCanBePaidForOthers() {
+        var cameIn = paid("75")
+        cameIn.kind = .expense
+        var income = paid("-10")
+        income.kind = .income
+
+        #expect(Advances.canPayForOthers(paid("-100")))
+        #expect(!Advances.canPayForOthers(cameIn))
+        #expect(!Advances.canPayForOthers(income))
+    }
+
     @Test func anExpenseWithNothingToSayHasNoStatus() {
         let plain = paid("-100")
 
