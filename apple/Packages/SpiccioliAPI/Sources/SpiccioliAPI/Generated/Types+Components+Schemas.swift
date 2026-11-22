@@ -721,6 +721,8 @@ extension Components {
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
                 case setTitle(Components.Schemas.SetTitleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UnmergeMovementsIn`.
+                case unmergeMovements(Components.Schemas.UnmergeMovementsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertAccountIn`.
                 case upsertAccount(Components.Schemas.UpsertAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
@@ -759,6 +761,8 @@ extension Components {
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
                         self = .setTitle(try .init(from: decoder))
+                    case "unmerge_movements":
+                        self = .unmergeMovements(try .init(from: decoder))
                     case "upsert_account":
                         self = .upsertAccount(try .init(from: decoder))
                     case "upsert_category":
@@ -796,6 +800,8 @@ extension Components {
                     case let .setReview(value):
                         try value.encode(to: encoder)
                     case let .setTitle(value):
+                        try value.encode(to: encoder)
+                    case let .unmergeMovements(value):
                         try value.encode(to: encoder)
                     case let .upsertAccount(value):
                         try value.encode(to: encoder)
@@ -853,6 +859,7 @@ extension Components {
             case typeNotManual = "type_not_manual"
             case unsupportedCurrency = "unsupported_currency"
             case notMergeable = "not_mergeable"
+            case notMerged = "not_merged"
             case badPair = "bad_pair"
             case notLinkable = "not_linkable"
             case alreadyLinked = "already_linked"
@@ -1452,6 +1459,49 @@ extension Components {
                 case deletedAt = "deleted_at"
             }
         }
+        /// On a movement another one was merged into: which one, and what I had typed.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedMerge`.
+        internal struct SyncedMerge: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedMerge/merged_id`.
+            internal var mergedId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMerge/date`.
+            internal var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMerge/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedMerge/counterparty`.
+            internal var counterparty: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedMerge/description`.
+            internal var description: Swift.String
+            /// Creates a new `SyncedMerge`.
+            ///
+            /// - Parameters:
+            ///   - mergedId:
+            ///   - date:
+            ///   - amount:
+            ///   - counterparty:
+            ///   - description:
+            internal init(
+                mergedId: Swift.String,
+                date: Swift.String,
+                amount: Swift.String,
+                counterparty: Swift.String? = nil,
+                description: Swift.String
+            ) {
+                self.mergedId = mergedId
+                self.date = date
+                self.amount = amount
+                self.counterparty = counterparty
+                self.description = description
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mergedId = "merged_id"
+                case date
+                case amount
+                case counterparty
+                case description
+            }
+        }
         /// A movement with all its live splits: they sync as one block (data model, rule 1).
         ///
         /// - Remark: Generated from `#/components/schemas/SyncedMovement`.
@@ -1494,6 +1544,10 @@ extension Components {
             internal var review: Components.Schemas.Review
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/merged_into`.
             internal var mergedInto: Swift.String?
+            /// Set on a survivor: what to separate it from (unmerge).
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedMovement/merge`.
+            internal var merge: Components.Schemas.SyncedMerge?
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/transfer_with`.
             internal var transferWith: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedMovement/created_at`.
@@ -1529,6 +1583,7 @@ extension Components {
             ///   - origin:
             ///   - review:
             ///   - mergedInto:
+            ///   - merge: Set on a survivor: what to separate it from (unmerge).
             ///   - transferWith:
             ///   - createdAt:
             ///   - splits:
@@ -1554,6 +1609,7 @@ extension Components {
                 origin: Components.Schemas.Origin,
                 review: Components.Schemas.Review,
                 mergedInto: Swift.String? = nil,
+                merge: Components.Schemas.SyncedMerge? = nil,
                 transferWith: Swift.String? = nil,
                 createdAt: Foundation.Date,
                 splits: [Components.Schemas.SyncedSplit],
@@ -1579,6 +1635,7 @@ extension Components {
                 self.origin = origin
                 self.review = review
                 self.mergedInto = mergedInto
+                self.merge = merge
                 self.transferWith = transferWith
                 self.createdAt = createdAt
                 self.splits = splits
@@ -1605,6 +1662,7 @@ extension Components {
                 case origin
                 case review
                 case mergedInto = "merged_into"
+                case merge
                 case transferWith = "transfer_with"
                 case createdAt = "created_at"
                 case splits
@@ -1767,6 +1825,66 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+            }
+        }
+        /// Separate two merged movements. The server puts the facts back; each gets its whole split
+        /// block (in the account's currency): the survivor's built on `base_splits_version`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn`.
+        internal struct UnmergeMovementsIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case unmergeMovements = "unmerge_movements"
+            }
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/type`.
+            internal var _type: Components.Schemas.UnmergeMovementsIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/survivor_id`.
+            internal var survivorId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/merged_id`.
+            internal var mergedId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/base_splits_version`.
+            internal var baseSplitsVersion: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/survivor_splits`.
+            internal var survivorSplits: [Components.Schemas.SplitIn]
+            /// - Remark: Generated from `#/components/schemas/UnmergeMovementsIn/merged_splits`.
+            internal var mergedSplits: [Components.Schemas.SplitIn]
+            /// Creates a new `UnmergeMovementsIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - survivorId:
+            ///   - mergedId:
+            ///   - baseSplitsVersion:
+            ///   - survivorSplits:
+            ///   - mergedSplits:
+            internal init(
+                _type: Components.Schemas.UnmergeMovementsIn._TypePayload,
+                id: Swift.String,
+                survivorId: Swift.String,
+                mergedId: Swift.String,
+                baseSplitsVersion: Swift.Int,
+                survivorSplits: [Components.Schemas.SplitIn],
+                mergedSplits: [Components.Schemas.SplitIn]
+            ) {
+                self._type = _type
+                self.id = id
+                self.survivorId = survivorId
+                self.mergedId = mergedId
+                self.baseSplitsVersion = baseSplitsVersion
+                self.survivorSplits = survivorSplits
+                self.mergedSplits = mergedSplits
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case survivorId = "survivor_id"
+                case mergedId = "merged_id"
+                case baseSplitsVersion = "base_splits_version"
+                case survivorSplits = "survivor_splits"
+                case mergedSplits = "merged_splits"
             }
         }
         /// A manual account, new or changed. Last writer wins; the type is fixed once created.

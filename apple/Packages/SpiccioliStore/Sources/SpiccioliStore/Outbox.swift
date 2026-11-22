@@ -117,6 +117,7 @@ enum Outbox {
         case deleteMovement = "delete_movement"
         case addBalanceSnapshot = "add_balance_snapshot"
         case mergeMovements = "merge_movements"
+        case unmergeMovements = "unmerge_movements"
         case dismissSuggestion = "dismiss_suggestion"
         case linkTransfer = "link_transfer"
 
@@ -134,6 +135,7 @@ enum Outbox {
             case .deleteMovement: self = .deleteMovement
             case .addBalanceSnapshot: self = .addBalanceSnapshot
             case .mergeMovements: self = .mergeMovements
+            case .unmergeMovements: self = .unmergeMovements
             case .dismissSuggestion: self = .dismissSuggestion
             case .linkTransfer: self = .linkTransfer
             }
@@ -177,6 +179,35 @@ enum Outbox {
         var suggestion: SuggestionPayload?
         /// A link: the other half (the first one is the target).
         var linkedWith: UUID?
+        /// An unmerge: the two movements as they will be, whole (the survivor is the target).
+        var survivor: BlockPayload?
+        var merged: BlockPayload?
+    }
+
+    /// A whole movement with its splits, any origin: for an unmerge, where the bank's facts
+    /// come back too.
+    private struct BlockPayload: Codable {
+        var id: UUID
+        var accountID: UUID
+        var sourceRecordID: UUID?
+        var date: String
+        var bookingDate: String?
+        var amount: String
+        var currency: String
+        var originalAmount: String?
+        var originalCurrency: String?
+        var baseAmount: String
+        var baseCurrency: String
+        var counterparty: String?
+        var description: String
+        var title: String?
+        var status: String
+        var origin: String
+        var review: String
+        var transferWith: UUID?
+        var createdAt: Date
+        var splits: [SplitPayload]
+        var splitsVersion: Int64
     }
 
     private struct SuggestionPayload: Codable {
@@ -293,6 +324,10 @@ enum Outbox {
                 currency: snapshot.amount.currency, observedAt: snapshot.observedAt)
         case .mergeMovements(_, let survivorID, _):
             payload.survivorID = survivorID
+        case .unmergeMovements(_, let survivor, let merged, let base):
+            payload.baseSplitsVersion = base
+            payload.survivor = blockPayload(survivor)
+            payload.merged = blockPayload(merged)
         case .dismissSuggestion(_, let dismissed):
             payload.suggestion = SuggestionPayload(
                 kind: dismissed.kind.rawValue, a: dismissed.a, b: dismissed.b)
@@ -398,6 +433,13 @@ enum Outbox {
                 throw StoreError.corrupt(column: "payload")
             }
             return .mergeMovements(id: id, survivorID: survivorID, mergedID: targetID)
+        case .unmergeMovements:
+            guard let base = payload.baseSplitsVersion, let survivor = payload.survivor,
+                let merged = payload.merged, survivor.id == targetID
+            else { throw StoreError.corrupt(column: "payload") }
+            return .unmergeMovements(
+                id: id, survivor: try block(from: survivor), merged: try block(from: merged),
+                baseSplitsVersion: base)
         case .dismissSuggestion:
             guard let suggestion = payload.suggestion,
                 let suggestionKind = SuggestionKind(rawValue: suggestion.kind)
@@ -410,6 +452,52 @@ enum Outbox {
             guard let b = payload.linkedWith else { throw StoreError.corrupt(column: "payload") }
             return .linkTransfer(id: id, a: targetID, b: b)
         }
+    }
+
+    private static func blockPayload(_ block: MovementBlock) -> BlockPayload {
+        let m = block.movement
+        return BlockPayload(
+            id: m.id, accountID: m.accountID, sourceRecordID: m.sourceRecordID, date: m.date.iso,
+            bookingDate: m.bookingDate?.iso, amount: text(m.amount.amount),
+            currency: m.amount.currency, originalAmount: m.originalAmount.map { text($0.amount) },
+            originalCurrency: m.originalAmount?.currency, baseAmount: text(m.baseAmount.amount),
+            baseCurrency: m.baseAmount.currency, counterparty: m.counterparty,
+            description: m.description, title: m.title, status: m.status.rawValue,
+            origin: m.origin.rawValue, review: m.review.rawValue, transferWith: m.transferWith,
+            createdAt: m.createdAt, splits: block.splits.map(splitPayload),
+            splitsVersion: block.splitsVersion)
+    }
+
+    private static func block(from p: BlockPayload) throws -> MovementBlock {
+        guard let date = try? CalendarDay(iso: p.date),
+            let amount = try? Money(parsing: p.amount, currency: p.currency),
+            let base = try? Money(parsing: p.baseAmount, currency: p.baseCurrency),
+            let status = MovementStatus(rawValue: p.status),
+            let origin = Origin(rawValue: p.origin), let review = Review(rawValue: p.review)
+        else { throw StoreError.corrupt(column: "payload") }
+        var bookingDate: CalendarDay?
+        if let day = p.bookingDate {
+            guard let parsed = try? CalendarDay(iso: day) else {
+                throw StoreError.corrupt(column: "payload")
+            }
+            bookingDate = parsed
+        }
+        var original: Money?
+        if let value = p.originalAmount, let currency = p.originalCurrency {
+            guard let parsed = try? Money(parsing: value, currency: currency) else {
+                throw StoreError.corrupt(column: "payload")
+            }
+            original = parsed
+        }
+        let movement = Movement(
+            id: p.id, accountID: p.accountID, sourceRecordID: p.sourceRecordID, date: date,
+            bookingDate: bookingDate, amount: amount, originalAmount: original, baseAmount: base,
+            counterparty: p.counterparty, description: p.description, title: p.title,
+            status: status, origin: origin, review: review, mergedInto: nil,
+            transferWith: p.transferWith, createdAt: p.createdAt)
+        return MovementBlock(
+            movement: movement, splits: try p.splits.map(split(from:)),
+            splitsVersion: p.splitsVersion)
     }
 
     private static func splitPayload(_ split: Split) -> SplitPayload {

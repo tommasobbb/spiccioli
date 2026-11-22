@@ -10,12 +10,17 @@ A row rewritten in the meantime gets a version above until and arrives with the 
 Pages are cut between versions, never inside one, so a movement and its splits (one block,
 one version) always arrive together. Deleted rows are included: devices remove them.
 
+A movement that another one was merged into also says what it is merged with and what I had
+typed (`MergedPart`): the device deleted the merged one, and needs both to separate them again.
+
 Pushing edits lives in push.py.
 """
 
+import datetime as dt
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, literal_column, select, union_all
@@ -47,6 +52,18 @@ _PAGED: tuple[type[SyncedMixin], ...] = (
 
 
 @dataclass(frozen=True, slots=True)
+class MergedPart:
+    """The last movement merged into a survivor, and the facts I had typed: those of the merged
+    one, or the ones the survivor kept when the source's facts replaced them."""
+
+    merged_id: UUID
+    date: dt.date
+    amount: Decimal
+    counterparty: str | None
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
 class ChangeSet:
     until: int  # pass it back as `since` next time
     has_more: bool
@@ -59,6 +76,7 @@ class ChangeSet:
     movements: list[Movement] = field(default_factory=list)
     splits: dict[UUID, list[Split]] = field(default_factory=dict)  # live splits per movement
     splits_version: dict[UUID, int] = field(default_factory=dict)  # per movement
+    merges: dict[UUID, MergedPart] = field(default_factory=dict)  # per survivor
 
 
 def pull_changes(session: Session, user: User, *, since: int, limit: int) -> ChangeSet:
@@ -90,6 +108,37 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         movements=movements,
         splits=_live_splits(session, movement_ids),
         splits_version=splits_versions(session, movement_ids),
+        merges=_merges(session, [m for m in movements if m.deleted_at is None]),
+    )
+
+
+def _merges(session: Session, survivors: list[Movement]) -> dict[UUID, MergedPart]:
+    if not survivors:
+        return {}
+    by_id = {m.id: m for m in survivors}
+    merges: dict[UUID, MergedPart] = {}
+    for merged in session.scalars(  # the latest merge last, so it wins
+        select(Movement)
+        .where(Movement.merged_into.in_(by_id))
+        .order_by(Movement.deleted_at, Movement.id)
+    ):
+        if merged.merged_into is not None:
+            merges[merged.merged_into] = _merged_part(by_id[merged.merged_into], merged)
+    return merges
+
+
+def _merged_part(survivor: Movement, merged: Movement) -> MergedPart:
+    typed = survivor.manual_facts
+    if typed is None:  # the source's movement survived: mine is the merged one, untouched
+        return MergedPart(
+            merged.id, merged.date, merged.amount, merged.counterparty, merged.description
+        )
+    return MergedPart(
+        merged.id,
+        dt.date.fromisoformat(typed["date"]),
+        Decimal(typed["amount"]),
+        typed["counterparty"],
+        typed["description"],
     )
 
 

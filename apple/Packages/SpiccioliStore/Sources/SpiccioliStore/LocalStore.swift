@@ -110,6 +110,10 @@ public final class LocalStore: Sendable {
                 }
                 blocks[survivorID] = Reconciliation.merged(survivor: survivor, other: merged)
                 blocks[mergedID] = merged.applying(mutation)
+            case .unmergeMovements(_, let survivor, let merged, _):
+                for whole in [survivor, merged] {  // the merged one is not in the tables
+                    blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
+                }
             default:
                 guard let movementID = mutation.movementID, let block = blocks[movementID] else {
                     continue
@@ -468,6 +472,19 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// Separates a movement from the one merged into it (`Unmerge`): both show at once, the
+    /// bank's in the Inbox, and the pair never merges again. A half on Cash follows, as after
+    /// any edit of splits.
+    public func unmerge(_ movementID: UUID) throws {
+        try writer.write { db in
+            guard let survivor = try Self.visibleBlocks(db).first(where: { $0.id == movementID }),
+                let mutations = Unmerge.mutations(separating: survivor, newID: { UUID.v7() })
+            else { throw StoreError.movementNotFound }
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+            try Self.applyTransfers(db)
+        }
+    }
+
     /// No to a suggestion: it goes away here at once, and on the other device after the sync.
     public func dismiss(_ suggestion: Suggestion) throws {
         try writer.write { db in
@@ -484,7 +501,8 @@ public final class LocalStore: Sendable {
     public func applyAutomations() throws -> Int {
         try writer.write { db in
             let merges = Reconciliation.mutations(
-                for: try Self.visibleBlocks(db), newID: { UUID.v7() })
+                for: try Self.visibleBlocks(db), dismissed: try Self.visibleDismissals(db),
+                newID: { UUID.v7() })
             for mutation in merges { try Outbox.enqueue(mutation, db) }
             let rules = try Self.applyRules(db)
             return merges.count + rules + (try Self.applyTransfers(db))
@@ -614,6 +632,14 @@ public final class LocalStore: Sendable {
                     for id in [a, b] {
                         try MovementBlock.fetchOne(db, id: id)?.applying(mutation).save(db)
                     }
+                    continue
+                case .unmergeMovements(_, var survivor, let merged, _):
+                    if let version = result.splitsVersion {
+                        survivor.splitsVersion = version
+                        try Outbox.rebaseSplits(movementID: survivor.id, onto: version, db)
+                    }
+                    try survivor.save(db)
+                    try merged.save(db)  // its block version comes with the next pull
                     continue
                 case .mergeMovements(_, let survivorID, let mergedID):
                     if let survivor = try MovementBlock.fetchOne(db, id: survivorID),

@@ -86,6 +86,12 @@ final class MovementsModel {
         edit { try store.dismiss(suggestion) }
     }
 
+    /// Separate: the two movements come back, mine with my meaning, the bank's in the Inbox,
+    /// and the app never merges them again.
+    func unmerge(_ id: UUID) {
+        edit { try store.unmerge(id) }
+    }
+
     /// Sends this device's edits and downloads what changed on the server.
     func syncNow() async {
         if let note = await syncNote(engine) { message = note }
