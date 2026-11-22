@@ -667,6 +667,14 @@
             "type": "string",
             "format": "date",
             "title": "Closed On"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/DebtorIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Debtors"
           }
         },
         "type": "object",
@@ -959,6 +967,28 @@
           "expired"
         ],
         "title": "ConsentStatus"
+      },
+      "DebtorIn": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "expected_share": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "examples": [
+              "-32.10"
+            ],
+            "title": "Expected Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id"
+        ],
+        "title": "DebtorIn"
       },
       "DeleteMovementIn": {
         "properties": {
@@ -1427,9 +1457,12 @@
           "more_than_one_transfer_account",
           "advance_not_on_expense",
           "bad_advance",
+          "bad_debtors",
           "allocation_not_on_refund",
           "bad_allocation",
           "allocations_exceed_refund",
+          "person_not_on_refund",
+          "person_not_found",
           "allocation_target_not_expense",
           "too_deep",
           "kind_changed",
@@ -1603,6 +1636,11 @@
             "type": "array",
             "maxItems": 100,
             "title": "Allocations"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
           }
         },
         "type": "object",
@@ -1770,11 +1808,20 @@
             "format": "date",
             "title": "Closed On",
             "description": "Set when I closed it by hand."
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedDebtor"
+            },
+            "type": "array",
+            "title": "Debtors",
+            "description": "Who owes me, in the order I listed them."
           }
         },
         "type": "object",
         "required": [
-          "mode"
+          "mode",
+          "debtors"
         ],
         "title": "SyncedAdvance",
         "description": "On an expense I paid for others too: what I said, never the expected amount."
@@ -1950,6 +1997,26 @@
         ],
         "title": "SyncedConnection",
         "description": "Public fields only: the bank session never leaves the server."
+      },
+      "SyncedDebtor": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "expected_share": {
+            "type": "string",
+            "title": "Expected Share",
+            "description": "Only when I wrote it: zero or more, in the base currency. Left out: an equal share, computed on the device."
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id"
+        ],
+        "title": "SyncedDebtor",
+        "description": "Someone who owes me part of an advance."
       },
       "SyncedDismissedSuggestion": {
         "properties": {
@@ -2303,6 +2370,12 @@
           "advance": {
             "$ref": "#/components/schemas/SyncedAdvance",
             "description": "Only on an expense I paid for others too."
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id",
+            "description": "Only on a refund: who sent it."
           },
           "allocations": {
             "items": {

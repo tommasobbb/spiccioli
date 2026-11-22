@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from spiccioli.db.base import SyncedMixin
 from spiccioli.db.models import (
     Account,
+    AdvanceDebtor,
     BalanceSnapshot,
     Category,
     Connection,
@@ -82,6 +83,8 @@ class ChangeSet:
     splits: dict[UUID, list[Split]] = field(default_factory=dict)  # live splits per movement
     # Live allocations per refund split: they travel inside it.
     allocations: dict[UUID, list[RefundAllocation]] = field(default_factory=dict)
+    # Live debtors per expense split, in the order I listed them: they travel inside it.
+    debtors: dict[UUID, list[AdvanceDebtor]] = field(default_factory=dict)
     splits_version: dict[UUID, int] = field(default_factory=dict)  # per movement
     merges: dict[UUID, MergedPart] = field(default_factory=dict)  # per survivor
 
@@ -104,6 +107,7 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
     movements = changed(Movement)
     movement_ids = [m.id for m in movements]
     splits = _live_splits(session, movement_ids)
+    split_ids = [s.id for ss in splits.values() for s in ss]
     return ChangeSet(
         until=until,
         has_more=until < head,
@@ -116,7 +120,8 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         dismissed_suggestions=changed(DismissedSuggestion),
         movements=movements,
         splits=splits,
-        allocations=_live_allocations(session, [s.id for ss in splits.values() for s in ss]),
+        allocations=_live_allocations(session, split_ids),
+        debtors=_live_debtors(session, split_ids),
         splits_version=splits_versions(session, movement_ids),
         merges=_merges(session, [m for m in movements if m.deleted_at is None]),
     )
@@ -207,6 +212,19 @@ def _live_allocations(
     ):
         allocations[allocation.refund_split_id].append(allocation)
     return allocations
+
+
+def _live_debtors(session: Session, split_ids: list[UUID]) -> dict[UUID, list[AdvanceDebtor]]:
+    debtors: dict[UUID, list[AdvanceDebtor]] = defaultdict(list)
+    if not split_ids:
+        return debtors
+    for debtor in session.scalars(
+        select(AdvanceDebtor)
+        .where(AdvanceDebtor.split_id.in_(split_ids), AdvanceDebtor.deleted_at.is_(None))
+        .order_by(AdvanceDebtor.position, AdvanceDebtor.id)
+    ):
+        debtors[debtor.split_id].append(debtor)
+    return debtors
 
 
 def splits_versions(session: Session, movement_ids: Sequence[UUID]) -> dict[UUID, int]:

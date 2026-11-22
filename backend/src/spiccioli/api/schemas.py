@@ -187,6 +187,16 @@ class SyncedPerson(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedDebtor(BaseModel):
+    """Someone who owes me part of an advance."""
+
+    person_id: UUID
+    expected_share: str | None = Field(
+        description="Only when I wrote it: zero or more, in the base currency. Left out: an "
+        "equal share, computed on the device."
+    )
+
+
 class SyncedAdvance(BaseModel):
     """On an expense I paid for others too: what I said, never the expected amount."""
 
@@ -194,6 +204,7 @@ class SyncedAdvance(BaseModel):
     parts: int | None = Field(description="Only for `equal_split`: how many, me included.")
     my_part: str | None = Field(description="Only for `my_part`: positive, in the base currency.")
     closed_on: dt.date | None = Field(description="Set when I closed it by hand.")
+    debtors: list[SyncedDebtor] = Field(description="Who owes me, in the order I listed them.")
 
 
 class SyncedAllocation(BaseModel):
@@ -212,6 +223,7 @@ class SyncedSplit(BaseModel):
     category_id: UUID | None
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
     advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
+    person_id: UUID | None = Field(description="Only on a refund: who sent it.")
     allocations: list[SyncedAllocation] = Field(
         description="Only on a refund: the expenses it pays back."
     )
@@ -293,11 +305,17 @@ class SetReviewIn(BaseModel):
     review: Review
 
 
+class DebtorIn(BaseModel):
+    person_id: UUID
+    expected_share: AmountIn | None = None  # left out: an equal share, computed on the device
+
+
 class AdvanceIn(BaseModel):
     mode: AdvanceMode
     parts: int | None = Field(default=None, ge=2, le=1000)  # only for equal_split
     my_part: AmountIn | None = None  # only for my_part: positive, in the base currency
     closed_on: dt.date | None = None  # set when I close it by hand
+    debtors: list[DebtorIn] = Field(default_factory=list, max_length=100)  # who owes me
 
 
 class AllocationIn(BaseModel):
@@ -315,6 +333,7 @@ class SplitIn(BaseModel):
     advance: AdvanceIn | None = None  # only on an expense I paid for others too
     # Only on a refund: the expenses it pays back. Left out = none.
     allocations: list[AllocationIn] = Field(default_factory=list, max_length=100)
+    person_id: UUID | None = None  # only on a refund: who sent it
 
 
 class ReplaceSplitsIn(BaseModel):

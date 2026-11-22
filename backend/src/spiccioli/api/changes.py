@@ -12,6 +12,7 @@ from spiccioli.api.schemas import (
     AdvanceIn,
     AllocationIn,
     ChangesOut,
+    DebtorIn,
     DeleteMovementIn,
     DeleteRuleIn,
     DismissSuggestionIn,
@@ -30,6 +31,7 @@ from spiccioli.api.schemas import (
     SyncedBalance,
     SyncedCategory,
     SyncedConnection,
+    SyncedDebtor,
     SyncedDismissedSuggestion,
     SyncedMerge,
     SyncedMovement,
@@ -48,6 +50,7 @@ from spiccioli.api.schemas import (
 )
 from spiccioli.db.models import (
     Account,
+    AdvanceDebtor,
     BalanceSnapshot,
     Category,
     Connection,
@@ -58,7 +61,7 @@ from spiccioli.db.models import (
     Rule,
     Split,
 )
-from spiccioli.domain.advances import Advance, Allocation
+from spiccioli.domain.advances import Advance, Allocation, Debtor
 from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
@@ -115,6 +118,7 @@ def get_changes(
                 user.base_currency,
                 changes.merges.get(m.id),
                 changes.allocations,
+                changes.debtors,
             )
             for m in changes.movements
         ],
@@ -223,13 +227,19 @@ def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
             s.transfer_account_id,
             _advance_in(s.advance) if s.advance is not None else None,
             tuple(_allocation_in(a) for a in s.allocations),
+            s.person_id,
         )
         for s in splits
     )
 
 
 def _advance_in(a: AdvanceIn) -> Advance:
-    return Advance(a.mode, a.parts, _decimal(a.my_part), a.closed_on)
+    debtors = tuple(_debtor_in(d) for d in a.debtors)
+    return Advance(a.mode, a.parts, _decimal(a.my_part), a.closed_on, debtors)
+
+
+def _debtor_in(d: DebtorIn) -> Debtor:
+    return Debtor(d.person_id, _decimal(d.expected_share))
 
 
 def _allocation_in(a: AllocationIn) -> Allocation:
@@ -240,7 +250,7 @@ def _allocation_out(a: RefundAllocation) -> SyncedAllocation:
     return SyncedAllocation(expense_split_id=a.expense_split_id, amount=amount_str(a.amount))
 
 
-def _advance_out(s: Split) -> SyncedAdvance | None:
+def _advance_out(s: Split, debtors: list[AdvanceDebtor]) -> SyncedAdvance | None:
     if s.advance_mode is None:
         return None
     return SyncedAdvance(
@@ -248,6 +258,10 @@ def _advance_out(s: Split) -> SyncedAdvance | None:
         parts=s.advance_parts,
         my_part=_optional_amount(s.advance_my_part),
         closed_on=s.advance_closed_on,
+        debtors=[
+            SyncedDebtor(person_id=d.person_id, expected_share=_optional_amount(d.expected_share))
+            for d in debtors
+        ],
     )
 
 
@@ -349,6 +363,7 @@ def _movement(
     base_currency: str,
     merge: MergedPart | None,
     allocations: dict[UUID, list[RefundAllocation]],
+    debtors: dict[UUID, list[AdvanceDebtor]],
 ) -> SyncedMovement:
     return SyncedMovement(
         id=m.id,
@@ -381,8 +396,9 @@ def _movement(
                 classified_by=s.classified_by,
                 category_id=s.category_id,
                 transfer_account_id=s.transfer_account_id,
-                advance=_advance_out(s),
+                advance=_advance_out(s, debtors.get(s.id, [])),
                 allocations=[_allocation_out(a) for a in allocations.get(s.id, [])],
+                person_id=s.person_id,
             )
             for s in splits
         ],

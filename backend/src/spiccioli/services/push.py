@@ -16,9 +16,23 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Account, Category, Movement, RefundAllocation, Split, User
+from spiccioli.db.models import (
+    Account,
+    AdvanceDebtor,
+    Category,
+    Movement,
+    RefundAllocation,
+    Split,
+    User,
+)
 from spiccioli.domain.account import Feed
-from spiccioli.domain.advances import Advance, Allocation, check_advance, check_allocations
+from spiccioli.domain.advances import (
+    Advance,
+    Allocation,
+    Debtor,
+    check_advance,
+    check_allocations,
+)
 from spiccioli.domain.categories import CategoryNode, check_category, clean_name
 from spiccioli.domain.errors import CurrencyMismatchError, SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
@@ -58,7 +72,7 @@ from spiccioli.services.mutations import (
     UpsertPerson,
     UpsertRule,
 )
-from spiccioli.services.people import upsert_person
+from spiccioli.services.people import live_person_ids, upsert_person
 from spiccioli.services.rules import delete_rule, upsert_rule
 from spiccioli.services.suggestions import dismiss_suggestion, link_transfer, unlink_transfer
 
@@ -157,7 +171,8 @@ class _Batch:
         cannot: built on a block that changed since (conflict), or not adding up to `amount`,
         or pointing to splits of another movement, to categories or accounts that are gone, or
         with an advance that is not on an expense or makes no sense, or matching a refund to
-        something that is not an expense of mine, or to the wrong transfer accounts (rejected).
+        something that is not an expense of mine, or naming people that are not mine, or to the
+        wrong transfer accounts (rejected).
         `base_ratio` turns an amount of the movement into the base currency, where allocations
         are."""
         if movement_id not in self.base_versions:
@@ -179,9 +194,16 @@ class _Batch:
             advance_problem = check_advance(d.kind, d.advance) if d.advance else None
             if advance_problem is not None:
                 return Outcome.REJECTED, Rejection(advance_problem.value)
-            allocation_problem = check_allocations(d.kind, d.amount * base_ratio, d.allocations)
+            allocation_problem = check_allocations(
+                d.kind, d.amount * base_ratio, d.allocations, d.person_id
+            )
             if allocation_problem is not None:
                 return Outcome.REJECTED, Rejection(allocation_problem.value)
+        people = {d.person_id for d in drafts if d.person_id is not None} | {
+            debtor.person_id for d in drafts if d.advance for debtor in d.advance.debtors
+        }
+        if live_person_ids(self.session, self.user, people) != people:
+            return Outcome.REJECTED, Rejection.PERSON_NOT_FOUND
         targets_paid_back = {a.expense_split_id for d in drafts for a in d.allocations}
         if not self._live_expenses(targets_paid_back):
             return Outcome.REJECTED, Rejection.ALLOCATION_TARGET_NOT_EXPENSE
@@ -214,11 +236,34 @@ class _Batch:
             split.classified_by = draft.classified_by
             split.category_id = draft.category_id
             split.transfer_account_id = draft.transfer_account_id
+            split.person_id = draft.person_id
             _write_advance(split, draft.advance)
+            self._write_debtors(split, draft.advance.debtors if draft.advance else ())
             self._write_allocations(split, draft.allocations)
         for removed in current.values():
             removed.deleted_at = self.now
+            self._write_debtors(removed, ())
             self._write_allocations(removed, ())
+
+    def _write_debtors(self, expense: Split, debtors: Sequence[Debtor]) -> None:
+        """Like allocations: each person keeps their row, deleted when left out, back to life
+        when listed again."""
+        rows = {row.person_id: row for row in expense.debtors}
+        for position, debtor in enumerate(debtors):
+            row = rows.get(debtor.person_id)
+            if row is None:
+                row = AdvanceDebtor(user_id=self.user.id, split=expense, person_id=debtor.person_id)
+                self.session.add(row)
+            if row.position != position:
+                row.position = position
+            if row.expected_share != debtor.expected_share:
+                row.expected_share = debtor.expected_share
+            if row.deleted_at is not None:
+                row.deleted_at = None
+        wanted = {d.person_id for d in debtors}
+        for row in rows.values():
+            if row.person_id not in wanted and row.deleted_at is None:
+                row.deleted_at = self.now
 
     def _write_allocations(self, refund: Split, allocations: Sequence[Allocation]) -> None:
         """Each pair keeps its row: changed in place, deleted when left out, back to life when
@@ -525,6 +570,7 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.classified_by,
             split.category_id,
             split.transfer_account_id,
+            split.person_id,
             _advance(split) if isinstance(split, Split) else split.advance,
             _allocations(split) if isinstance(split, Split) else frozenset(split.allocations),
         )
@@ -536,8 +582,22 @@ def _advance(split: Split) -> Advance | None:
     if split.advance_mode is None:
         return None
     return Advance(
-        split.advance_mode, split.advance_parts, split.advance_my_part, split.advance_closed_on
+        split.advance_mode,
+        split.advance_parts,
+        split.advance_my_part,
+        split.advance_closed_on,
+        live_debtors(split),
     )
+
+
+def live_debtors(split: Split) -> tuple[Debtor, ...]:
+    """Who owes me on this split, in the order I listed them."""
+    rows = sorted((row for row in split.debtors if row.deleted_at is None), key=_position)
+    return tuple(Debtor(row.person_id, row.expected_share) for row in rows)
+
+
+def _position(row: AdvanceDebtor) -> int:
+    return row.position
 
 
 def _allocations(split: Split) -> frozenset[Allocation]:
