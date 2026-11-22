@@ -15,6 +15,7 @@ struct MovementDetailView: View {
     @State private var splitting: SplitsDraft?
     @State private var confirmingUnmerge = false
     @State private var confirmingUnlink = false
+    @State private var matching: RefundMatch?
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -85,6 +86,10 @@ struct MovementDetailView: View {
                 generatedHalf(block)
             } else {
                 classification(of: block)
+                advanceSections(of: block)
+                if let refund = block.refundSplit {
+                    refundSection(block, refund)
+                }
                 Section {
                     Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
                         newRule = rules.draft(from: block)
@@ -112,6 +117,13 @@ struct MovementDetailView: View {
                 SplitEditorView(
                     model: model, categories: categories, accounts: accounts, block: block,
                     draft: draft)
+            }
+        }
+        .sheet(item: $matching) { match in
+            NavigationStack {
+                if let split = block.splits.first(where: { $0.id == match.splitID }) {
+                    RefundMatchView(model: model, block: block, split: split)
+                }
             }
         }
         .sheet(item: $newRule) { draft in
@@ -217,6 +229,54 @@ struct MovementDetailView: View {
                     splitting = SplitsDraft(block)
                 }
             }
+        }
+    }
+
+    /// "Per altri" on every expense of the movement: paid for others too, and the refunds
+    /// that came back for it.
+    @ViewBuilder
+    private func advanceSections(of block: MovementBlock) -> some View {
+        let several = block.splits.count > 1
+        ForEach(Array(block.splits.enumerated()), id: \.element.id) { index, split in
+            if split.kind == .expense {
+                AdvanceSection(
+                    model: model, block: block, split: split,
+                    pieceName: several ? "Parte \(index + 1)" : nil)
+            }
+        }
+    }
+
+    /// Money that came in: is it a refund, and of what? The expenses it pays back, each with
+    /// its amount, and the way to match it (again).
+    private func refundSection(_ block: MovementBlock, _ refund: Split) -> some View {
+        Section {
+            ForEach(refund.allocations, id: \.expenseSplitID) { allocation in
+                if let (expense, _) = model.expense(of: allocation) {
+                    NavigationLink(value: expense.id) {
+                        LabeledContent {
+                            MoneyText(money: allocation.amount)
+                        } label: {
+                            Text("Paga indietro: \(expense.movement.displayTitle)")
+                            Text(
+                                expense.movement.date.startOfDay().formatted(
+                                    date: .abbreviated, time: .omitted))
+                        }
+                    }
+                } else {
+                    LabeledContent("Una spesa che non c'è più") {
+                        MoneyText(money: allocation.amount)
+                    }
+                }
+            }
+            Button(
+                refund.allocations.isEmpty ? "È un rimborso? Di cosa?" : "Cambia l'abbinamento",
+                systemImage: "arrow.uturn.backward.circle"
+            ) {
+                model.message = nil
+                matching = RefundMatch(movementID: block.id, splitID: refund.id)
+            }
+        } header: {
+            Text("Rimborso")
         }
     }
 

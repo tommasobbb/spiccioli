@@ -77,6 +77,8 @@ extension MovementBlock {
         split.kind = kind
         split.categoryID = category?.id
         split.transferAccountID = kind == .transfer ? transferAccountID : nil
+        if kind != .expense { split.advance = nil }  // an advance is only on an expense
+        if kind != .refund { split.allocations = [] }  // allocations only on a refund
         split.classifiedBy = .user
         try split.checkCategory(category)
         return [split]

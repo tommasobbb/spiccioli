@@ -2,12 +2,15 @@
 
 from decimal import Decimal
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query
 
 from spiccioli.api.deps import NowDep, SessionDep, UserDep
 from spiccioli.api.schemas import (
     AddBalanceSnapshotIn,
+    AdvanceIn,
+    AllocationIn,
     ChangesOut,
     DeleteMovementIn,
     DeleteRuleIn,
@@ -22,6 +25,8 @@ from spiccioli.api.schemas import (
     SetTitleIn,
     SplitIn,
     SyncedAccount,
+    SyncedAdvance,
+    SyncedAllocation,
     SyncedBalance,
     SyncedCategory,
     SyncedConnection,
@@ -46,9 +51,11 @@ from spiccioli.db.models import (
     Connection,
     DismissedSuggestion,
     Movement,
+    RefundAllocation,
     Rule,
     Split,
 )
+from spiccioli.domain.advances import Advance, Allocation
 from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
@@ -102,6 +109,7 @@ def get_changes(
                 changes.splits_version.get(m.id, 0),
                 user.base_currency,
                 changes.merges.get(m.id),
+                changes.allocations,
             )
             for m in changes.movements
         ],
@@ -200,9 +208,39 @@ def _mutation(m: MutationIn) -> Mutation:
 def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
     return tuple(
         SplitDraft(
-            s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id, s.transfer_account_id
+            s.id,
+            Decimal(s.amount),
+            s.kind,
+            s.classified_by,
+            s.category_id,
+            s.transfer_account_id,
+            _advance_in(s.advance) if s.advance is not None else None,
+            tuple(_allocation_in(a) for a in s.allocations),
         )
         for s in splits
+    )
+
+
+def _advance_in(a: AdvanceIn) -> Advance:
+    return Advance(a.mode, a.parts, _decimal(a.my_part), a.closed_on)
+
+
+def _allocation_in(a: AllocationIn) -> Allocation:
+    return Allocation(a.expense_split_id, Decimal(a.amount))
+
+
+def _allocation_out(a: RefundAllocation) -> SyncedAllocation:
+    return SyncedAllocation(expense_split_id=a.expense_split_id, amount=amount_str(a.amount))
+
+
+def _advance_out(s: Split) -> SyncedAdvance | None:
+    if s.advance_mode is None:
+        return None
+    return SyncedAdvance(
+        mode=s.advance_mode,
+        parts=s.advance_parts,
+        my_part=_optional_amount(s.advance_my_part),
+        closed_on=s.advance_closed_on,
     )
 
 
@@ -299,6 +337,7 @@ def _movement(
     splits_version: int,
     base_currency: str,
     merge: MergedPart | None,
+    allocations: dict[UUID, list[RefundAllocation]],
 ) -> SyncedMovement:
     return SyncedMovement(
         id=m.id,
@@ -331,6 +370,8 @@ def _movement(
                 classified_by=s.classified_by,
                 category_id=s.category_id,
                 transfer_account_id=s.transfer_account_id,
+                advance=_advance_out(s),
+                allocations=[_allocation_out(a) for a in allocations.get(s.id, [])],
             )
             for s in splits
         ],

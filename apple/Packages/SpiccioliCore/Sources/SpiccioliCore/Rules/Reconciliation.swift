@@ -40,12 +40,7 @@ public enum Reconciliation {
         ]
         var meaning = survivor
         if merged.isMine, !survivor.isMine {
-            meaning.splits = merged.splits.map { split in
-                Split(
-                    id: newID(), amount: split.amount, kind: split.kind,
-                    classifiedBy: split.classifiedBy, categoryID: split.categoryID,
-                    transferAccountID: split.transferAccountID)
-            }
+            meaning.splits = merged.splits.map { $0.withID(newID()) }
         }
         let realigned = meaning.realigned(to: sourced.movement.amount)
         guard realigned.splits != survivor.splits else { return mutations }

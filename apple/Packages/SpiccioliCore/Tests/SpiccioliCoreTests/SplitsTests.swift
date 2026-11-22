@@ -124,6 +124,23 @@ struct SplitEditorTests {
             ).count == 1)
     }
 
+    @Test func anAdvanceStaysOnlyOnAnExpenseAndAllocationsOnlyOnARefund() throws {
+        let block = atm
+        let paidFor4 = Split(
+            id: block.splits[0].id, amount: eur("-200.00"), kind: .expense, classifiedBy: .user,
+            advance: Advance(mode: .equalSplit(parts: 4)),
+            allocations: [RefundAllocation(expenseSplitID: UUID(), amount: eur("10"))])
+        var nowAFee = paidFor4
+        nowAFee.kind = .transfer
+
+        let kept = try block.edited([paidFor4, split("-2.00")], categories: tree)
+        let dropped = try block.edited([nowAFee, split("-2.00")], categories: tree)
+
+        #expect(kept[0].advance == Advance(mode: .equalSplit(parts: 4)))
+        #expect(kept[0].allocations.isEmpty)
+        #expect(dropped[0].advance == nil)
+    }
+
     @Test func aPieceIDidNotTouchStaysAutomatic() throws {
         var block = atm
         block.splits = [

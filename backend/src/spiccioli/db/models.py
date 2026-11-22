@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -29,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from spiccioli.db.base import Base, OwnedMixin, SyncedMixin, TimestampedMixin, enum_column
 from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
+from spiccioli.domain.advances import AdvanceMode
 from spiccioli.domain.bank_row import RowStatus
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
@@ -217,10 +219,31 @@ class Category(SyncedMixin, Base):
 
 
 class Split(SyncedMixin, Base):
-    """What a piece of a movement means to me. Event, person... come with features."""
+    """What a piece of a movement means to me. Event, person... come with features.
+
+    An expense I paid for others too carries an advance (domain/advances.py): the four
+    `advance_*` columns, all null without one.
+    """
 
     __tablename__ = "splits"
-    __table_args__ = (Index("ix_splits_user_id_version", "user_id", "version"),)
+    __table_args__ = (
+        Index("ix_splits_user_id_version", "user_id", "version"),
+        CheckConstraint("advance_mode IS NULL OR kind = 'expense'", name="advance_only_on_expense"),
+        CheckConstraint(
+            "(advance_parts IS NULL) = (advance_mode IS DISTINCT FROM 'equal_split')"
+            " AND (advance_parts IS NULL OR advance_parts >= 2)",
+            name="advance_parts_with_equal_split",
+        ),
+        CheckConstraint(
+            "(advance_my_part IS NULL) = (advance_mode IS DISTINCT FROM 'my_part')"
+            " AND (advance_my_part IS NULL OR advance_my_part >= 0)",
+            name="advance_my_part_with_my_part",
+        ),
+        CheckConstraint(
+            "advance_closed_on IS NULL OR advance_mode IS NOT NULL",
+            name="advance_closed_on_with_advance",
+        ),
+    )
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
     amount: Mapped[Decimal] = mapped_column(AMOUNT)
@@ -232,8 +255,40 @@ class Split(SyncedMixin, Base):
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
     # A transfer's other account. Toward a manual account the Core generates the other half.
     transfer_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
+    advance_mode: Mapped[AdvanceMode | None] = mapped_column(
+        enum_column(AdvanceMode, "advance_mode")
+    )
+    advance_parts: Mapped[int | None] = mapped_column(Integer)  # only "divided by N"
+    advance_my_part: Mapped[Decimal | None] = mapped_column(AMOUNT)  # base currency, positive
+    advance_closed_on: Mapped[dt.date | None] = mapped_column(Date)  # closed by hand
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
+    # On a refund: the expenses it pays back. Deleted ones too (filter on `deleted_at`).
+    allocations: Mapped[list[RefundAllocation]] = relationship(
+        back_populates="refund_split", foreign_keys="RefundAllocation.refund_split_id"
+    )
+
+
+class RefundAllocation(SyncedMixin, Base):
+    """How much of a refund split pays back an expense split (abbinamento), in the base
+    currency. It travels inside its refund split, so writing one changes that split's block.
+    One row per pair: matched again after being removed, the same row comes back."""
+
+    __tablename__ = "refund_allocations"
+    __table_args__ = (
+        Index("ix_refund_allocations_user_id_version", "user_id", "version"),
+        UniqueConstraint("refund_split_id", "expense_split_id", name="uq_refund_allocations_pair"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+    refund_split_id: Mapped[UUID] = mapped_column(ForeignKey("splits.id"), index=True)
+    expense_split_id: Mapped[UUID] = mapped_column(ForeignKey("splits.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(AMOUNT)
+    currency: Mapped[str] = mapped_column(CURRENCY)  # the user's base currency
+
+    refund_split: Mapped[Split] = relationship(
+        back_populates="allocations", foreign_keys=[refund_split_id]
+    )
 
 
 class Rule(SyncedMixin, Base):

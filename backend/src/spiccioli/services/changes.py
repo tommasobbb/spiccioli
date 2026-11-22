@@ -8,7 +8,8 @@ the head first, then the rows in (since, until] with until <= head: nothing can 
 A row rewritten in the meantime gets a version above until and arrives with the next pull.
 
 Pages are cut between versions, never inside one, so a movement and its splits (one block,
-one version) always arrive together. Deleted rows are included: devices remove them.
+one version) always arrive together, a refund split with the expenses it pays back. Deleted
+rows are included: devices remove them.
 
 A movement that another one was merged into also says what it is merged with and what I had
 typed (`MergedPart`): the device deleted the merged one, and needs both to separate them again.
@@ -34,6 +35,7 @@ from spiccioli.db.models import (
     Connection,
     DismissedSuggestion,
     Movement,
+    RefundAllocation,
     Rule,
     Split,
     User,
@@ -75,6 +77,8 @@ class ChangeSet:
     dismissed_suggestions: list[DismissedSuggestion] = field(default_factory=list)
     movements: list[Movement] = field(default_factory=list)
     splits: dict[UUID, list[Split]] = field(default_factory=dict)  # live splits per movement
+    # Live allocations per refund split: they travel inside it.
+    allocations: dict[UUID, list[RefundAllocation]] = field(default_factory=dict)
     splits_version: dict[UUID, int] = field(default_factory=dict)  # per movement
     merges: dict[UUID, MergedPart] = field(default_factory=dict)  # per survivor
 
@@ -96,6 +100,7 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
 
     movements = changed(Movement)
     movement_ids = [m.id for m in movements]
+    splits = _live_splits(session, movement_ids)
     return ChangeSet(
         until=until,
         has_more=until < head,
@@ -106,7 +111,8 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         rules=changed(Rule),
         dismissed_suggestions=changed(DismissedSuggestion),
         movements=movements,
-        splits=_live_splits(session, movement_ids),
+        splits=splits,
+        allocations=_live_allocations(session, [s.id for ss in splits.values() for s in ss]),
         splits_version=splits_versions(session, movement_ids),
         merges=_merges(session, [m for m in movements if m.deleted_at is None]),
     )
@@ -179,6 +185,24 @@ def _live_splits(session: Session, movement_ids: list[UUID]) -> dict[UUID, list[
     ):
         splits[split.movement_id].append(split)
     return splits
+
+
+def _live_allocations(
+    session: Session, split_ids: list[UUID]
+) -> dict[UUID, list[RefundAllocation]]:
+    allocations: dict[UUID, list[RefundAllocation]] = defaultdict(list)
+    if not split_ids:
+        return allocations
+    for allocation in session.scalars(
+        select(RefundAllocation)
+        .where(
+            RefundAllocation.refund_split_id.in_(split_ids),
+            RefundAllocation.deleted_at.is_(None),
+        )
+        .order_by(RefundAllocation.created_at, RefundAllocation.id)
+    ):
+        allocations[allocation.refund_split_id].append(allocation)
+    return allocations
 
 
 def splits_versions(session: Session, movement_ids: Sequence[UUID]) -> dict[UUID, int]:

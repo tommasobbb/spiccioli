@@ -169,9 +169,9 @@ private let changesJSON = """
         "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "-30.00", "currency": "USD",
            "kind": "expense", "classified_by": "user",
-           "category_id": "019aa1c2-0000-7000-8000-0000000000e2"},
+           "category_id": "019aa1c2-0000-7000-8000-0000000000e2", "allocations": []},
           {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-2.10", "currency": "USD",
-           "kind": null, "classified_by": "user"}
+           "kind": null, "classified_by": "user", "allocations": []}
         ],
         "splits_version": 11, "version": 12, "deleted_at": null
       }, {
@@ -185,7 +185,8 @@ private let changesJSON = """
         "created_at": "2026-11-01T08:00:00Z", "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c3", "amount": "-5.00", "currency": "USD",
            "kind": "transfer", "classified_by": "user",
-           "transfer_account_id": "019aa1c2-0000-7000-8000-0000000000ab"}
+           "transfer_account_id": "019aa1c2-0000-7000-8000-0000000000ab",
+           "allocations": []}
         ], "splits_version": 0,
         "version": 12, "deleted_at": "2026-11-21T12:00:00Z"
       }]
@@ -581,5 +582,109 @@ struct SpiccioliClientSyncTests {
         await #expect(throws: APIError.self) {
             try await client(CannedTransport(status: 200, json: json)).push([])
         }
+    }
+}
+
+private let advancesJSON = """
+    {
+      "until": 3, "has_more": false, "connections": [], "accounts": [], "balances": [],
+      "categories": [], "rules": [], "dismissed_suggestions": [],
+      "movements": [{
+        "id": "019aa1c2-0000-7000-8000-000000000001",
+        "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "source_record_id": null, "date": "2026-11-20", "booking_date": "2026-11-20",
+        "amount": "75.00", "currency": "EUR", "original_amount": null, "original_currency": null,
+        "base_amount": "75.00", "base_currency": "EUR", "counterparty": "Marco",
+        "description": "", "title": null, "status": "booked", "origin": "source",
+        "review": "seen", "merged_into": null, "transfer_with": null,
+        "created_at": "2026-11-20T08:00:00Z", "splits": [
+          {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "75.00", "currency": "EUR",
+           "kind": "refund", "classified_by": "user", "advance": null,
+           "allocations": [
+             {"expense_split_id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "75.00"}
+           ]}
+        ], "splits_version": 3, "version": 3, "deleted_at": null
+      }, {
+        "id": "019aa1c2-0000-7000-8000-000000000002",
+        "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
+        "source_record_id": null, "date": "2026-10-30", "booking_date": "2026-10-30",
+        "amount": "-100.00", "currency": "EUR", "original_amount": null,
+        "original_currency": null, "base_amount": "-100.00", "base_currency": "EUR",
+        "counterparty": "Trattoria", "description": "", "title": null, "status": "booked",
+        "origin": "source", "review": "seen", "merged_into": null, "transfer_with": null,
+        "created_at": "2026-10-30T20:00:00Z", "splits": [
+          {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-100.00",
+           "currency": "EUR", "kind": "expense", "classified_by": "user",
+           "advance": {"mode": "equal_split", "parts": 4, "my_part": null,
+                       "closed_on": "2026-11-21"},
+           "allocations": []}
+        ], "splits_version": 2, "version": 3, "deleted_at": null
+      }]
+    }
+    """
+
+@Suite("SpiccioliClient advances and refunds")
+struct SpiccioliClientAdvanceTests {
+    @Test func anAdvanceAndARefundArriveWithTheirSplits() async throws {
+        let page = try await client(CannedTransport(status: 200, json: advancesJSON))
+            .changes(since: 0, limit: 500)
+
+        let refund = try #require(page.movements.first?.value.splits.first)
+        #expect(
+            refund.allocations == [
+                RefundAllocation(
+                    expenseSplitID: UUID(uuidString: "019aa1c2-0000-7000-8000-0000000000c2")!,
+                    amount: try Money(parsing: "75.00", currency: "EUR"))
+            ])
+        let dinner = try #require(page.movements.last?.value.splits.first)
+        #expect(
+            dinner.advance
+                == Advance(
+                    mode: .equalSplit(parts: 4), closedOn: try CalendarDay(iso: "2026-11-21"))
+        )
+        #expect(dinner.allocations.isEmpty)
+    }
+
+    @Test func anAdvanceAndAllocationsGoUpInsideTheirSplits() async throws {
+        let recorder = BodyRecorder()
+        let movementID = UUID()
+        let expenseID = UUID(uuidString: "019AA1C2-0000-7000-8000-0000000000C2")!
+        let dinner = Split(
+            id: UUID(), amount: try Money(parsing: "-100", currency: "EUR"), kind: .expense,
+            classifiedBy: .user,
+            advance: Advance(mode: .myPart(try Money(parsing: "25.5", currency: "EUR"))))
+        let refund = Split(
+            id: UUID(), amount: try Money(parsing: "75", currency: "EUR"), kind: .refund,
+            classifiedBy: .user,
+            allocations: [
+                RefundAllocation(
+                    expenseSplitID: expenseID, amount: try Money(parsing: "74.5", currency: "EUR"))
+            ])
+        let mutations: [Mutation] = [
+            .replaceSplits(
+                id: UUID(), movementID: movementID, baseSplitsVersion: 1, splits: [dinner]),
+            .replaceSplits(
+                id: UUID(), movementID: movementID, baseSplitsVersion: 1, splits: [refund]),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let first = try #require((sent[0]["splits"] as? [[String: Any]])?.first)
+        let advance = try #require(first["advance"] as? [String: Any])
+        #expect(advance["mode"] as? String == "my_part")
+        #expect(advance["my_part"] as? String == "25.5")
+        #expect(first["allocations"] == nil)
+        let second = try #require((sent[1]["splits"] as? [[String: Any]])?.first)
+        let allocations = try #require(second["allocations"] as? [[String: Any]])
+        #expect(
+            allocations.first?["expense_split_id"] as? String == expenseID.uuidString.lowercased())
+        #expect(allocations.first?["amount"] as? String == "74.5")
+        #expect(second["advance"] == nil)
     }
 }

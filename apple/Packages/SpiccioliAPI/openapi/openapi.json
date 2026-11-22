@@ -644,6 +644,69 @@
         "title": "AddBalanceSnapshotIn",
         "description": "A balance counted on a manual account."
       },
+      "AdvanceIn": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/AdvanceMode"
+          },
+          "parts": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 2.0,
+            "title": "Parts"
+          },
+          "my_part": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "examples": [
+              "-32.10"
+            ],
+            "title": "My Part"
+          },
+          "closed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Closed On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "AdvanceIn"
+      },
+      "AdvanceMode": {
+        "type": "string",
+        "enum": [
+          "equal_split",
+          "my_part",
+          "unknown"
+        ],
+        "title": "AdvanceMode"
+      },
+      "AllocationIn": {
+        "properties": {
+          "expense_split_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Expense Split Id"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "expense_split_id",
+          "amount"
+        ],
+        "title": "AllocationIn"
+      },
       "AuthorizationOut": {
         "properties": {
           "connection_id": {
@@ -1350,6 +1413,12 @@
           "transfer_account_not_a_transfer",
           "transfer_to_same_account",
           "more_than_one_transfer_account",
+          "advance_not_on_expense",
+          "bad_advance",
+          "allocation_not_on_refund",
+          "bad_allocation",
+          "allocations_exceed_refund",
+          "allocation_target_not_expense",
           "too_deep",
           "kind_changed",
           "kind_mismatch_parent",
@@ -1511,6 +1580,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Transfer Account Id"
+          },
+          "advance": {
+            "$ref": "#/components/schemas/AdvanceIn"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Allocations"
           }
         },
         "type": "object",
@@ -1657,6 +1737,56 @@
         ],
         "title": "SyncedAccount",
         "description": "An account the server created on its own (cash) has a `key` and, until renamed, no\n`name`: the device translates the name from the key."
+      },
+      "SyncedAdvance": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/AdvanceMode"
+          },
+          "parts": {
+            "type": "integer",
+            "title": "Parts",
+            "description": "Only for `equal_split`: how many, me included."
+          },
+          "my_part": {
+            "type": "string",
+            "title": "My Part",
+            "description": "Only for `my_part`: positive, in the base currency."
+          },
+          "closed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Closed On",
+            "description": "Set when I closed it by hand."
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "SyncedAdvance",
+        "description": "On an expense I paid for others too: what I said, never the expected amount."
+      },
+      "SyncedAllocation": {
+        "properties": {
+          "expense_split_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Expense Split Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Positive, in the base currency."
+          }
+        },
+        "type": "object",
+        "required": [
+          "expense_split_id",
+          "amount"
+        ],
+        "title": "SyncedAllocation",
+        "description": "How much of a refund split pays back an expense split."
       },
       "SyncedBalance": {
         "properties": {
@@ -2127,6 +2257,18 @@
             "format": "uuid",
             "title": "Transfer Account Id",
             "description": "Only for a transfer: the other account."
+          },
+          "advance": {
+            "$ref": "#/components/schemas/SyncedAdvance",
+            "description": "Only on an expense I paid for others too."
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedAllocation"
+            },
+            "type": "array",
+            "title": "Allocations",
+            "description": "Only on a refund: the expenses it pays back."
           }
         },
         "type": "object",
@@ -2134,7 +2276,8 @@
           "id",
           "amount",
           "currency",
-          "classified_by"
+          "classified_by",
+          "allocations"
         ],
         "title": "SyncedSplit"
       },

@@ -24,6 +24,7 @@ public enum StoreError: Error, Equatable, Sendable {
     case invalidAccount
     case invalidManualMovement(ManualMovementError)
     case invalidTransfer(TransferError)
+    case invalidAdvance(AdvanceError)
 }
 
 extension Row {
@@ -260,11 +261,107 @@ extension MergedPart {
 }
 
 extension Split {
-    init(row: Row) throws {
+    /// A split row, with the expenses it pays back if it is a refund.
+    init(row: Row, allocations: [RefundAllocation]) throws {
         self.init(
             id: try row.value("id"), amount: try row.money("amount", "currency"),
             kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"),
-            categoryID: row["category_id"], transferAccountID: row["transfer_account_id"])
+            categoryID: row["category_id"], transferAccountID: row["transfer_account_id"],
+            advance: try Advance(row: row), allocations: allocations)
+    }
+
+    func save(movementID: UUID, position: Int, _ db: Database) throws {
+        let mode: String? =
+            switch advance?.mode {
+            case .equalSplit: "equal_split"
+            case .myPart: "my_part"
+            case .unknown: "unknown"
+            case nil: nil
+            }
+        var parts: Int?
+        var myPart: Money?
+        switch advance?.mode {
+        case .equalSplit(let n): parts = n
+        case .myPart(let part): myPart = part
+        case .unknown, nil: break
+        }
+        try db.execute(
+            sql: """
+                INSERT INTO splits
+                (id, movement_id, position, amount, currency, kind, classified_by,
+                 category_id, transfer_account_id, advance_mode, advance_parts, advance_my_part,
+                 advance_currency, advance_closed_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                id, movementID, position, text(amount.amount), amount.currency, kind?.rawValue,
+                classifiedBy.rawValue, categoryID, transferAccountID, mode, parts,
+                myPart.map { text($0.amount) }, myPart?.currency, advance?.closedOn?.iso,
+            ])
+        for (position, allocation) in allocations.enumerated() {
+            try db.execute(
+                sql: """
+                    INSERT INTO refund_allocations
+                    (refund_split_id, position, expense_split_id, amount, currency)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                arguments: [
+                    id, position, allocation.expenseSplitID, text(allocation.amount.amount),
+                    allocation.amount.currency,
+                ])
+        }
+    }
+}
+
+extension Advance {
+    /// The advance columns of a split row; nil when it has none.
+    init?(row: Row) throws {
+        let mode: String? = row["advance_mode"]
+        let closedOn = try row.optionalDay("advance_closed_on")
+        switch mode {
+        case nil:
+            return nil
+        case "equal_split":
+            guard let parts: Int = row["advance_parts"] else {
+                throw StoreError.corrupt(column: "advance_parts")
+            }
+            self.init(mode: .equalSplit(parts: parts), closedOn: closedOn)
+        case "my_part":
+            self.init(
+                mode: .myPart(try row.money("advance_my_part", "advance_currency")),
+                closedOn: closedOn)
+        case "unknown":
+            self.init(mode: .unknown, closedOn: closedOn)
+        default:
+            throw StoreError.corrupt(column: "advance_mode")
+        }
+    }
+}
+
+extension RefundAllocation {
+    init(row: Row) throws {
+        self.init(
+            expenseSplitID: try row.value("expense_split_id"),
+            amount: try row.money("amount", "currency"))
+    }
+
+    /// The allocations of each refund split of `movementID` (of every movement when nil), in
+    /// order, by refund split.
+    static func fetchAll(_ db: Database, refundSplitsOf movementID: UUID? = nil) throws
+        -> [UUID: [RefundAllocation]]
+    {
+        var sql = "SELECT a.* FROM refund_allocations a"
+        var arguments: StatementArguments = []
+        if let movementID {
+            sql += " JOIN splits s ON s.id = a.refund_split_id WHERE s.movement_id = ?"
+            arguments = [movementID]
+        }
+        var allocations: [UUID: [RefundAllocation]] = [:]
+        for row in try Row.fetchAll(db, sql: sql + " ORDER BY a.position", arguments: arguments) {
+            allocations[try row.value("refund_split_id"), default: []].append(
+                try RefundAllocation(row: row))
+        }
+        return allocations
     }
 }
 
@@ -306,28 +403,20 @@ extension MovementBlock {
                 m.merge?.mergedID, m.merge?.date.iso, m.merge.map { text($0.amount.amount) },
                 m.merge?.counterparty, m.merge?.description,
             ])
+        // Their allocations go with them (foreign key, on delete cascade).
         try db.execute(sql: "DELETE FROM splits WHERE movement_id = ?", arguments: [m.id])
         for (position, split) in splits.enumerated() {
-            try db.execute(
-                sql: """
-                    INSERT INTO splits
-                    (id, movement_id, position, amount, currency, kind, classified_by,
-                     category_id, transfer_account_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                arguments: [
-                    split.id, m.id, position, text(split.amount.amount), split.amount.currency,
-                    split.kind?.rawValue, split.classifiedBy.rawValue, split.categoryID,
-                    split.transferAccountID,
-                ])
+            try split.save(movementID: m.id, position: position, db)
         }
     }
 
     /// Every stored block, newest payment first, as the server last sent them.
     static func fetchAll(_ db: Database) throws -> [MovementBlock] {
+        let allocations = try RefundAllocation.fetchAll(db)
         var splits: [UUID: [Split]] = [:]
         for row in try Row.fetchAll(db, sql: "SELECT * FROM splits ORDER BY position") {
-            splits[try row.value("movement_id"), default: []].append(try Split(row: row))
+            let split = try Split(row: row, allocations: allocations[try row.value("id")] ?? [])
+            splits[try row.value("movement_id"), default: []].append(split)
         }
         return try Row.fetchAll(db, sql: "SELECT * FROM movements ORDER BY date DESC, id DESC")
             .map { row in
@@ -343,9 +432,10 @@ extension MovementBlock {
             let row = try Row.fetchOne(
                 db, sql: "SELECT * FROM movements WHERE id = ?", arguments: [id])
         else { return nil }
+        let allocations = try RefundAllocation.fetchAll(db, refundSplitsOf: id)
         let splits = try Row.fetchAll(
             db, sql: "SELECT * FROM splits WHERE movement_id = ? ORDER BY position", arguments: [id]
-        ).map(Split.init(row:))
+        ).map { row in try Split(row: row, allocations: allocations[try row.value("id")] ?? []) }
         return MovementBlock(
             movement: try Movement(row: row), splits: splits,
             splitsVersion: try row.value("splits_version"))
