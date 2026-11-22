@@ -10,11 +10,12 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Money, CalendarDay, and the sync payloads (ChangePage, Mutation).
                           Rules/ = rule 1, applying a mutation, category tree rules and which
                           category fits a split; RuleEngine (classification rules, pure);
-                          advances and matching come here.
+                          Reconciliation (sure merges) and Suggestions (doubtful merges, transfer
+                          halves: asked, a "no" is a DismissedSuggestion); advances come here.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). An outbox row targets a movement, a
-                          category or a rule (target_kind, target_id). Money = TEXT amount + currency columns.
+                          category, a rule, an account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
                           runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.

@@ -12,6 +12,8 @@ struct TypedDraft: Identifiable, Equatable {
     var counterparty = ""
     var kind: SplitKind? = .expense
     var categoryID: UUID?
+    /// More than one: what it is gets changed with the split editor, not here.
+    var pieces = 1
 
     var id: UUID { editing ?? Self.newID }
     private static let newID = UUID()
@@ -25,6 +27,7 @@ struct TypedDraft: Identifiable, Equatable {
         isOutflow = block.movement.amount.isNegative
         amount = abs(block.movement.amount.amount).formatted(.number.grouping(.never))
         counterparty = block.movement.counterparty ?? ""
+        pieces = block.splits.count
         if block.splits.count == 1 {
             kind = block.splits[0].kind
             categoryID = block.splits[0].categoryID
@@ -64,22 +67,13 @@ struct TypedMovementView: View {
                     }
                 }
             }
-            Section("Cos'è") {
-                Picker("Natura", selection: $draft.kind) {
-                    ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
+            if draft.pieces > 1 {
+                Section("Cos'è") {
+                    Text("Diviso in \(draft.pieces) parti: si cambiano dal movimento.")
+                        .foregroundStyle(.secondary)
                 }
-                if let categoryKind = draft.kind?.categoryKind {
-                    NavigationLink {
-                        CategoryPicker(
-                            categories: categories, kind: categoryKind, selected: draft.categoryID
-                        ) { draft.categoryID = $0?.id }
-                    } label: {
-                        LabeledContent(
-                            "Categoria",
-                            value: categories.category(id: draft.categoryID)?.displayName
-                                ?? "Nessuna")
-                    }
-                }
+            } else {
+                whatItIs
             }
             if draft.editing != nil {
                 Section {
@@ -105,6 +99,25 @@ struct TypedMovementView: View {
                     {
                         dismiss()
                     }
+                }
+            }
+        }
+    }
+
+    private var whatItIs: some View {
+        Section("Cos'è") {
+            Picker("Natura", selection: $draft.kind) {
+                ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
+            }
+            if let categoryKind = draft.kind?.categoryKind {
+                NavigationLink {
+                    CategoryPicker(
+                        categories: categories, kind: categoryKind, selected: draft.categoryID
+                    ) { draft.categoryID = $0?.id }
+                } label: {
+                    LabeledContent(
+                        "Categoria",
+                        value: categories.category(id: draft.categoryID)?.displayName ?? "Nessuna")
                 }
             }
         }

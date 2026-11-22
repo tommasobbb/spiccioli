@@ -14,29 +14,41 @@ public enum Reconciliation {
     public static let maxDaysApart = 3
 
     /// The merges to make, as mutations: the survivor is the smaller id (rule 6), so every
-    /// device picks the same one. When the bank's movement survives and only the typed one
-    /// carries my meaning, that meaning moves over with a split block of its own.
+    /// device picks the same one.
     public static func mutations(for blocks: [MovementBlock], newID: () -> UUID) -> [Mutation] {
-        var mutations: [Mutation] = []
-        for (typed, sourced) in pairs(in: blocks) {
-            let (survivor, merged) =
-                typed.id.uuidString < sourced.id.uuidString ? (typed, sourced) : (sourced, typed)
-            mutations.append(
-                .mergeMovements(id: newID(), survivorID: survivor.id, mergedID: merged.id))
-            // The meaning survives with the movement (rule 6): when only the one going away
-            // carries my classification, it moves to the survivor as a block of its own.
-            if merged.isMine, !survivor.isMine {
-                let carried = merged.splits.map { split in
-                    Split(
-                        id: newID(), amount: split.amount, kind: split.kind,
-                        classifiedBy: split.classifiedBy, categoryID: split.categoryID,
-                        transferAccountID: split.transferAccountID)
-                }
-                mutations.append(
-                    .replaceSplits(
-                        id: newID(), movementID: survivor.id,
-                        baseSplitsVersion: survivor.splitsVersion, splits: carried))
+        pairs(in: blocks).flatMap { mutations(merging: $0.typed, with: $0.sourced, newID: newID) }
+    }
+
+    /// Merging a movement I typed with the source's one: the mark (`mergeMovements`), then the
+    /// meaning that survives. When only the typed one carries my classification, it moves to the
+    /// survivor; when the survivor is the typed one, it gets the source's amount from the server.
+    /// Either way the splits follow the source's amount (rule 1): a 30 € dinner that the bank
+    /// says was 33 € with the tip.
+    public static func mutations(
+        merging typed: MovementBlock, with sourced: MovementBlock, newID: () -> UUID
+    ) -> [Mutation] {
+        let (survivor, merged) =
+            typed.id.uuidString < sourced.id.uuidString ? (typed, sourced) : (sourced, typed)
+        var mutations: [Mutation] = [
+            .mergeMovements(id: newID(), survivorID: survivor.id, mergedID: merged.id)
+        ]
+        var meaning = survivor
+        if merged.isMine, !survivor.isMine {
+            meaning.splits = merged.splits.map { split in
+                Split(
+                    id: newID(), amount: split.amount, kind: split.kind,
+                    classifiedBy: split.classifiedBy, categoryID: split.categoryID,
+                    transferAccountID: split.transferAccountID)
             }
+        }
+        let realigned = meaning.realigned(to: sourced.movement.amount)
+        guard realigned.splits != survivor.splits else { return mutations }
+        mutations.append(
+            .replaceSplits(
+                id: newID(), movementID: survivor.id, baseSplitsVersion: survivor.splitsVersion,
+                splits: realigned.splits))
+        if realigned.needsReview {
+            mutations.append(.setReview(id: newID(), movementID: survivor.id, review: .needsReview))
         }
         return mutations
     }

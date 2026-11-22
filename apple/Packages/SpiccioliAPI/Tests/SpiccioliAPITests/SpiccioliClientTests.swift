@@ -122,6 +122,11 @@ private let changesJSON = """
         "kind": "expense", "category_id": "019aa1c2-0000-7000-8000-0000000000e1",
         "sure": true, "version": 5, "deleted_at": null
       }],
+      "dismissed_suggestions": [{
+        "id": "019aa1c2-0000-8000-8000-0000000000d1", "kind": "merge",
+        "a": "019aa1c2-0000-7000-8000-000000000001", "b": "019aa1c2-0000-7000-8000-000000000009",
+        "version": 6, "deleted_at": null
+      }],
       "movements": [{
         "id": "019aa1c2-0000-7000-8000-000000000001",
         "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
@@ -377,6 +382,40 @@ struct SpiccioliClientSyncTests {
         #expect(split["kind"] as? String == "transfer")
         #expect(split["transfer_account_id"] as? String == bank.uuidString.lowercased())
         #expect(sent[1]["transfer_account_id"] as? String == cashID)
+    }
+
+    @Test func aNoArrivesWithItsPair() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let no = try #require(page.dismissedSuggestions.first?.value)
+        #expect(no.kind == .merge)
+        #expect(no.a == UUID(uuidString: "019aa1c2-0000-7000-8000-000000000001"))
+        #expect(no.b == UUID(uuidString: "019aa1c2-0000-7000-8000-000000000009"))
+    }
+
+    @Test func aNoAndALinkArePushed() async throws {
+        let recorder = BodyRecorder()
+        let suggestion = Suggestion(.transfer, UUID(), UUID())
+        let mutations: [Mutation] = [
+            .dismissSuggestion(id: UUID(), dismissed: suggestion.dismissed),
+            .linkTransfer(id: UUID(), a: suggestion.a, b: suggestion.b),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let (a, b) = (suggestion.a.uuidString.lowercased(), suggestion.b.uuidString.lowercased())
+        #expect(sent.map { $0["type"] as? String } == ["dismiss_suggestion", "link_transfer"])
+        #expect(sent[0]["suggestion_id"] as? String == suggestion.id.uuidString.lowercased())
+        #expect(sent[0]["kind"] as? String == "transfer")
+        #expect([sent[0]["a"], sent[0]["b"]].map { $0 as? String } == [a, b])
+        #expect([sent[1]["a"], sent[1]["b"]].map { $0 as? String } == [a, b])
     }
 
     @Test func aDeletedRowSaysWhen() async throws {

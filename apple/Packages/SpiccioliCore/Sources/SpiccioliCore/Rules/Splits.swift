@@ -19,10 +19,82 @@ extension Movement {
     }
 }
 
+/// Why the split editor cannot save the pieces as they are.
+public enum SplitEditError: Error, Equatable, Sendable {
+    /// A generated half follows the movement it comes from: it is changed there.
+    case notEditable
+    case zeroAmount
+    /// Every piece goes the same way as the movement: a −202 € withdrawal splits into
+    /// −200 € and −2 €, never into −210 € and +8 €.
+    case wrongSign
+    case categoryDoesNotFitKind
+    case splits(SplitsError)
+    case transfer(TransferError)
+}
+
+extension Movement {
+    /// What is left to split: the amount minus the pieces so far (zero when they add up).
+    public func remainder(of splits: [Split]) throws(MoneyError) -> Money {
+        var rest = amount
+        for split in splits { rest = try rest.subtracting(split.amount) }
+        return rest
+    }
+}
+
+extension MovementBlock {
+    /// The splits the split editor saves: `pieces` checked (rule 1, signs, categories,
+    /// transfer accounts) and made mine where I changed them (rule 3). A piece that keeps the
+    /// id of an existing split is that split: unchanged, it stays as it was (an automatic one
+    /// stays automatic); changed, it becomes mine. Keeping the id also keeps the generated
+    /// half of a transfer, whose id comes from the split's.
+    public func edited(_ pieces: [Split], categories: CategoryTree) throws(SplitEditError)
+        -> [Split]
+    {
+        guard movement.origin != .generated else { throw .notEditable }
+        let current = Dictionary(
+            splits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var edited: [Split] = []
+        for var piece in pieces {
+            guard piece.amount.amount != 0 else { throw .zeroAmount }
+            guard piece.amount.isNegative == movement.amount.isNegative else { throw .wrongSign }
+            if piece.kind != .transfer { piece.transferAccountID = nil }
+            do throws(ClassificationError) {
+                try piece.checkCategory(piece.categoryID.flatMap { categories[$0] })
+            } catch {
+                throw .categoryDoesNotFitKind
+            }
+            if let old = current[piece.id] {
+                piece.classifiedBy = old.classifiedBy
+                if piece != old { piece.classifiedBy = .user }
+            } else {
+                piece.classifiedBy = .user
+            }
+            edited.append(piece)
+        }
+        do throws(SplitsError) {
+            try movement.checkSplits(edited)
+        } catch {
+            throw .splits(error)
+        }
+        do throws(TransferError) {
+            try movement.checkTransferAccounts(edited)
+        } catch {
+            throw .transfer(error)
+        }
+        return edited
+    }
+}
+
 extension MovementBlock {
     /// The block as it is once `mutation` applies, exactly as the server applies it.
     /// A mutation for another movement leaves it unchanged.
     public func applying(_ mutation: Mutation) -> MovementBlock {
+        if case .linkTransfer(_, let a, let b) = mutation {  // it changes two blocks
+            var block = self
+            if movement.id == a { block.movement.transferWith = b }
+            if movement.id == b { block.movement.transferWith = a }
+            return block
+        }
         guard mutation.movementID == movement.id else { return self }
         var block = self
         switch mutation {
@@ -39,7 +111,7 @@ extension MovementBlock {
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
         case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,
-            .addBalanceSnapshot:
+            .addBalanceSnapshot, .dismissSuggestion, .linkTransfer:
             break  // nothing to change on the block: the store adds or removes rows
         }
         return block

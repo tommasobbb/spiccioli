@@ -12,6 +12,7 @@ struct MovementDetailView: View {
     @State private var title = ""
     @State private var newRule: RuleDraft?
     @State private var editing: TypedDraft?
+    @State private var splitting: SplitsDraft?
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -55,6 +56,14 @@ struct MovementDetailView: View {
                     Button("Modifica importo, data, conto") { editing = TypedDraft(block) }
                 }
             }
+            let suggestions = model.suggestions(for: movement.id)
+            if !suggestions.isEmpty {
+                Section("Da confermare") {
+                    ForEach(suggestions) { suggestion in
+                        SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
+                    }
+                }
+            }
             Section("Titolo") {
                 TextField(movement.counterparty ?? movement.description, text: $title)
                     .onSubmit { model.setTitle(title, for: id) }
@@ -83,6 +92,13 @@ struct MovementDetailView: View {
             NavigationStack {
                 TypedMovementView(
                     model: model, accounts: accounts, categories: categories, draft: draft)
+            }
+        }
+        .sheet(item: $splitting) { draft in
+            NavigationStack {
+                SplitEditorView(
+                    model: model, categories: categories, accounts: accounts, block: block,
+                    draft: draft)
             }
         }
         .sheet(item: $newRule) { draft in
@@ -136,8 +152,10 @@ struct MovementDetailView: View {
                         LabeledContent("Categoria", value: category?.displayName ?? "Nessuna")
                     }
                 }
+                Button("Dividi in più parti", systemImage: "square.split.2x1") {
+                    splitting = SplitsDraft(block)
+                }
             } else {
-                // The split editor comes with advances: until then, read only.
                 ForEach(block.splits) { split in
                     LabeledContent(
                         [
@@ -152,6 +170,9 @@ struct MovementDetailView: View {
                         Text(split.amount.amount, format: .currency(code: split.amount.currency))
                             .monospacedDigit()
                     }
+                }
+                Button("Modifica le parti", systemImage: "square.split.2x1") {
+                    splitting = SplitsDraft(block)
                 }
             }
         }

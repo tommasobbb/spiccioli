@@ -117,6 +117,8 @@ enum Outbox {
         case deleteMovement = "delete_movement"
         case addBalanceSnapshot = "add_balance_snapshot"
         case mergeMovements = "merge_movements"
+        case dismissSuggestion = "dismiss_suggestion"
+        case linkTransfer = "link_transfer"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -132,6 +134,8 @@ enum Outbox {
             case .deleteMovement: self = .deleteMovement
             case .addBalanceSnapshot: self = .addBalanceSnapshot
             case .mergeMovements: self = .mergeMovements
+            case .dismissSuggestion: self = .dismissSuggestion
+            case .linkTransfer: self = .linkTransfer
             }
         }
     }
@@ -143,6 +147,7 @@ enum Outbox {
         static let rule = "rule"
         static let account = "account"
         static let balance = "balance"
+        static let suggestion = "suggestion"
     }
 
     private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
@@ -152,6 +157,7 @@ enum Outbox {
         case .rule(let id): (TargetKind.rule, id)
         case .account(let id): (TargetKind.account, id)
         case .balance(let id): (TargetKind.balance, id)
+        case .suggestion(let id): (TargetKind.suggestion, id)
         }
     }
 
@@ -168,6 +174,15 @@ enum Outbox {
         var movement: MovementPayload?
         var snapshot: SnapshotPayload?
         var survivorID: UUID?
+        var suggestion: SuggestionPayload?
+        /// A link: the other half (the first one is the target).
+        var linkedWith: UUID?
+    }
+
+    private struct SuggestionPayload: Codable {
+        var kind: String
+        var a: UUID
+        var b: UUID
     }
 
     private struct AccountPayload: Codable {
@@ -278,6 +293,11 @@ enum Outbox {
                 currency: snapshot.amount.currency, observedAt: snapshot.observedAt)
         case .mergeMovements(_, let survivorID, _):
             payload.survivorID = survivorID
+        case .dismissSuggestion(_, let dismissed):
+            payload.suggestion = SuggestionPayload(
+                kind: dismissed.kind.rawValue, a: dismissed.a, b: dismissed.b)
+        case .linkTransfer(_, _, let b):
+            payload.linkedWith = b
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
@@ -378,6 +398,17 @@ enum Outbox {
                 throw StoreError.corrupt(column: "payload")
             }
             return .mergeMovements(id: id, survivorID: survivorID, mergedID: targetID)
+        case .dismissSuggestion:
+            guard let suggestion = payload.suggestion,
+                let suggestionKind = SuggestionKind(rawValue: suggestion.kind)
+            else { throw StoreError.corrupt(column: "payload") }
+            return .dismissSuggestion(
+                id: id,
+                dismissed: DismissedSuggestion(
+                    id: targetID, kind: suggestionKind, a: suggestion.a, b: suggestion.b))
+        case .linkTransfer:
+            guard let b = payload.linkedWith else { throw StoreError.corrupt(column: "payload") }
+            return .linkTransfer(id: id, a: targetID, b: b)
         }
     }
 
