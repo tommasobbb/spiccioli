@@ -169,9 +169,9 @@ private let changesJSON = """
         "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c1", "amount": "-30.00", "currency": "USD",
            "kind": "expense", "classified_by": "user",
-           "category_id": "019aa1c2-0000-7000-8000-0000000000e2"},
+           "category_id": "019aa1c2-0000-7000-8000-0000000000e2", "allocations": []},
           {"id": "019aa1c2-0000-7000-8000-0000000000c2", "amount": "-2.10", "currency": "USD",
-           "kind": null, "classified_by": "user"}
+           "kind": null, "classified_by": "user", "allocations": []}
         ],
         "splits_version": 11, "version": 12, "deleted_at": null
       }, {
@@ -185,7 +185,8 @@ private let changesJSON = """
         "created_at": "2026-11-01T08:00:00Z", "splits": [
           {"id": "019aa1c2-0000-7000-8000-0000000000c3", "amount": "-5.00", "currency": "USD",
            "kind": "transfer", "classified_by": "user",
-           "transfer_account_id": "019aa1c2-0000-7000-8000-0000000000ab"}
+           "transfer_account_id": "019aa1c2-0000-7000-8000-0000000000ab",
+           "allocations": []}
         ], "splits_version": 0,
         "version": 12, "deleted_at": "2026-11-21T12:00:00Z"
       }]

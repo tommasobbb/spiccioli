@@ -414,3 +414,45 @@ def test_an_advance_goes_up_and_comes_back_with_its_split(client: TestClient) ->
         "my_part": "25.00",
         "closed_on": None,
     }
+
+
+def test_a_refund_goes_up_with_the_expense_it_pays_back(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    expense_id = str(uuid7())
+
+    def typed(amount: str, split: dict[str, object]) -> dict[str, object]:
+        return {
+            "type": "upsert_manual_movement",
+            "id": str(uuid7()),
+            "movement_id": str(uuid7()),
+            "account_id": cash["id"],
+            "date": "2026-11-20",
+            "amount": amount,
+            "description": "Cena",
+            "base_splits_version": 0,
+            "splits": [{"amount": amount, "classified_by": "user", **split}],
+        }
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                typed("-100.00", {"id": expense_id, "kind": "expense"}),
+                typed(
+                    "75.00",
+                    {
+                        "id": str(uuid7()),
+                        "kind": "refund",
+                        "allocations": [{"expense_split_id": expense_id, "amount": "75.00"}],
+                    },
+                ),
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied", "applied"]
+    movements = client.get("/v1/changes").json()["movements"]
+    [refund] = [m["splits"][0] for m in movements if m["amount"] == "75.00"]
+    assert refund["allocations"] == [{"expense_split_id": expense_id, "amount": "75.00"}]
+    [expense] = [m["splits"][0] for m in movements if m["amount"] == "-100.00"]
+    assert expense["allocations"] == []

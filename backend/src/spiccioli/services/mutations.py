@@ -11,7 +11,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from spiccioli.domain.account import AccountType
-from spiccioli.domain.advances import Advance
+from spiccioli.domain.advances import Advance, Allocation
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, Review, SplitKind
 from spiccioli.domain.rules import RuleDirection
@@ -41,6 +41,7 @@ class SplitDraft:
     category_id: UUID | None = None
     transfer_account_id: UUID | None = None  # only for a transfer: the other account
     advance: Advance | None = None  # only on an expense I paid for others too
+    allocations: tuple[Allocation, ...] = ()  # only on a refund: the expenses it pays back
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +270,12 @@ class Rejection(StrEnum):
     # From domain/advances.AdvanceProblem, same values.
     ADVANCE_NOT_ON_EXPENSE = "advance_not_on_expense"
     BAD_ADVANCE = "bad_advance"
+    # From domain/advances.AllocationProblem, same values.
+    ALLOCATION_NOT_ON_REFUND = "allocation_not_on_refund"
+    BAD_ALLOCATION = "bad_allocation"
+    ALLOCATIONS_EXCEED_REFUND = "allocations_exceed_refund"
+    # A refund pays back only an expense of mine that is still there.
+    ALLOCATION_TARGET_NOT_EXPENSE = "allocation_target_not_expense"
     # From domain/categories.CategoryProblem, same values.
     TOO_DEEP = "too_deep"
     KIND_CHANGED = "kind_changed"

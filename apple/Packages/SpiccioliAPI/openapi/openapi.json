@@ -684,6 +684,29 @@
         ],
         "title": "AdvanceMode"
       },
+      "AllocationIn": {
+        "properties": {
+          "expense_split_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Expense Split Id"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "expense_split_id",
+          "amount"
+        ],
+        "title": "AllocationIn"
+      },
       "AuthorizationOut": {
         "properties": {
           "connection_id": {
@@ -1392,6 +1415,10 @@
           "more_than_one_transfer_account",
           "advance_not_on_expense",
           "bad_advance",
+          "allocation_not_on_refund",
+          "bad_allocation",
+          "allocations_exceed_refund",
+          "allocation_target_not_expense",
           "too_deep",
           "kind_changed",
           "kind_mismatch_parent",
@@ -1556,6 +1583,14 @@
           },
           "advance": {
             "$ref": "#/components/schemas/AdvanceIn"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Allocations"
           }
         },
         "type": "object",
@@ -1731,6 +1766,27 @@
         ],
         "title": "SyncedAdvance",
         "description": "On an expense I paid for others too: what I said, never the expected amount."
+      },
+      "SyncedAllocation": {
+        "properties": {
+          "expense_split_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Expense Split Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Positive, in the base currency."
+          }
+        },
+        "type": "object",
+        "required": [
+          "expense_split_id",
+          "amount"
+        ],
+        "title": "SyncedAllocation",
+        "description": "How much of a refund split pays back an expense split."
       },
       "SyncedBalance": {
         "properties": {
@@ -2205,6 +2261,14 @@
           "advance": {
             "$ref": "#/components/schemas/SyncedAdvance",
             "description": "Only on an expense I paid for others too."
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedAllocation"
+            },
+            "type": "array",
+            "title": "Allocations",
+            "description": "Only on a refund: the expenses it pays back."
           }
         },
         "type": "object",
@@ -2212,7 +2276,8 @@
           "id",
           "amount",
           "currency",
-          "classified_by"
+          "classified_by",
+          "allocations"
         ],
         "title": "SyncedSplit"
       },

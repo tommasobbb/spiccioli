@@ -164,6 +164,29 @@ extension Components {
             case myPart = "my_part"
             case unknown = "unknown"
         }
+        /// - Remark: Generated from `#/components/schemas/AllocationIn`.
+        internal struct AllocationIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AllocationIn/expense_split_id`.
+            internal var expenseSplitId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AllocationIn/amount`.
+            internal var amount: Swift.String
+            /// Creates a new `AllocationIn`.
+            ///
+            /// - Parameters:
+            ///   - expenseSplitId:
+            ///   - amount:
+            internal init(
+                expenseSplitId: Swift.String,
+                amount: Swift.String
+            ) {
+                self.expenseSplitId = expenseSplitId
+                self.amount = amount
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case expenseSplitId = "expense_split_id"
+                case amount
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AuthorizationOut`.
         internal struct AuthorizationOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AuthorizationOut/connection_id`.
@@ -997,6 +1020,10 @@ extension Components {
             case moreThanOneTransferAccount = "more_than_one_transfer_account"
             case advanceNotOnExpense = "advance_not_on_expense"
             case badAdvance = "bad_advance"
+            case allocationNotOnRefund = "allocation_not_on_refund"
+            case badAllocation = "bad_allocation"
+            case allocationsExceedRefund = "allocations_exceed_refund"
+            case allocationTargetNotExpense = "allocation_target_not_expense"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
             case kindMismatchParent = "kind_mismatch_parent"
@@ -1159,6 +1186,8 @@ extension Components {
             internal var transferAccountId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SplitIn/advance`.
             internal var advance: Components.Schemas.AdvanceIn?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/allocations`.
+            internal var allocations: [Components.Schemas.AllocationIn]?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -1169,6 +1198,7 @@ extension Components {
             ///   - categoryId:
             ///   - transferAccountId:
             ///   - advance:
+            ///   - allocations:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1176,7 +1206,8 @@ extension Components {
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
-                advance: Components.Schemas.AdvanceIn? = nil
+                advance: Components.Schemas.AdvanceIn? = nil,
+                allocations: [Components.Schemas.AllocationIn]? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1185,6 +1216,7 @@ extension Components {
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
                 self.advance = advance
+                self.allocations = allocations
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1194,6 +1226,7 @@ extension Components {
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
                 case advance
+                case allocations
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1395,6 +1428,33 @@ extension Components {
                 case parts
                 case myPart = "my_part"
                 case closedOn = "closed_on"
+            }
+        }
+        /// How much of a refund split pays back an expense split.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedAllocation`.
+        internal struct SyncedAllocation: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedAllocation/expense_split_id`.
+            internal var expenseSplitId: Swift.String
+            /// Positive, in the base currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAllocation/amount`.
+            internal var amount: Swift.String
+            /// Creates a new `SyncedAllocation`.
+            ///
+            /// - Parameters:
+            ///   - expenseSplitId:
+            ///   - amount: Positive, in the base currency.
+            internal init(
+                expenseSplitId: Swift.String,
+                amount: Swift.String
+            ) {
+                self.expenseSplitId = expenseSplitId
+                self.amount = amount
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case expenseSplitId = "expense_split_id"
+                case amount
             }
         }
         /// - Remark: Generated from `#/components/schemas/SyncedBalance`.
@@ -1971,6 +2031,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/advance`.
             internal var advance: Components.Schemas.SyncedAdvance?
+            /// Only on a refund: the expenses it pays back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/allocations`.
+            internal var allocations: [Components.Schemas.SyncedAllocation]
             /// Creates a new `SyncedSplit`.
             ///
             /// - Parameters:
@@ -1982,6 +2046,7 @@ extension Components {
             ///   - categoryId:
             ///   - transferAccountId: Only for a transfer: the other account.
             ///   - advance: Only on an expense I paid for others too.
+            ///   - allocations: Only on a refund: the expenses it pays back.
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1990,7 +2055,8 @@ extension Components {
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
-                advance: Components.Schemas.SyncedAdvance? = nil
+                advance: Components.Schemas.SyncedAdvance? = nil,
+                allocations: [Components.Schemas.SyncedAllocation]
             ) {
                 self.id = id
                 self.amount = amount
@@ -2000,6 +2066,7 @@ extension Components {
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
                 self.advance = advance
+                self.allocations = allocations
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -2010,6 +2077,7 @@ extension Components {
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
                 case advance
+                case allocations
             }
         }
         /// Two halves linked by mistake stop pointing to each other. Their splits come as

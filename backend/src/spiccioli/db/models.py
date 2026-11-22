@@ -263,6 +263,32 @@ class Split(SyncedMixin, Base):
     advance_closed_on: Mapped[dt.date | None] = mapped_column(Date)  # closed by hand
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
+    # On a refund: the expenses it pays back. Deleted ones too (filter on `deleted_at`).
+    allocations: Mapped[list[RefundAllocation]] = relationship(
+        back_populates="refund_split", foreign_keys="RefundAllocation.refund_split_id"
+    )
+
+
+class RefundAllocation(SyncedMixin, Base):
+    """How much of a refund split pays back an expense split (abbinamento), in the base
+    currency. It travels inside its refund split, so writing one changes that split's block.
+    One row per pair: matched again after being removed, the same row comes back."""
+
+    __tablename__ = "refund_allocations"
+    __table_args__ = (
+        Index("ix_refund_allocations_user_id_version", "user_id", "version"),
+        UniqueConstraint("refund_split_id", "expense_split_id", name="uq_refund_allocations_pair"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+    refund_split_id: Mapped[UUID] = mapped_column(ForeignKey("splits.id"), index=True)
+    expense_split_id: Mapped[UUID] = mapped_column(ForeignKey("splits.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(AMOUNT)
+    currency: Mapped[str] = mapped_column(CURRENCY)  # the user's base currency
+
+    refund_split: Mapped[Split] = relationship(
+        back_populates="allocations", foreign_keys=[refund_split_id]
+    )
 
 
 class Rule(SyncedMixin, Base):

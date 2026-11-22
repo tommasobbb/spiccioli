@@ -16,9 +16,9 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Account, Category, Movement, Split, User
+from spiccioli.db.models import Account, Category, Movement, RefundAllocation, Split, User
 from spiccioli.domain.account import Feed
-from spiccioli.domain.advances import Advance, check_advance
+from spiccioli.domain.advances import Advance, Allocation, check_advance, check_allocations
 from spiccioli.domain.categories import CategoryNode, check_category, clean_name
 from spiccioli.domain.errors import CurrencyMismatchError, SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
@@ -131,6 +131,7 @@ class _Batch:
             mutation.base_splits_version,
             mutation.splits,
             current.keys(),
+            base_ratio=_base_ratio(movement),
         )
         if problem is not None:
             return MutationResult(mutation.id, problem[0], problem[1])
@@ -145,12 +146,16 @@ class _Batch:
         base_splits_version: int,
         drafts: Sequence[SplitDraft],
         current_ids: Iterable[UUID],
+        *,
+        base_ratio: Decimal = Decimal(1),
     ) -> tuple[Outcome, Rejection | None] | None:
         """Why this block of a movement on `account_id` cannot replace the current one, if it
         cannot: built on a block that changed since (conflict), or not adding up to `amount`,
         or pointing to splits of another movement, to categories or accounts that are gone, or
-        with an advance that is not on an expense or makes no sense, or to the wrong transfer
-        accounts (rejected)."""
+        with an advance that is not on an expense or makes no sense, or matching a refund to
+        something that is not an expense of mine, or to the wrong transfer accounts (rejected).
+        `base_ratio` turns an amount of the movement into the base currency, where allocations
+        are."""
         if movement_id not in self.base_versions:
             self.base_versions[movement_id] = splits_versions(self.session, [movement_id]).get(
                 movement_id, 0
@@ -170,6 +175,12 @@ class _Batch:
             advance_problem = check_advance(d.kind, d.advance) if d.advance else None
             if advance_problem is not None:
                 return Outcome.REJECTED, Rejection(advance_problem.value)
+            allocation_problem = check_allocations(d.kind, d.amount * base_ratio, d.allocations)
+            if allocation_problem is not None:
+                return Outcome.REJECTED, Rejection(allocation_problem.value)
+        targets_paid_back = {a.expense_split_id for d in drafts for a in d.allocations}
+        if not self._live_expenses(targets_paid_back):
+            return Outcome.REJECTED, Rejection.ALLOCATION_TARGET_NOT_EXPENSE
         transfers = check_transfer_accounts(
             account_id, [(d.kind, d.transfer_account_id) for d in drafts]
         )
@@ -200,8 +211,33 @@ class _Batch:
             split.category_id = draft.category_id
             split.transfer_account_id = draft.transfer_account_id
             _write_advance(split, draft.advance)
+            self._write_allocations(split, draft.allocations)
         for removed in current.values():
             removed.deleted_at = self.now
+            self._write_allocations(removed, ())
+
+    def _write_allocations(self, refund: Split, allocations: Sequence[Allocation]) -> None:
+        """Each pair keeps its row: changed in place, deleted when left out, back to life when
+        matched again."""
+        rows = {row.expense_split_id: row for row in refund.allocations}
+        wanted = {a.expense_split_id: a.amount for a in allocations}
+        for expense_split_id, amount in wanted.items():
+            row = rows.get(expense_split_id)
+            if row is None:
+                row = RefundAllocation(
+                    user_id=self.user.id,
+                    refund_split=refund,
+                    expense_split_id=expense_split_id,
+                    currency=self.user.base_currency,
+                )
+                self.session.add(row)
+            if row.amount != amount:
+                row.amount = amount
+            if row.deleted_at is not None:
+                row.deleted_at = None
+        for row in rows.values():
+            if row.expense_split_id not in wanted and row.deleted_at is None:
+                row.deleted_at = self.now
 
     def _applied(self, mutation_id: UUID, movement_id: UUID) -> MutationResult:
         self.session.flush()  # stamps the new block version
@@ -274,6 +310,7 @@ class _Batch:
             mutation.base_splits_version,
             mutation.survivor_splits,
             current.keys(),
+            base_ratio=_base_ratio(survivor),
         ) or self._check_block(
             merged.id,
             merged.account_id,
@@ -452,6 +489,20 @@ class _Batch:
             )
         )
 
+    def _live_expenses(self, split_ids: set[UUID]) -> bool:
+        """Whether every one of `split_ids` is a live expense split of mine."""
+        if not split_ids:
+            return True
+        found = self.session.scalars(
+            select(Split.id).where(
+                Split.id.in_(split_ids),
+                Split.user_id == self.user.id,
+                Split.deleted_at.is_(None),
+                Split.kind == SplitKind.EXPENSE,
+            )
+        )
+        return set(found) == split_ids
+
     def _belong_elsewhere(self, new_ids: set[UUID]) -> bool:
         """A "new" split id that already exists: another movement's, or a deleted one."""
         if not new_ids:
@@ -471,6 +522,7 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.category_id,
             split.transfer_account_id,
             _advance(split) if isinstance(split, Split) else split.advance,
+            _allocations(split) if isinstance(split, Split) else frozenset(split.allocations),
         )
 
     return {key(s) for s in current} == {key(d) for d in drafts}
@@ -482,6 +534,21 @@ def _advance(split: Split) -> Advance | None:
     return Advance(
         split.advance_mode, split.advance_parts, split.advance_my_part, split.advance_closed_on
     )
+
+
+def _allocations(split: Split) -> frozenset[Allocation]:
+    return frozenset(
+        Allocation(row.expense_split_id, row.amount)
+        for row in split.allocations
+        if row.deleted_at is None
+    )
+
+
+def _base_ratio(movement: Movement) -> Decimal:
+    """What one unit of the movement's currency is worth in the base currency, for it."""
+    if movement.amount == 0 or movement.base_amount == movement.amount:
+        return Decimal(1)
+    return movement.base_amount / movement.amount
 
 
 def _write_advance(split: Split, advance: Advance | None) -> None:

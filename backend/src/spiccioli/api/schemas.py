@@ -187,6 +187,13 @@ class SyncedAdvance(BaseModel):
     closed_on: dt.date | None = Field(description="Set when I closed it by hand.")
 
 
+class SyncedAllocation(BaseModel):
+    """How much of a refund split pays back an expense split."""
+
+    expense_split_id: UUID
+    amount: str = Field(description="Positive, in the base currency.")
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
@@ -196,6 +203,9 @@ class SyncedSplit(BaseModel):
     category_id: UUID | None
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
     advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
+    allocations: list[SyncedAllocation] = Field(
+        description="Only on a refund: the expenses it pays back."
+    )
 
 
 class SyncedMerge(BaseModel):
@@ -280,6 +290,11 @@ class AdvanceIn(BaseModel):
     closed_on: dt.date | None = None  # set when I close it by hand
 
 
+class AllocationIn(BaseModel):
+    expense_split_id: UUID
+    amount: AmountIn  # positive, in the base currency
+
+
 class SplitIn(BaseModel):
     id: UUID
     amount: AmountIn
@@ -288,6 +303,8 @@ class SplitIn(BaseModel):
     category_id: UUID | None = None
     transfer_account_id: UUID | None = None  # only for a transfer: the other account
     advance: AdvanceIn | None = None  # only on an expense I paid for others too
+    # Only on a refund: the expenses it pays back. Left out = none.
+    allocations: list[AllocationIn] = Field(default_factory=list, max_length=100)
 
 
 class ReplaceSplitsIn(BaseModel):
