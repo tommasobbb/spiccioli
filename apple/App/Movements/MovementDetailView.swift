@@ -13,6 +13,7 @@ struct MovementDetailView: View {
     @State private var newRule: RuleDraft?
     @State private var editing: TypedDraft?
     @State private var splitting: SplitsDraft?
+    @State private var confirmingUnmerge = false
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -64,6 +65,9 @@ struct MovementDetailView: View {
                     }
                 }
             }
+            if let part = movement.merge {
+                merged(with: part)
+            }
             Section("Titolo") {
                 TextField(movement.counterparty ?? movement.description, text: $title)
                     .onSubmit { model.setTitle(title, for: id) }
@@ -108,6 +112,35 @@ struct MovementDetailView: View {
             }
         }
         .onDisappear { model.setTitle(title, for: id) }  // going back also saves the title
+    }
+
+    /// What I typed and the app took for this same payment: if it was not, separate them.
+    private func merged(with part: MergedPart) -> some View {
+        Section {
+            LabeledContent(part.counterparty ?? part.description) {
+                VStack(alignment: .trailing) {
+                    Text(part.amount.amount, format: .currency(code: part.amount.currency))
+                        .monospacedDigit()
+                    Text(part.date.startOfDay().formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Button("Separa", systemImage: "arrow.triangle.branch", role: .destructive) {
+                confirmingUnmerge = true
+            }
+            .confirmationDialog(
+                "Non sono lo stesso pagamento?", isPresented: $confirmingUnmerge,
+                titleVisibility: .visible
+            ) {
+                Button("Separa", role: .destructive) { model.unmerge(id) }
+            } message: {
+                Text(
+                    "Tornano due movimenti: la tua classificazione resta sulla spesa segnata a "
+                        + "mano, la riga della banca torna nell'Inbox. Non verranno più uniti.")
+            }
+        } header: {
+            Text("Unito con la tua spesa")
+        }
     }
 
     @ViewBuilder
