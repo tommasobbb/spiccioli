@@ -32,3 +32,23 @@ class ConnectionStatus(StrEnum):
     ACTIVE = "active"
     REVOKED = "revoked"  # the bank rejected the session: needs re-authorization
     DISCONNECTED = "disconnected"  # removed by the user
+
+
+class DefaultAccount(StrEnum):
+    """Accounts the server creates on its own, by key. Devices translate the name from the key."""
+
+    CASH = "cash"  # always there, so it can receive cash refunds even if cash is not tracked
+
+
+# What a manual account can be: the user types its movements. Bank and CSV accounts are created
+# by the server when a bank is linked or a file is imported.
+MANUAL_ACCOUNT_TYPES = frozenset(
+    {
+        AccountType.CASH,
+        AccountType.MEAL_VOUCHERS,
+        AccountType.DEPOSIT,
+        AccountType.INVESTMENTS,
+        AccountType.WALLET,
+        AccountType.OTHER,
+    }
+)

@@ -7,33 +7,58 @@ from fastapi import APIRouter, Query
 
 from spiccioli.api.deps import NowDep, SessionDep, UserDep
 from spiccioli.api.schemas import (
+    AddBalanceSnapshotIn,
     ChangesOut,
+    DeleteMovementIn,
+    DeleteRuleIn,
+    MergeMovementsIn,
     MutationIn,
     MutationResultOut,
     PushIn,
     PushOut,
     SetReviewIn,
     SetTitleIn,
+    SplitIn,
     SyncedAccount,
     SyncedBalance,
     SyncedCategory,
     SyncedConnection,
     SyncedMovement,
+    SyncedRule,
     SyncedSplit,
+    UpsertAccountIn,
     UpsertCategoryIn,
+    UpsertManualMovementIn,
+    UpsertRuleIn,
     amount_str,
 )
-from spiccioli.db.models import Account, BalanceSnapshot, Category, Connection, Movement, Split
-from spiccioli.services.changes import (
+from spiccioli.db.models import (
+    Account,
+    BalanceSnapshot,
+    Category,
+    Connection,
+    Movement,
+    Rule,
+    Split,
+)
+from spiccioli.services.changes import pull_changes
+from spiccioli.services.mutations import (
+    AddBalanceSnapshot,
+    DeleteMovement,
+    DeleteRule,
+    ManualFacts,
+    MergeMovements,
     Mutation,
     ReplaceSplits,
     SetReview,
     SetTitle,
     SplitDraft,
+    UpsertAccount,
     UpsertCategory,
-    apply_mutations,
-    pull_changes,
+    UpsertManualMovement,
+    UpsertRule,
 )
+from spiccioli.services.push import apply_mutations
 
 router = APIRouter(tags=["sync"])
 
@@ -55,6 +80,7 @@ def get_changes(
         accounts=[_account(a) for a in changes.accounts],
         balances=[_balance(b) for b in changes.balances],
         categories=[_category(c) for c in changes.categories],
+        rules=[_rule(r) for r in changes.rules],
         movements=[
             _movement(
                 m,
@@ -93,16 +119,73 @@ def _mutation(m: MutationIn) -> Mutation:
             return UpsertCategory(
                 m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
             )
-        case _:
-            return ReplaceSplits(
+        case UpsertRuleIn():
+            return UpsertRule(
+                m.id,
+                m.rule_id,
+                m.position,
+                m.text,
+                m.account_id,
+                m.direction,
+                _decimal(m.amount_min),
+                _decimal(m.amount_max),
+                m.kind,
+                m.category_id,
+                m.sure,
+            )
+        case DeleteRuleIn():
+            return DeleteRule(m.id, m.rule_id)
+        case UpsertAccountIn():
+            return UpsertAccount(m.id, m.account_id, m.name, m.account_type, m.archived)
+        case UpsertManualMovementIn():
+            return UpsertManualMovement(
                 m.id,
                 m.movement_id,
+                ManualFacts(m.account_id, m.date, Decimal(m.amount), m.counterparty, m.description),
                 m.base_splits_version,
-                tuple(
-                    SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id)
-                    for s in m.splits
-                ),
+                _drafts(m.splits),
             )
+        case DeleteMovementIn():
+            return DeleteMovement(m.id, m.movement_id)
+        case AddBalanceSnapshotIn():
+            return AddBalanceSnapshot(
+                m.id, m.snapshot_id, m.account_id, Decimal(m.amount), m.observed_at
+            )
+        case MergeMovementsIn():
+            return MergeMovements(m.id, m.survivor_id, m.merged_id)
+        case _:
+            return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
+
+
+def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
+    return tuple(
+        SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id) for s in splits
+    )
+
+
+def _decimal(value: str | None) -> Decimal | None:
+    return Decimal(value) if value is not None else None
+
+
+def _optional_amount(value: Decimal | None) -> str | None:
+    return amount_str(value) if value is not None else None
+
+
+def _rule(r: Rule) -> SyncedRule:
+    return SyncedRule(
+        id=r.id,
+        position=r.position,
+        text=r.text,
+        account_id=r.account_id,
+        direction=r.direction,
+        amount_min=_optional_amount(r.amount_min),
+        amount_max=_optional_amount(r.amount_max),
+        kind=r.kind,
+        category_id=r.category_id,
+        sure=r.sure,
+        version=r.version,
+        deleted_at=r.deleted_at,
+    )
 
 
 def _connection(c: Connection) -> SyncedConnection:
@@ -122,10 +205,12 @@ def _account(a: Account) -> SyncedAccount:
     return SyncedAccount(
         id=a.id,
         connection_id=a.connection_id,
+        key=a.key,
         name=a.name,
         type=a.type,
         feed=a.feed,
         currency=a.currency,
+        archived_at=a.archived_at,
         version=a.version,
         deleted_at=a.deleted_at,
     )

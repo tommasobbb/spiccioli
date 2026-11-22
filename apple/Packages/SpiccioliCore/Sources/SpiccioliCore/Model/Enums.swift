@@ -49,3 +49,11 @@ public enum BalanceType: String, Sendable, CaseIterable {
 public enum ConnectionStatus: String, Sendable, CaseIterable {
     case pending, active, revoked, disconnected
 }
+
+/// Which movements a rule looks at, by the sign of their amount.
+public enum RuleDirection: String, Sendable, CaseIterable {
+    case any
+    /// Money leaving the account (negative amount).
+    case outflow
+    case inflow
+}

@@ -9,12 +9,14 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Model/ = the data model's entities and enums (Movement, Split, Account...),
                           Money, CalendarDay, and the sync payloads (ChangePage, Mutation).
                           Rules/ = rule 1, applying a mutation, category tree rules and which
-                          category fits a split; rules, advances, matching come here.
+                          category fits a split; RuleEngine (classification rules, pure);
+                          advances and matching come here.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
-                          tables when reading (LocalStore). An outbox row targets a movement or a
-                          category (target_kind, target_id). Money = TEXT amount + currency columns.
-                          SyncEngine (actor) pushes the outbox, then pulls /v1/changes page by page;
+                          tables when reading (LocalStore). An outbox row targets a movement, a
+                          category or a rule (target_kind, target_id). Money = TEXT amount + currency columns.
+                          SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
+                          runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
                           Sources/SpiccioliAPI/Generated/ = client generated from it, committed, never

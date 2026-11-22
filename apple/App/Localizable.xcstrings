@@ -1,6 +1,42 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "account.cash": {
+      "comment": "Name of an account the server creates on its own (key from the server).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contanti"
+          }
+        }
+      }
+    },
+    "account.meal_vouchers": {
+      "comment": "Name of an account the server creates on its own (key from the server).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buoni pasto"
+          }
+        }
+      }
+    },
+    "account.satispay": {
+      "comment": "Name of an account the server creates on its own (key from the server).",
+      "extractionState": "manual",
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satispay"
+          }
+        }
+      }
+    },
     "category.bank_fees": {
       "comment": "Name of a default category (key from the server's default set).",
       "extractionState": "manual",

@@ -36,11 +36,24 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleBlocks).values(in: writer)
     }
 
+    /// Every account, archived ones included, with this device's pending edits on top.
     public func accounts() throws -> [Account] {
-        try writer.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM accounts ORDER BY name").map(
-                Account.init(row:))
-        }
+        try writer.read(Self.visibleAccounts)
+    }
+
+    /// The accounts now, then again after every change. For SwiftUI.
+    public func accountUpdates() -> some AsyncSequence<[Account], any Error> {
+        ValueObservation.tracking(Self.visibleAccounts).values(in: writer)
+    }
+
+    /// Each account's balance now (rule 4), where one can be known.
+    public func balances() throws -> [UUID: Money] {
+        try writer.read(Self.visibleBalances)
+    }
+
+    /// The balances now, then again after every change. For SwiftUI.
+    public func balanceUpdates() -> some AsyncSequence<[UUID: Money], any Error> {
+        ValueObservation.tracking(Self.visibleBalances).values(in: writer)
     }
 
     /// Every category, archived ones included, with this device's pending edits on top.
@@ -53,21 +66,78 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleCategories).values(in: writer)
     }
 
+    /// The rules in the order they are tried, with this device's pending edits on top.
+    public func rules() throws -> [Rule] {
+        try writer.read(Self.visibleRules)
+    }
+
+    /// The rules now, then again after every change. For SwiftUI.
+    public func ruleUpdates() -> some AsyncSequence<[Rule], any Error> {
+        ValueObservation.tracking(Self.visibleRules).values(in: writer)
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
     }
 
+    /// Newest payment first. Typed movements not sent yet are in; deleted and merged ones out.
     static func visibleBlocks(_ db: Database) throws -> [MovementBlock] {
-        var blocks = try MovementBlock.fetchAll(db)
-        let index = Dictionary(uniqueKeysWithValues: blocks.enumerated().map { ($1.id, $0) })
+        var blocks = Dictionary(
+            uniqueKeysWithValues: try MovementBlock.fetchAll(db).map { ($0.id, $0) })
         for mutation in try Outbox.all(db) {
-            guard let movementID = mutation.movementID, let position = index[movementID] else {
-                continue
+            switch mutation {
+            case .upsertManualMovement(_, let typed, _):
+                blocks[typed.id] = blocks[typed.id]?.applying(mutation) ?? typed
+            case .deleteMovement(_, let movementID):
+                blocks[movementID] = nil
+            case .mergeMovements(_, let survivorID, let mergedID):
+                guard let survivor = blocks[survivorID], let merged = blocks[mergedID] else {
+                    continue
+                }
+                blocks[survivorID] = Reconciliation.merged(survivor: survivor, other: merged)
+                blocks[mergedID] = merged.applying(mutation)
+            default:
+                guard let movementID = mutation.movementID, let block = blocks[movementID] else {
+                    continue
+                }
+                blocks[movementID] = block.applying(mutation)
             }
-            blocks[position] = blocks[position].applying(mutation)
         }
-        return blocks
+        return blocks.values.filter { $0.movement.mergedInto == nil }.sorted {
+            ($0.movement.date, $0.id.uuidString) > ($1.movement.date, $1.id.uuidString)
+        }
+    }
+
+    static func visibleAccounts(_ db: Database) throws -> [Account] {
+        var accounts = try Account.fetchAll(db)
+        for case .upsertAccount(_, let account) in try Outbox.all(db) {
+            accounts.removeAll { $0.id == account.id }
+            accounts.append(account)
+        }
+        return accounts.sorted {
+            ($0.feed.order, $0.name ?? $0.key ?? "", $0.id.uuidString)
+                < ($1.feed.order, $1.name ?? $1.key ?? "", $1.id.uuidString)
+        }
+    }
+
+    static func visibleSnapshots(_ db: Database) throws -> [BalanceSnapshot] {
+        var snapshots = try BalanceSnapshot.fetchAll(db)
+        for case .addBalanceSnapshot(_, let snapshot) in try Outbox.all(db) {
+            snapshots.append(snapshot)
+        }
+        return snapshots
+    }
+
+    static func visibleBalances(_ db: Database) throws -> [UUID: Money] {
+        let snapshots = try visibleSnapshots(db)
+        let movements = try visibleBlocks(db).map(\.movement)
+        var balances: [UUID: Money] = [:]
+        for account in try visibleAccounts(db) {
+            balances[account.id] = Balances.balance(
+                of: account, snapshots: snapshots, movements: movements)
+        }
+        return balances
     }
 
     static func visibleCategories(_ db: Database) throws -> [Category] {
@@ -82,6 +152,22 @@ public final class LocalStore: Sendable {
         return categories
     }
 
+    static func visibleRules(_ db: Database) throws -> [Rule] {
+        var rules = try Rule.fetchAll(db)
+        for mutation in try Outbox.all(db) {
+            switch mutation {
+            case .upsertRule(_, let rule):
+                rules.removeAll { $0.id == rule.id }
+                rules.append(rule)
+            case .deleteRule(_, let ruleID):
+                rules.removeAll { $0.id == ruleID }
+            default:
+                continue
+            }
+        }
+        return rules.sorted { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }
+    }
+
     // MARK: Editing: works offline, reaches the server at the next sync
 
     public func setTitle(_ title: String?, movementID: UUID) throws {
@@ -93,8 +179,16 @@ public final class LocalStore: Sendable {
     }
 
     /// The whole block: splits left out are removed. They must add up to the amount (rule 1)
-    /// and each category must exist and fit its split's kind.
+    /// and each category must exist and fit its split's kind. On a typed movement the block
+    /// travels with its facts (`saveTypedMovement`).
     public func replaceSplits(_ splits: [Split], movementID: UUID) throws {
+        let visible = try writer.read { db in
+            try Self.visibleBlocks(db).first { $0.id == movementID }
+        }
+        if var typed = visible, typed.isEditableByHand {
+            typed.splits = splits
+            return try saveTypedMovement(typed)
+        }
         try writer.write { db in
             guard let block = try MovementBlock.fetchOne(db, id: movementID),
                 let base = try Outbox.splitsBase(movementID: movementID, db)
@@ -104,22 +198,115 @@ public final class LocalStore: Sendable {
             } catch {
                 throw StoreError.invalidSplits(error)
             }
-            let tree = CategoryTree(try Self.visibleCategories(db))
-            for split in splits {
-                let category = try split.categoryID.map { id in
-                    guard let category = tree[id] else { throw StoreError.categoryNotFound }
-                    return category
-                }
-                do throws(ClassificationError) {
-                    try split.checkCategory(category)
-                } catch {
-                    throw StoreError.invalidClassification(error)
-                }
-            }
+            try Self.checkCategories(of: splits, db)
             try Outbox.enqueue(
                 .replaceSplits(
                     id: UUID.v7(), movementID: movementID, baseSplitsVersion: base, splits: splits),
                 db)
+        }
+    }
+
+    private static func checkCategories(of splits: [Split], _ db: Database) throws {
+        let tree = CategoryTree(try visibleCategories(db))
+        for split in splits {
+            let category = try split.categoryID.map { id in
+                guard let category = tree[id] else { throw StoreError.categoryNotFound }
+                return category
+            }
+            do throws(ClassificationError) {
+                try split.checkCategory(category)
+            } catch {
+                throw StoreError.invalidClassification(error)
+            }
+        }
+    }
+
+    // MARK: Movements I type, manual accounts, counting the cash
+
+    /// A typed movement, new or changed (`MovementBlock.typed`, `editedByHand`), with its splits.
+    public func saveTypedMovement(_ block: MovementBlock) throws {
+        try writer.write { db in
+            guard block.isEditableByHand else {
+                throw StoreError.invalidManualMovement(.notEditable)
+            }
+            guard
+                try Self.visibleAccounts(db).contains(where: { $0.id == block.movement.accountID })
+            else { throw StoreError.accountNotFound }
+            do throws(SplitsError) {
+                try block.movement.checkSplits(block.splits)
+            } catch {
+                throw StoreError.invalidSplits(error)
+            }
+            try Self.checkCategories(of: block.splits, db)
+            let base = try Outbox.splitsBase(movementID: block.id, db) ?? 0
+            try Outbox.enqueue(
+                .upsertManualMovement(id: UUID.v7(), block: block, baseSplitsVersion: base), db)
+        }
+    }
+
+    /// Only a typed movement. One the server never saw simply disappears from the outbox.
+    public func deleteTypedMovement(id: UUID) throws {
+        try writer.write { db in
+            guard let block = try Self.visibleBlocks(db).first(where: { $0.id == id }) else {
+                throw StoreError.movementNotFound
+            }
+            guard block.isEditableByHand else {
+                throw StoreError.invalidManualMovement(.notEditable)
+            }
+            if try Outbox.isNewTypedMovement(id, db) {
+                try Outbox.removeAll(movementID: id, db)
+            } else {
+                try Outbox.enqueue(.deleteMovement(id: UUID.v7(), movementID: id), db)
+            }
+        }
+    }
+
+    /// A manual account, new or changed: a name (or the key of one the server made) and a
+    /// type that never changes.
+    public func saveAccount(_ account: Account) throws {
+        try writer.write { db in
+            var account = account
+            account.name = Category.cleanName(account.name)
+            let current = try Self.visibleAccounts(db).first { $0.id == account.id }
+            guard account.isManual, account.name != nil || current?.key != nil,
+                current == nil || current?.type == account.type
+            else { throw StoreError.invalidAccount }
+            try Outbox.enqueue(.upsertAccount(id: UUID.v7(), account: account), db)
+        }
+    }
+
+    /// A new manual account in `currency` (the base currency).
+    @discardableResult
+    public func createAccount(name: String, type: AccountType, currency: String) throws
+        -> Account
+    {
+        let account = Account(
+            id: UUID.v7(), connectionID: nil, name: name, type: type, feed: .manual,
+            currency: currency)
+        try saveAccount(account)
+        return account
+    }
+
+    /// "Conta i contanti": what I counted becomes the balance, the gap a typed movement.
+    public func countCash(accountID: UUID, counted: Money, now: Date = Date()) throws {
+        try writer.write { db in
+            guard let account = try Self.visibleAccounts(db).first(where: { $0.id == accountID })
+            else { throw StoreError.accountNotFound }
+            let expected = try Self.visibleBalances(db)[accountID]
+            let count: CashCount
+            do throws(ManualMovementError) {
+                count = try CashCount(
+                    account: account, counted: counted, expected: expected, now: now,
+                    today: CalendarDay(now))
+            } catch {
+                throw StoreError.invalidManualMovement(error)
+            }
+            if let difference = count.difference {
+                try Outbox.enqueue(
+                    .upsertManualMovement(id: UUID.v7(), block: difference, baseSplitsVersion: 0),
+                    db)
+            }
+            try Outbox.enqueue(.addBalanceSnapshot(id: UUID.v7(), snapshot: count.snapshot), db)
         }
     }
 
@@ -164,6 +351,69 @@ public final class LocalStore: Sendable {
         try Outbox.enqueue(.upsertCategory(id: UUID.v7(), category: category), db)
     }
 
+    /// A new rule or the new value of one. Checked like the server does, plus the category
+    /// fitting the kind.
+    public func saveRule(_ rule: Rule) throws {
+        try writer.write { db in
+            var rule = rule
+            rule.text = Rule.cleanText(rule.text)
+            let category = try rule.categoryID.map { id in
+                guard let category = CategoryTree(try Self.visibleCategories(db))[id] else {
+                    throw StoreError.categoryNotFound
+                }
+                return category
+            }
+            do throws(RuleError) {
+                try rule.check(category: category)
+            } catch {
+                throw StoreError.invalidRule(error)
+            }
+            try Outbox.enqueue(.upsertRule(id: UUID.v7(), rule: rule), db)
+        }
+    }
+
+    public func deleteRule(id: UUID) throws {
+        try writer.write { db in
+            guard try Self.visibleRules(db).contains(where: { $0.id == id }) else {
+                throw StoreError.ruleNotFound
+            }
+            try Outbox.enqueue(.deleteRule(id: UUID.v7(), ruleID: id), db)
+        }
+    }
+
+    /// Where a new rule goes: after the others, so it does not take over older ones.
+    public func nextRulePosition() throws -> Int {
+        try (rules().map(\.position).max() ?? -1) + 1
+    }
+
+    /// Runs the automatisms over the movements as this device sees them and queues what they
+    /// change: first merging typed movements with the bank's rows (Level 2), then the rules.
+    /// Safe to call any time: when nothing is left to do it queues nothing. Returns how many
+    /// edits it queued.
+    @discardableResult
+    public func applyAutomations() throws -> Int {
+        try writer.write { db in
+            let merges = Reconciliation.mutations(
+                for: try Self.visibleBlocks(db), newID: { UUID.v7() })
+            for mutation in merges { try Outbox.enqueue(mutation, db) }
+            return merges.count + (try Self.applyRules(db))
+        }
+    }
+
+    /// The rules only. Returns how many edits it queued.
+    @discardableResult
+    public func applyRules() throws -> Int {
+        try writer.write(Self.applyRules)
+    }
+
+    private static func applyRules(_ db: Database) throws -> Int {
+        let engine = RuleEngine(rules: try visibleRules(db), categories: try visibleCategories(db))
+        guard !engine.rules.isEmpty else { return 0 }
+        let mutations = engine.mutations(for: try visibleBlocks(db), newID: { UUID.v7() })
+        for mutation in mutations { try Outbox.enqueue(mutation, db) }
+        return mutations.count
+    }
+
     private func enqueue(_ mutation: Mutation) throws {
         try writer.write { db in
             guard let movementID = mutation.movementID,
@@ -200,6 +450,9 @@ public final class LocalStore: Sendable {
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("categories", row.value.id, db)
             }
+            for row in page.rules {
+                try row.deletedAt == nil ? row.value.save(db) : delete("rules", row.value.id, db)
+            }
             for row in page.movements {  // a deleted movement takes its splits with it
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("movements", row.value.id, db)
@@ -223,9 +476,45 @@ public final class LocalStore: Sendable {
                 guard let mutation = byID[result.id] else { continue }
                 try Outbox.remove(id: mutation.id, db)
                 guard result.outcome == .applied else { continue }
-                if case .upsertCategory(_, let category) = mutation {
+                switch mutation {
+                case .upsertCategory(_, let category):
                     try category.save(db)  // the next pull brings the server's archive time
                     continue
+                case .upsertRule(_, let rule):
+                    try rule.save(db)
+                    continue
+                case .deleteRule(_, let ruleID):
+                    try delete("rules", ruleID, db)
+                    continue
+                case .upsertAccount(_, let account):
+                    try account.save(db)
+                    continue
+                case .addBalanceSnapshot(_, let snapshot):
+                    try snapshot.save(db)
+                    continue
+                case .deleteMovement(_, let movementID):
+                    try delete("movements", movementID, db)
+                    continue
+                case .mergeMovements(_, let survivorID, let mergedID):
+                    if let survivor = try MovementBlock.fetchOne(db, id: survivorID),
+                        let merged = try MovementBlock.fetchOne(db, id: mergedID)
+                    {
+                        try Reconciliation.merged(survivor: survivor, other: merged).save(db)
+                    }
+                    try delete("movements", mergedID, db)
+                    continue
+                case .upsertManualMovement(_, var typed, _):
+                    if let current = try MovementBlock.fetchOne(db, id: typed.id) {
+                        typed.splitsVersion = current.splitsVersion
+                    }
+                    if let version = result.splitsVersion {
+                        typed.splitsVersion = version
+                        try Outbox.rebaseSplits(movementID: typed.id, onto: version, db)
+                    }
+                    try typed.save(db)
+                    continue
+                default:
+                    break
                 }
                 guard let movementID = mutation.movementID,
                     var block = try MovementBlock.fetchOne(db, id: movementID)
@@ -245,18 +534,13 @@ public final class LocalStore: Sendable {
     }
 }
 
-extension UUID {
-    /// Time-ordered UUID v7, like the server's: ids are created by whoever creates the object.
-    static func v7(now: Date = Date()) -> UUID {
-        var bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max) }
-        let millis = UInt64(now.timeIntervalSince1970 * 1000)
-        for i in 0..<6 { bytes[i] = UInt8((millis >> (8 * (5 - i))) & 0xFF) }
-        bytes[6] = (bytes[6] & 0x0F) | 0x70  // version 7
-        bytes[8] = (bytes[8] & 0x3F) | 0x80  // RFC 4122 variant
-        return UUID(
-            uuid: (
-                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
-            ))
+extension Feed {
+    /// Accounts in the order to show them: banks first, then files, then the ones I type.
+    var order: Int {
+        switch self {
+        case .bank: 0
+        case .csv: 1
+        case .manual: 2
+        }
     }
 }

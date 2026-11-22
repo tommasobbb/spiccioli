@@ -33,8 +33,14 @@ extension MovementBlock {
             block.movement.review = review
         case .replaceSplits(_, _, _, let splits):
             block.splits = splits
-        case .upsertCategory:
-            break
+        case .upsertManualMovement(_, let typed, _):
+            block.movement = typed.movement
+            block.splits = typed.splits
+        case .mergeMovements(_, let survivorID, _):
+            block.movement.mergedInto = survivorID
+        case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,
+            .addBalanceSnapshot:
+            break  // nothing to change on the block: the store adds or removes rows
         }
         return block
     }

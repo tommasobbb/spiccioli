@@ -8,7 +8,8 @@ typealias Category = SpiccioliCore.Category
 
 // Core values ↔ database rows. Written by hand so every column is explicit.
 
-enum StoreError: Error, Equatable, Sendable {
+/// Why the store refused an edit. Public: screens explain some of them.
+public enum StoreError: Error, Equatable, Sendable {
     /// A stored value that cannot be read back (never contains the value: it could be money).
     case corrupt(column: String)
     case movementNotFound
@@ -16,6 +17,12 @@ enum StoreError: Error, Equatable, Sendable {
     case categoryNotFound
     case invalidCategory(CategoryError)
     case invalidClassification(ClassificationError)
+    case ruleNotFound
+    case invalidRule(RuleError)
+    case accountNotFound
+    /// Only manual accounts are edited on the device, with a name (or a key) and a fixed type.
+    case invalidAccount
+    case invalidManualMovement(ManualMovementError)
 }
 
 extension Row {
@@ -35,6 +42,12 @@ extension Row {
     func optionalMoney(_ amountColumn: String, _ currencyColumn: String) throws -> Money? {
         guard self[amountColumn] as String? != nil else { return nil }
         return try money(amountColumn, currencyColumn)
+    }
+
+    func optionalDecimal(_ column: String) throws -> Decimal? {
+        guard let raw: String = self[column] else { return nil }
+        guard let decimal = decimal(raw) else { throw StoreError.corrupt(column: column) }
+        return decimal
     }
 
     func day(_ column: String) throws -> CalendarDay {
@@ -67,6 +80,11 @@ extension Row {
 /// The exact decimal string ("-32.1"): never through Double.
 func text(_ amount: Decimal) -> String { amount.description }
 
+/// The inverse of `text(_:)`: a dot as separator, whatever the device's locale.
+func decimal(_ text: String) -> Decimal? {
+    Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
+}
+
 extension Connection {
     init(row: Row) throws {
         self.init(
@@ -89,19 +107,25 @@ extension Connection {
 extension Account {
     init(row: Row) throws {
         self.init(
-            id: try row.value("id"), connectionID: row["connection_id"],
-            name: try row.value("name"),
-            type: try row.mirror("type"), feed: try row.mirror("feed"),
-            currency: try row.value("currency"))
+            id: try row.value("id"), connectionID: row["connection_id"], key: row["key"],
+            name: row["name"], type: try row.mirror("type"), feed: try row.mirror("feed"),
+            currency: try row.value("currency"), archivedAt: row["archived_at"])
     }
 
     func save(_ db: Database) throws {
         try db.execute(
             sql: """
-                INSERT OR REPLACE INTO accounts (id, connection_id, name, type, feed, currency)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO accounts
+                (id, connection_id, key, name, type, feed, currency, archived_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-            arguments: [id, connectionID, name, type.rawValue, feed.rawValue, currency])
+            arguments: [
+                id, connectionID, key, name, type.rawValue, feed.rawValue, currency, archivedAt,
+            ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [Account] {
+        try Row.fetchAll(db, sql: "SELECT * FROM accounts").map(Account.init(row:))
     }
 }
 
@@ -123,6 +147,10 @@ extension BalanceSnapshot {
             arguments: [
                 id, accountID, text(amount.amount), amount.currency, type.rawValue, observedAt,
             ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [BalanceSnapshot] {
+        try Row.fetchAll(db, sql: "SELECT * FROM balance_snapshots").map(BalanceSnapshot.init(row:))
     }
 }
 
@@ -146,6 +174,36 @@ extension Category {
 
     static func fetchAll(_ db: Database) throws -> [Category] {
         try Row.fetchAll(db, sql: "SELECT * FROM categories").map(Category.init(row:))
+    }
+}
+
+extension Rule {
+    init(row: Row) throws {
+        self.init(
+            id: try row.value("id"), position: try row.value("position"), text: row["text"],
+            accountID: row["account_id"], direction: try row.mirror("direction"),
+            amountMin: try row.optionalDecimal("amount_min"),
+            amountMax: try row.optionalDecimal("amount_max"), kind: try row.mirror("kind"),
+            categoryID: row["category_id"], sure: try row.value("sure"))
+    }
+
+    func save(_ db: Database) throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO rules
+                (id, position, text, account_id, direction, amount_min, amount_max, kind,
+                 category_id, sure)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                id, position, text, accountID, direction.rawValue,
+                amountMin.map(SpiccioliStore.text),
+                amountMax.map(SpiccioliStore.text), kind.rawValue, categoryID, sure,
+            ])
+    }
+
+    static func fetchAll(_ db: Database) throws -> [Rule] {
+        try Row.fetchAll(db, sql: "SELECT * FROM rules").map(Rule.init(row:))
     }
 }
 

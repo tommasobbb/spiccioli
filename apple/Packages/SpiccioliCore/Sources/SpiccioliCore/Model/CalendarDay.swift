@@ -30,6 +30,14 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
         try self.init(year: year, month: month, day: day)
     }
 
+    /// The day an instant falls on in `calendar`'s time zone (today: `CalendarDay(Date())`).
+    public init(_ date: Date, calendar: Calendar = .current) {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        year = parts.year ?? 1970
+        month = parts.month ?? 1
+        day = parts.day ?? 1
+    }
+
     /// The day as `"2026-10-31"`.
     public var iso: String { String(format: "%04d-%02d-%02d", year, month, day) }
 

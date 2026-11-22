@@ -116,6 +116,12 @@ private let changesJSON = """
         "key": null, "name": "Pizza", "position": 0, "archived_at": "2026-11-20T10:00:00Z",
         "version": 4, "deleted_at": null
       }],
+      "rules": [{
+        "id": "019aa1c2-0000-7000-8000-0000000000f1", "position": 0, "text": "Esselunga",
+        "account_id": null, "direction": "outflow", "amount_min": "1.00", "amount_max": null,
+        "kind": "expense", "category_id": "019aa1c2-0000-7000-8000-0000000000e1",
+        "sure": true, "version": 5, "deleted_at": null
+      }],
       "movements": [{
         "id": "019aa1c2-0000-7000-8000-000000000001",
         "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
@@ -226,6 +232,93 @@ struct SpiccioliClientSyncTests {
         #expect(sent[0]["archived"] as? Bool == true)
         let splits = try #require(sent[1]["splits"] as? [[String: Any]])
         #expect(splits.first?["category_id"] as? String == pizza.id.uuidString.lowercased())
+    }
+
+    @Test func rulesArriveWithTheirConditions() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let rule = try #require(page.rules.first?.value)
+        #expect(rule.text == "Esselunga")
+        #expect(rule.direction == .outflow)
+        #expect(rule.amountMin == Decimal(1))
+        #expect(rule.amountMax == nil)
+        #expect(rule.kind == .expense)
+        #expect(rule.sure)
+    }
+
+    @Test func aRuleIsPushedWholeAndDeletedById() async throws {
+        let recorder = BodyRecorder()
+        let rule = Rule(
+            id: UUID(), position: 2, text: "Bar", direction: .outflow,
+            amountMin: Decimal(string: "1.2")!, amountMax: Decimal(3), kind: .expense, sure: true)
+        let mutations: [Mutation] = [
+            .upsertRule(id: UUID(), rule: rule), .deleteRule(id: UUID(), ruleID: rule.id),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(sent[0]["type"] as? String == "upsert_rule")
+        #expect(sent[0]["rule_id"] as? String == rule.id.uuidString.lowercased())
+        #expect(sent[0]["amount_min"] as? String == "1.2")
+        #expect(sent[0]["amount_max"] as? String == "3")
+        #expect(sent[0]["direction"] as? String == "outflow")
+        #expect(sent[0]["sure"] as? Bool == true)
+        #expect(sent[0]["account_id"] == nil)
+        #expect(sent[1]["type"] as? String == "delete_rule")
+        #expect(sent[1]["rule_id"] as? String == rule.id.uuidString.lowercased())
+    }
+
+    @Test func typedMovementsAccountsCountsAndMergesArePushed() async throws {
+        let recorder = BodyRecorder()
+        let cash = Account(
+            id: UUID(), connectionID: nil, key: "cash", name: nil, type: .cash, feed: .manual,
+            currency: "EUR")
+        let block = try MovementBlock.typed(
+            account: cash, date: try CalendarDay(iso: "2026-11-20"),
+            amount: try Money(parsing: "-2.40", currency: "EUR"), counterparty: "Edicola",
+            kind: .expense, category: nil)
+        let snapshot = BalanceSnapshot(
+            id: UUID(), accountID: cash.id, amount: try Money(parsing: "37.6", currency: "EUR"),
+            type: .booked, observedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        let survivor = UUID()
+        let merged = UUID()
+        let mutations: [Mutation] = [
+            .upsertAccount(id: UUID(), account: cash),
+            .upsertManualMovement(id: UUID(), block: block, baseSplitsVersion: 0),
+            .addBalanceSnapshot(id: UUID(), snapshot: snapshot),
+            .mergeMovements(id: UUID(), survivorID: survivor, mergedID: merged),
+            .deleteMovement(id: UUID(), movementID: block.id),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(
+            sent.map { $0["type"] as? String } == [
+                "upsert_account", "upsert_manual_movement", "add_balance_snapshot",
+                "merge_movements", "delete_movement",
+            ])
+        #expect(sent[0]["account_type"] as? String == "cash")
+        #expect(sent[0]["name"] == nil)
+        #expect(sent[1]["date"] as? String == "2026-11-20")
+        #expect(sent[1]["amount"] as? String == "-2.4")
+        #expect(sent[1]["account_id"] as? String == cash.id.uuidString.lowercased())
+        #expect((sent[1]["splits"] as? [[String: Any]])?.first?["amount"] as? String == "-2.4")
+        #expect(sent[2]["amount"] as? String == "37.6")
+        #expect(sent[3]["survivor_id"] as? String == survivor.uuidString.lowercased())
+        #expect(sent[3]["merged_id"] as? String == merged.uuidString.lowercased())
     }
 
     @Test func aDeletedRowSaysWhen() async throws {

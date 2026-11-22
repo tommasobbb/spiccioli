@@ -65,9 +65,17 @@ public actor SyncEngine {
         return try await task.value
     }
 
+    /// Push, pull, then run the automatisms over what arrived (merging typed movements with the
+    /// bank's rows, then the rules): what they change goes out at once, so the other devices
+    /// see movements already merged and classified.
     private func run() async throws -> SyncReport {
-        let report = try await pushPending()
+        var report = try await pushPending()
         try await pullChanges()
+        if try store.applyAutomations() > 0 {
+            let second = try await pushPending()
+            report.applied += second.applied
+            report.dropped += second.dropped
+        }
         return report
     }
 

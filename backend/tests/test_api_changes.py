@@ -28,7 +28,8 @@ def test_a_new_device_downloads_everything_from_zero(
     [connection] = changes["connections"]
     assert "encrypted_session" not in connection
     assert "auth_state" not in connection
-    [account] = changes["accounts"]
+    [cash, account] = sorted(changes["accounts"], key=lambda a: a["connection_id"] is not None)
+    assert (cash["key"], cash["name"], cash["feed"]) == ("cash", None, "manual")
     [movement] = changes["movements"]
     assert movement["account_id"] == account["id"]
     assert movement["amount"] == "-32.10"
@@ -233,3 +234,101 @@ def test_a_left_out_parent_and_name_are_none(client: TestClient) -> None:
     ).json()
 
     assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+
+
+def test_a_device_creates_a_rule_and_pulls_it_back(client: TestClient) -> None:
+    rule_id = str(uuid7())
+    push = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_rule",
+                    "id": str(uuid7()),
+                    "rule_id": rule_id,
+                    "position": 0,
+                    "text": "Bar Mario",
+                    "direction": "outflow",
+                    "amount_min": "1",
+                    "amount_max": "3.50",
+                    "kind": "expense",
+                    "sure": True,
+                }
+            ]
+        },
+    )
+
+    assert push.json()["results"][0]["outcome"] == "applied"
+    [rule] = client.get("/v1/changes").json()["rules"]
+    assert rule["id"] == rule_id
+    assert (rule["amount_min"], rule["amount_max"]) == ("1.00", "3.50")
+    assert (rule["account_id"], rule["category_id"], rule["sure"]) == (None, None, True)
+
+
+def test_a_negative_rule_amount_is_refused(client: TestClient) -> None:
+    mutation = {
+        "type": "upsert_rule",
+        "id": str(uuid7()),
+        "rule_id": str(uuid7()),
+        "position": 0,
+        "text": "bar",
+        "direction": "any",
+        "amount_min": "-1",
+        "kind": "expense",
+        "sure": False,
+    }
+
+    response = client.post("/v1/changes", json={"mutations": [mutation]})
+
+    assert response.status_code == 422
+
+
+def test_a_device_types_a_cash_expense_and_pulls_it_back(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    movement_id = str(uuid7())
+
+    push = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_manual_movement",
+                    "id": str(uuid7()),
+                    "movement_id": movement_id,
+                    "account_id": cash["id"],
+                    "date": "2026-11-20",
+                    "amount": "-2.40",
+                    "counterparty": "Edicola",
+                    "base_splits_version": 0,
+                    "splits": [
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-2.40",
+                            "kind": "expense",
+                            "classified_by": "user",
+                        }
+                    ],
+                },
+                {
+                    "type": "add_balance_snapshot",
+                    "id": str(uuid7()),
+                    "snapshot_id": str(uuid7()),
+                    "account_id": cash["id"],
+                    "amount": "37.60",
+                    "observed_at": "2026-11-20T18:00:00Z",
+                },
+            ]
+        },
+    )
+
+    assert [r["outcome"] for r in push.json()["results"]] == ["applied", "applied"]
+    changes = client.get("/v1/changes").json()
+    [movement] = changes["movements"]
+    assert (movement["id"], movement["origin"], movement["review"]) == (
+        movement_id,
+        "manual",
+        "seen",
+    )
+    assert movement["booking_date"] == "2026-11-20"
+    [balance] = changes["balances"]
+    assert balance["amount"] == "37.60"

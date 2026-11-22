@@ -410,6 +410,10 @@
             "format": "uuid",
             "title": "Connection Id"
           },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -432,7 +436,6 @@
         "type": "object",
         "required": [
           "id",
-          "name",
           "type",
           "currency",
           "balances"
@@ -454,6 +457,54 @@
           "other"
         ],
         "title": "AccountType"
+      },
+      "AddBalanceSnapshotIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "add_balance_snapshot",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Snapshot Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "snapshot_id",
+          "account_id",
+          "amount",
+          "observed_at"
+        ],
+        "title": "AddBalanceSnapshotIn",
+        "description": "A balance counted on a manual account."
       },
       "AuthorizationOut": {
         "properties": {
@@ -558,6 +609,13 @@
             "type": "array",
             "title": "Categories"
           },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
           "movements": {
             "items": {
               "$ref": "#/components/schemas/SyncedMovement"
@@ -574,6 +632,7 @@
           "accounts",
           "balances",
           "categories",
+          "rules",
           "movements"
         ],
         "title": "ChangesOut"
@@ -670,6 +729,59 @@
         ],
         "title": "ConsentStatus"
       },
+      "DeleteMovementIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "delete_movement",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id"
+        ],
+        "title": "DeleteMovementIn",
+        "description": "Only a movement I typed and not reconciled yet."
+      },
+      "DeleteRuleIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "delete_rule",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "rule_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rule Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "rule_id"
+        ],
+        "title": "DeleteRuleIn"
+      },
       "Feed": {
         "type": "string",
         "enum": [
@@ -740,6 +852,39 @@
         ],
         "title": "InstitutionOut"
       },
+      "MergeMovementsIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "merge_movements",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "survivor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Survivor Id"
+          },
+          "merged_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "survivor_id",
+          "merged_id"
+        ],
+        "title": "MergeMovementsIn",
+        "description": "The same payment in two movements: a typed one and one from a source, same account.\nThe survivor is the one with the smaller id."
+      },
       "MovementStatus": {
         "type": "string",
         "enum": [
@@ -808,15 +953,43 @@
                 },
                 {
                   "$ref": "#/components/schemas/UpsertCategoryIn"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertRuleIn"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteRuleIn"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertAccountIn"
+                },
+                {
+                  "$ref": "#/components/schemas/UpsertManualMovementIn"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteMovementIn"
+                },
+                {
+                  "$ref": "#/components/schemas/AddBalanceSnapshotIn"
+                },
+                {
+                  "$ref": "#/components/schemas/MergeMovementsIn"
                 }
               ],
               "discriminator": {
                 "propertyName": "type",
                 "mapping": {
+                  "add_balance_snapshot": "#/components/schemas/AddBalanceSnapshotIn",
+                  "delete_movement": "#/components/schemas/DeleteMovementIn",
+                  "delete_rule": "#/components/schemas/DeleteRuleIn",
+                  "merge_movements": "#/components/schemas/MergeMovementsIn",
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
-                  "upsert_category": "#/components/schemas/UpsertCategoryIn"
+                  "upsert_account": "#/components/schemas/UpsertAccountIn",
+                  "upsert_category": "#/components/schemas/UpsertCategoryIn",
+                  "upsert_manual_movement": "#/components/schemas/UpsertManualMovementIn",
+                  "upsert_rule": "#/components/schemas/UpsertRuleIn"
                 }
               }
             },
@@ -855,10 +1028,18 @@
           "split_of_another_movement",
           "category_not_found",
           "parent_not_found",
+          "account_not_found",
+          "not_manual",
+          "type_changed",
+          "type_not_manual",
+          "unsupported_currency",
+          "not_mergeable",
           "too_deep",
           "kind_changed",
           "kind_mismatch_parent",
-          "name_required"
+          "name_required",
+          "no_condition",
+          "bad_amount_range"
         ],
         "title": "Rejection"
       },
@@ -912,6 +1093,16 @@
           "needs_review"
         ],
         "title": "Review"
+      },
+      "RuleDirection": {
+        "type": "string",
+        "enum": [
+          "any",
+          "outflow",
+          "inflow"
+        ],
+        "title": "RuleDirection",
+        "description": "Which movements a rule looks at, by the sign of their amount."
       },
       "SetReviewIn": {
         "properties": {
@@ -1093,6 +1284,10 @@
             "format": "uuid",
             "title": "Connection Id"
           },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -1107,6 +1302,11 @@
             "type": "string",
             "title": "Currency"
           },
+          "archived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Archived At"
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -1120,13 +1320,13 @@
         "type": "object",
         "required": [
           "id",
-          "name",
           "type",
           "feed",
           "currency",
           "version"
         ],
-        "title": "SyncedAccount"
+        "title": "SyncedAccount",
+        "description": "An account the server created on its own (cash) has a `key` and, until renamed, no\n`name`: the device translates the name from the key."
       },
       "SyncedBalance": {
         "properties": {
@@ -1410,6 +1610,75 @@
         "title": "SyncedMovement",
         "description": "A movement with all its live splits: they sync as one block (data model, rule 1)."
       },
+      "SyncedRule": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Priority: the first matching rule wins."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Found in the counterparty or the description."
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/RuleDirection"
+          },
+          "amount_min": {
+            "type": "string",
+            "title": "Amount Min",
+            "description": "On the absolute base amount."
+          },
+          "amount_max": {
+            "type": "string",
+            "title": "Amount Max"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitKind"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Category Id"
+          },
+          "sure": {
+            "type": "boolean",
+            "title": "Sure",
+            "description": "A sure rule also marks the movement as seen."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "direction",
+          "kind",
+          "sure",
+          "version"
+        ],
+        "title": "SyncedRule",
+        "description": "A classification rule. Devices run rules; the server only stores them."
+      },
       "SyncedSplit": {
         "properties": {
           "id": {
@@ -1445,6 +1714,47 @@
           "classified_by"
         ],
         "title": "SyncedSplit"
+      },
+      "UpsertAccountIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_account",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name"
+          },
+          "account_type": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "account_id",
+          "account_type",
+          "archived"
+        ],
+        "title": "UpsertAccountIn",
+        "description": "A manual account, new or changed. Last writer wins; the type is fixed once created."
       },
       "UpsertCategoryIn": {
         "properties": {
@@ -1497,6 +1807,159 @@
         ],
         "title": "UpsertCategoryIn",
         "description": "The whole category, new or changed. Last writer wins."
+      },
+      "UpsertManualMovementIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_manual_movement",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          },
+          "counterparty": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Counterparty"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "base_splits_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Splits Version",
+            "description": "0 for a new movement."
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Splits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id",
+          "account_id",
+          "date",
+          "amount",
+          "base_splits_version",
+          "splits"
+        ],
+        "title": "UpsertManualMovementIn",
+        "description": "A movement I typed, new or changed, with its whole split block (in the account's\ncurrency). Refused once a source row has replaced its facts."
+      },
+      "UpsertRuleIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_rule",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "rule_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rule Id"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Position"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Text"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/RuleDirection"
+          },
+          "amount_min": {
+            "type": "string",
+            "pattern": "^\\d{1,15}(\\.\\d{1,4})?$",
+            "examples": [
+              "3.00"
+            ],
+            "title": "Amount Min"
+          },
+          "amount_max": {
+            "type": "string",
+            "pattern": "^\\d{1,15}(\\.\\d{1,4})?$",
+            "examples": [
+              "3.00"
+            ],
+            "title": "Amount Max"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SplitKind"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Category Id"
+          },
+          "sure": {
+            "type": "boolean",
+            "title": "Sure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "rule_id",
+          "position",
+          "direction",
+          "kind",
+          "sure"
+        ],
+        "title": "UpsertRuleIn",
+        "description": "The whole rule, new or changed. Last writer wins. At least one condition."
       },
       "ValidationError": {
         "properties": {

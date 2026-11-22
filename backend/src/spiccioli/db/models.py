@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -29,6 +30,7 @@ from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus,
 from spiccioli.domain.bank_row import RowStatus
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
+from spiccioli.domain.rules import RuleDirection
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
 
 AMOUNT = Numeric(19, 4)
@@ -75,16 +77,27 @@ class Account(SyncedMixin, Base):
             unique=True,
             postgresql_where=text("identification_hash IS NOT NULL"),
         ),
+        Index(
+            "uq_accounts_user_id_key",
+            "user_id",
+            "key",
+            unique=True,
+            postgresql_where=text("key IS NOT NULL"),
+        ),
     )
 
     connection_id: Mapped[UUID | None] = mapped_column(ForeignKey("connections.id"), index=True)
     # Stable across renewals. Provider ids are opaque, with no documented length: always Text.
     identification_hash: Mapped[str | None] = mapped_column(Text)
     provider_uid: Mapped[str | None] = mapped_column(String(128))  # changes at every renewal
-    name: Mapped[str] = mapped_column(String(200))
+    # Accounts the server creates (cash, Satispay...) have a fixed key and no name until the
+    # user renames them: devices translate the name from the key, like default categories.
+    key: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(200))
     type: Mapped[AccountType] = mapped_column(enum_column(AccountType, "account_type"))
     feed: Mapped[Feed] = mapped_column(enum_column(Feed, "account_feed"))
     currency: Mapped[str] = mapped_column(CURRENCY)
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     connection: Mapped[Connection | None] = relationship(back_populates="accounts")
 
@@ -153,6 +166,8 @@ class Movement(SyncedMixin, Base):
     review: Mapped[Review] = mapped_column(enum_column(Review, "movement_review"))
     merged_into: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
     transfer_with: Mapped[UUID | None] = mapped_column(ForeignKey("movements.id"))
+    # The facts I typed, kept when a source row replaced them (reconciliation), to split again.
+    manual_facts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     splits: Mapped[list[Split]] = relationship(back_populates="movement")
 
@@ -200,6 +215,27 @@ class Split(SyncedMixin, Base):
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
+
+
+class Rule(SyncedMixin, Base):
+    """ "If a movement looks like this, it means that". Stored and synced here, run on the device.
+
+    Conditions are all optional but at least one is set (domain/rules.py): text found in the
+    counterparty or description, an account, a sign, a range on the absolute base amount.
+    """
+
+    __tablename__ = "rules"
+    __table_args__ = (Index("ix_rules_user_id_version", "user_id", "version"),)
+
+    position: Mapped[int] = mapped_column(Integer)  # priority: the first matching rule wins
+    text: Mapped[str | None] = mapped_column(String(200))
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
+    direction: Mapped[RuleDirection] = mapped_column(enum_column(RuleDirection, "rule_direction"))
+    amount_min: Mapped[Decimal | None] = mapped_column(AMOUNT)  # in the base currency
+    amount_max: Mapped[Decimal | None] = mapped_column(AMOUNT)
+    kind: Mapped[SplitKind] = mapped_column(enum_column(SplitKind, "rule_kind"))
+    category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"))
+    sure: Mapped[bool] = mapped_column(Boolean)  # a sure rule also marks the movement as seen
 
 
 class SyncRun(OwnedMixin, Base):

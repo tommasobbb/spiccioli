@@ -15,6 +15,7 @@ def get_accounts(session: SessionDep, user: UserDep) -> list[AccountOut]:
         AccountOut(
             id=item.account.id,
             connection_id=item.account.connection_id,
+            key=item.account.key,
             name=item.account.name,
             type=item.account.type,
             currency=item.account.currency,

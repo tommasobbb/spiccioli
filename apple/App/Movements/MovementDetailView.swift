@@ -6,8 +6,12 @@ import SwiftUI
 struct MovementDetailView: View {
     let model: MovementsModel
     let categories: CategoriesModel
+    let rules: RulesModel
+    let accounts: AccountsModel
     let id: UUID
     @State private var title = ""
+    @State private var newRule: RuleDraft?
+    @State private var editing: TypedDraft?
 
     var body: some View {
         if let block = model.block(id: id) {
@@ -38,12 +42,29 @@ struct MovementDetailView: View {
                 LabeledContent("Descrizione", value: movement.description)
                 LabeledContent(
                     "Stato", value: movement.status == .pending ? "In attesa" : "Contabilizzato")
+                if let account = accounts.account(id: movement.accountID) {
+                    LabeledContent("Conto", value: account.displayName)
+                }
+                if movement.origin == .manual {
+                    LabeledContent(
+                        "Origine",
+                        value: movement.sourceRecordID == nil
+                            ? "Segnato a mano" : "Segnato a mano, poi arrivato dalla banca")
+                }
+                if block.isEditableByHand {
+                    Button("Modifica importo, data, conto") { editing = TypedDraft(block) }
+                }
             }
             Section("Titolo") {
                 TextField(movement.counterparty ?? movement.description, text: $title)
                     .onSubmit { model.setTitle(title, for: id) }
             }
             classification(of: block)
+            Section {
+                Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
+                    newRule = rules.draft(from: block)
+                }
+            }
             Section {
                 if movement.review == .seen {
                     Label("Visto", systemImage: "checkmark.circle")
@@ -54,6 +75,18 @@ struct MovementDetailView: View {
         }
         .navigationTitle(movement.displayTitle)
         .onAppear { title = movement.title ?? "" }
+        .sheet(item: $editing) { draft in
+            NavigationStack {
+                TypedMovementView(
+                    model: model, accounts: accounts, categories: categories, draft: draft)
+            }
+        }
+        .sheet(item: $newRule) { draft in
+            NavigationStack {
+                RuleEditorView(model: rules, categories: categories, draft: draft)
+                    .task { await rules.observe() }
+            }
+        }
         .onDisappear { model.setTitle(title, for: id) }  // going back also saves the title
     }
 

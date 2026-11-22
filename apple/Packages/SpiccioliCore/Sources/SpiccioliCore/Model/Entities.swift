@@ -25,25 +25,35 @@ public struct Connection: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A place where money is (conto).
+/// A place where money is (conto). Accounts the server creates on its own (cash) have a fixed
+/// `key` and no `name` until renamed: the app translates the key.
 public struct Account: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let connectionID: UUID?
-    public let name: String
+    public let key: String?
+    public var name: String?
+    /// Fixed once the account exists.
     public let type: AccountType
     public let feed: Feed
     public let currency: String
+    public var archivedAt: Date?
+
+    public var isArchived: Bool { archivedAt != nil }
+    /// The user types its movements (cash, meal vouchers...).
+    public var isManual: Bool { feed == .manual }
 
     public init(
-        id: UUID, connectionID: UUID?, name: String, type: AccountType, feed: Feed,
-        currency: String
+        id: UUID, connectionID: UUID?, key: String? = nil, name: String?, type: AccountType,
+        feed: Feed, currency: String, archivedAt: Date? = nil
     ) {
         self.id = id
         self.connectionID = connectionID
+        self.key = key
         self.name = name
         self.type = type
         self.feed = feed
         self.currency = currency
+        self.archivedAt = archivedAt
     }
 }
 
@@ -86,7 +96,8 @@ public struct Movement: Identifiable, Hashable, Sendable {
     public let status: MovementStatus
     public let origin: Origin
     public var review: Review
-    public let mergedInto: UUID?
+    /// Set when this movement turned out to be the same payment as another (rule 6).
+    public var mergedInto: UUID?
     public let transferWith: UUID?
     public let createdAt: Date
 
@@ -166,5 +177,43 @@ public struct Category: Identifiable, Hashable, Sendable {
         self.name = name
         self.position = position
         self.archivedAt = archivedAt
+    }
+}
+
+/// "If a movement looks like this, it means that" (regola). Rules are data: they sync between
+/// devices and run only on the device (`RuleEngine`). Conditions are optional, but at least one
+/// is set: they must all hold for the rule to match.
+public struct Rule: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    /// Priority: the first matching rule wins (then the smaller id, so every device agrees).
+    public var position: Int
+    /// Found in the counterparty or the description, ignoring case and accents.
+    public var text: String?
+    public var accountID: UUID?
+    public var direction: RuleDirection
+    /// Bounds on the absolute base amount, both included. Not negative.
+    public var amountMin: Decimal?
+    public var amountMax: Decimal?
+    /// What the movement's split becomes.
+    public var kind: SplitKind
+    public var categoryID: UUID?
+    /// A sure rule also marks a new movement as seen (it leaves the inbox).
+    public var sure: Bool
+
+    public init(
+        id: UUID, position: Int, text: String?, accountID: UUID? = nil,
+        direction: RuleDirection = .any, amountMin: Decimal? = nil, amountMax: Decimal? = nil,
+        kind: SplitKind, categoryID: UUID? = nil, sure: Bool = false
+    ) {
+        self.id = id
+        self.position = position
+        self.text = text
+        self.accountID = accountID
+        self.direction = direction
+        self.amountMin = amountMin
+        self.amountMax = amountMax
+        self.kind = kind
+        self.categoryID = categoryID
+        self.sure = sure
     }
 }

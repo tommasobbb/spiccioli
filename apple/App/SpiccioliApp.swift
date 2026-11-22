@@ -10,12 +10,16 @@ struct SpiccioliApp: App {
     private let storeProblem: String?
     /// Shared by every tab: movements show and pick categories too.
     @State private var categories: CategoriesModel
+    @State private var rules: RulesModel
+    @State private var accounts: AccountsModel
 
     init() {
         client = SpiccioliClient(serverURL: ServerAddress.url)
         (store, storeProblem) = LocalData.open()
         engine = SyncEngine(store: store, remote: ServerChanges(client: client))
         _categories = State(initialValue: CategoriesModel(store: store, engine: engine))
+        _rules = State(initialValue: RulesModel(store: store, engine: engine))
+        _accounts = State(initialValue: AccountsModel(store: store, engine: engine))
     }
 
     var body: some Scene {
@@ -26,16 +30,20 @@ struct SpiccioliApp: App {
                     MovementsView(
                         model: MovementsModel(
                             store: store, engine: engine, client: client, message: storeProblem),
-                        categories: categories)
+                        categories: categories, rules: rules, accounts: accounts)
+                }
+                Tab("Conti", systemImage: "wallet.bifold") {
+                    AccountsView(model: accounts)
                 }
                 Tab("Categorie", systemImage: "folder") {
-                    CategoriesView(model: categories)
+                    CategoriesView(model: categories, rules: rules)
                 }
                 Tab("Banche", systemImage: "building.columns") {
                     BanksView(model: BanksModel(client: client))
                 }
             }
             .task { await categories.observe() }
+            .task { await accounts.observe() }
         }
     }
 }

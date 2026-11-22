@@ -97,18 +97,62 @@ final class MovementsModel {
         }
     }
 
-    /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
-    /// simply waits: the next sync sends it.
-    private func edit(_ change: () throws -> Void) {
+    /// A typed movement, new or edited. True when saved; otherwise `message` says why.
+    func saveTyped(_ draft: TypedDraft, account: Account?, category: Category?) -> Bool {
+        guard let account else {
+            message = "Scegli un conto."
+            return false
+        }
+        guard let size = AccountsModel.parseAmount(draft.amount), size > 0,
+            let amount = try? Money(draft.isOutflow ? -size : size, currency: account.currency)
+        else {
+            message = "Importo non valido: scrivi per esempio 2,50."
+            return false
+        }
+        let day = CalendarDay(draft.day)
         do {
-            try change()
+            let block: MovementBlock
+            if let id = draft.editing, let current = self.block(id: id) {
+                var edited = try current.editedByHand(
+                    account: account, date: day, amount: amount, counterparty: draft.counterparty,
+                    description: current.movement.description)
+                if edited.splits.count == 1 {
+                    edited.splits = try edited.classified(as: draft.kind, category: category)
+                }
+                block = edited
+            } else {
+                block = try MovementBlock.typed(
+                    account: account, date: day, amount: amount, counterparty: draft.counterparty,
+                    kind: draft.kind, category: category)
+            }
+            return edit { try store.saveTypedMovement(block) }
+        } catch let error as ManualMovementError {
+            message = error.message
         } catch {
             message = "Modifica non salvata."
-            return
+        }
+        return false
+    }
+
+    func deleteTyped(_ id: UUID) -> Bool {
+        edit { try store.deleteTypedMovement(id: id) }
+    }
+
+    /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
+    /// simply waits: the next sync sends it.
+    @discardableResult
+    private func edit(_ change: () throws -> Void) -> Bool {
+        do {
+            try change()
+            try store.applyAutomations()
+        } catch {
+            message = "Modifica non salvata."
+            return false
         }
         Task {
             if let note = await syncNote(engine, reportingUnreachable: false) { message = note }
         }
+        return true
     }
 
 }
@@ -123,6 +167,17 @@ extension SyncResult {
         case (.blocked, .consentExpired): "\(institution): permesso scaduto, rinnovalo."
         case (.blocked, nil): "\(institution): aggiornamento bloccato."
         case (.failed, _): "\(institution): aggiornamento fallito (\(error ?? "errore"))."
+        }
+    }
+}
+
+extension ManualMovementError {
+    var message: String {
+        switch self {
+        case .zeroAmount: "L'importo non può essere zero."
+        case .wrongCurrency: "Per ora i conti a mano sono solo in euro."
+        case .notEditable: "Questo movimento viene dalla banca: si cambia solo il titolo."
+        case .categoryDoesNotFitKind: "La categoria non va d'accordo con la natura."
         }
     }
 }

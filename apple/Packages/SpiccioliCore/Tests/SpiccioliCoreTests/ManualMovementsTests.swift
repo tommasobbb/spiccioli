@@ -1,0 +1,198 @@
+import Foundation
+import Testing
+
+@testable import SpiccioliCore
+
+let cashAccount = Account(
+    id: UUID(), connectionID: nil, key: "cash", name: nil, type: .cash, feed: .manual,
+    currency: "EUR")
+let bankAccount = Account(
+    id: UUID(), connectionID: UUID(), name: "Conto", type: .current, feed: .bank, currency: "EUR")
+
+func day(_ day: Int, month: Int = 11) -> CalendarDay {
+    try! CalendarDay(year: 2026, month: month, day: day)
+}
+
+func typed(
+    _ amount: String = "-5.00", on account: Account = cashAccount, day: CalendarDay = day(20),
+    kind: SplitKind? = .expense
+) -> MovementBlock {
+    try! MovementBlock.typed(
+        account: account, date: day, amount: eur(amount), counterparty: "Bar", kind: kind,
+        category: nil)
+}
+
+@Suite("Typing a movement")
+struct TypedMovementTests {
+    @Test func aTypedMovementIsBookedSeenAndMine() throws {
+        let block = typed()
+
+        #expect(block.movement.origin == .manual)
+        #expect(block.movement.status == .booked)
+        #expect(block.movement.bookingDate == block.movement.date)
+        #expect(block.movement.review == .seen)
+        #expect(block.movement.baseAmount == block.movement.amount)
+        #expect(block.splits.count == 1)
+        #expect(block.splits[0].classifiedBy == .user)
+        try block.movement.checkSplits(block.splits)
+    }
+
+    @Test func zeroIsNotAMovement() {
+        #expect(throws: ManualMovementError.zeroAmount) {
+            try MovementBlock.typed(
+                account: cashAccount, date: day(20), amount: eur("0"), counterparty: nil,
+                kind: nil, category: nil)
+        }
+    }
+
+    @Test func theCategoryMustFitTheKind() {
+        let salary = category("Stipendio", kind: .income)
+        #expect(throws: ManualMovementError.categoryDoesNotFitKind) {
+            try MovementBlock.typed(
+                account: cashAccount, date: day(20), amount: eur("-5"), counterparty: nil,
+                kind: .expense, category: salary)
+        }
+    }
+
+    @Test func editingTheAmountMovesTheOnlySplitToo() throws {
+        let edited = try typed("-5").editedByHand(
+            account: cashAccount, date: day(21), amount: eur("-6.50"), counterparty: "Bar",
+            description: "")
+
+        #expect(edited.splits.map(\.amount) == [eur("-6.50")])
+        #expect(edited.movement.review == .seen)
+        try edited.movement.checkSplits(edited.splits)
+    }
+
+    @Test func aBankMovementIsNotEditedByHand() {
+        #expect(throws: ManualMovementError.notEditable) {
+            try coffee().editedByHand(
+                account: bankAccount, date: day(20), amount: eur("-1"), counterparty: nil,
+                description: "")
+        }
+    }
+}
+
+@Suite("Rule 1 after the amount changes")
+struct RealignTests {
+    @Test func aSingleSplitFollowsSilently() {
+        let (splits, needsReview) = coffee(amount: "-100").realigned(to: eur("-104"))
+
+        #expect(splits.map(\.amount) == [eur("-104")])
+        #expect(!needsReview)
+    }
+
+    @Test func severalSplitsPutTheDifferenceOnTheLargestAndAskForALook() {
+        var block = coffee(amount: "-100")
+        block.splits = [split("-75"), split("-25")]
+
+        let (splits, needsReview) = block.realigned(to: eur("-104"))
+
+        #expect(splits.map(\.amount) == [eur("-79"), eur("-25")])
+        #expect(needsReview)
+    }
+
+    @Test func nothingChangesWhenTheyAlreadyAddUp() {
+        let block = coffee(amount: "-100")
+
+        #expect(block.realigned(to: eur("-100")).splits == block.splits)
+    }
+}
+
+@Suite("Balances (rule 4)")
+struct BalanceTests {
+    func snapshot(_ amount: String, on account: Account, at day: CalendarDay) -> BalanceSnapshot {
+        BalanceSnapshot(
+            id: UUID(), accountID: account.id, amount: eur(amount), type: .booked,
+            observedAt: day.startOfDay().addingTimeInterval(18 * 3600))
+    }
+
+    func booked(_ amount: String, on account: Account, booked: CalendarDay?) -> Movement {
+        var block = coffee(amount: amount)
+        block.movement = Movement(
+            id: UUID(), accountID: account.id, sourceRecordID: UUID(), date: day(1),
+            bookingDate: booked, amount: eur(amount), originalAmount: nil, baseAmount: eur(amount),
+            counterparty: nil, description: "", title: nil,
+            status: booked == nil ? .pending : .booked, origin: .source, review: .new,
+            mergedInto: nil, transferWith: nil, createdAt: Date())
+        return block.movement
+    }
+
+    @Test func lastSnapshotPlusWhatWasBookedAfter() {
+        let balance = Balances.balance(
+            of: bankAccount,
+            snapshots: [
+                snapshot("1000", on: bankAccount, at: day(10)),
+                snapshot("900", on: bankAccount, at: day(15)),
+            ],
+            movements: [
+                booked("-50", on: bankAccount, booked: day(15)),  // already in the snapshot
+                booked("-20", on: bankAccount, booked: day(16)),
+                booked("-7", on: bankAccount, booked: nil),  // pending: not yet
+                booked("-1", on: cashAccount, booked: day(16)),  // another account
+            ])
+
+        #expect(balance == eur("880"))
+    }
+
+    @Test func aManualAccountWithoutSnapshotsStartsFromZero() {
+        let balance = Balances.balance(
+            of: cashAccount, snapshots: [], movements: [typed("50").movement, typed("-5").movement])
+
+        #expect(balance == eur("45"))
+    }
+
+    @Test func aBankAccountWithoutSnapshotsHasNoBalance() {
+        #expect(Balances.balance(of: bankAccount, snapshots: [], movements: []) == nil)
+    }
+}
+
+@Suite("Counting the cash")
+struct CashCountTests {
+    @Test func lessThanExpectedBecomesAnExpense() throws {
+        let count = try CashCount(
+            account: cashAccount, counted: eur("30"), expected: eur("42.50"), today: day(21))
+
+        #expect(count.snapshot.amount == eur("30"))
+        let difference = try #require(count.difference)
+        #expect(difference.movement.amount == eur("-12.50"))
+        #expect(difference.splits.first?.kind == .expense)
+        #expect(difference.movement.accountID == cashAccount.id)
+    }
+
+    @Test func moreThanExpectedIsLeftToClassify() throws {
+        let count = try CashCount(
+            account: cashAccount, counted: eur("50"), expected: eur("40"), today: day(21))
+
+        #expect(count.difference?.movement.amount == eur("10"))
+        #expect(count.difference?.splits.first?.kind == nil)
+    }
+
+    @Test func anExactCountOnlyStoresTheBalance() throws {
+        let count = try CashCount(
+            account: cashAccount, counted: eur("40"), expected: eur("40"), today: day(21))
+
+        #expect(count.difference == nil)
+    }
+
+    @Test func theCountIsTheBalanceRightAfter() throws {
+        let earlier = typed("40", day: day(18))
+        let expected = Balances.balance(
+            of: cashAccount, snapshots: [], movements: [earlier.movement])
+        let count = try CashCount(
+            account: cashAccount, counted: eur("31"), expected: expected,
+            now: day(21).startOfDay().addingTimeInterval(3600 * 20), today: day(21))
+
+        let after = Balances.balance(
+            of: cashAccount, snapshots: [count.snapshot],
+            movements: [earlier.movement, try #require(count.difference).movement])
+
+        #expect(after == eur("31"))
+    }
+
+    @Test func onlyManualAccountsAreCounted() {
+        #expect(throws: ManualMovementError.notEditable) {
+            try CashCount(account: bankAccount, counted: eur("1"), expected: nil, today: day(21))
+        }
+    }
+}

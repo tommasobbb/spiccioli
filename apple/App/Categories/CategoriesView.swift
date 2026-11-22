@@ -4,6 +4,7 @@ import SwiftUI
 /// The category tree of one kind: reorder, archive, add; tap one to rename or move it.
 struct CategoriesView: View {
     let model: CategoriesModel
+    let rules: RulesModel
     @State private var kind = CategoryKind.expense
     @State private var adding = false
 
@@ -38,6 +39,11 @@ struct CategoriesView: View {
                     EditButton()  // drag to reorder; on the Mac dragging works without it
                 #endif
                 Button("Nuova categoria", systemImage: "plus") { adding = true }
+                NavigationLink {
+                    RulesView(model: rules, categories: model)
+                } label: {
+                    Label("Regole", systemImage: "wand.and.stars")
+                }
             }
             .newCategoryAlert(isPresented: $adding) { name in
                 model.create(name: name, kind: kind, under: nil)

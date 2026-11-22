@@ -1,0 +1,116 @@
+import Foundation
+import Observation
+import SpiccioliCore
+import SpiccioliStore
+
+/// Every account with its balance, as the local store has them, and the manual ones edited
+/// offline: create, rename, archive, count the cash.
+@Observable @MainActor
+final class AccountsModel {
+    private(set) var accounts: [Account] = []
+    private(set) var balances: [UUID: Money] = [:]
+    var message: String?
+    private let store: LocalStore
+    private let engine: SyncEngine
+    /// Until foreign currencies, every manual account is in the base currency.
+    let baseCurrency = "EUR"
+
+    init(store: LocalStore, engine: SyncEngine) {
+        self.store = store
+        self.engine = engine
+    }
+
+    /// Accounts a movement can be typed on now.
+    var active: [Account] { accounts.filter { !$0.isArchived } }
+
+    func account(id: UUID?) -> Account? {
+        id.flatMap { id in accounts.first { $0.id == id } }
+    }
+
+    /// Follows the store for as long as the app runs.
+    func observe() async {
+        await withTaskGroup { group in
+            group.addTask { await self.observeAccounts() }
+            group.addTask { await self.observeBalances() }
+        }
+    }
+
+    private func observeAccounts() async {
+        do {
+            for try await accounts in store.accountUpdates() { self.accounts = accounts }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = "Lettura dei conti non riuscita."
+        }
+    }
+
+    private func observeBalances() async {
+        do {
+            for try await balances in store.balanceUpdates() { self.balances = balances }
+        } catch {
+            return
+        }
+    }
+
+    func create(name: String, type: AccountType) {
+        edit { try store.createAccount(name: name, type: type, currency: baseCurrency) }
+    }
+
+    func rename(_ account: Account, to name: String) {
+        var renamed = account
+        renamed.name = name
+        // An account the server made, renamed to its own translated name, stays translated.
+        if account.key != nil, Category.cleanName(name) == renamed.displayNameWithoutName {
+            renamed.name = nil
+        }
+        guard renamed.name != account.name else { return }
+        edit { try store.saveAccount(renamed) }
+    }
+
+    func setArchived(_ account: Account, _ archived: Bool) {
+        var changed = account
+        changed.archivedAt = archived ? Date() : nil
+        edit { try store.saveAccount(changed) }
+    }
+
+    /// Accepts "42,50" or "42.50". False when the amount cannot be read.
+    func countCash(_ account: Account, counted text: String) -> Bool {
+        guard let amount = Self.parseAmount(text),
+            let money = try? Money(amount, currency: account.currency)
+        else {
+            message = "Importo non valido: scrivi per esempio 42,50."
+            return false
+        }
+        return edit { try store.countCash(accountID: account.id, counted: money) }
+    }
+
+    static func parseAmount(_ text: String) -> Decimal? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")
+        return Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    @discardableResult
+    private func edit(_ change: () throws -> Void) -> Bool {
+        do {
+            try change()
+            message = nil
+        } catch {
+            message = "Modifica non salvata."
+            return false
+        }
+        Task {
+            if let note = await syncNote(engine, reportingUnreachable: false) { message = note }
+        }
+        return true
+    }
+}
+
+extension Account {
+    /// The translated name of an account the server made, ignoring the user's name.
+    fileprivate var displayNameWithoutName: String {
+        var copy = self
+        copy.name = nil
+        return copy.displayName
+    }
+}

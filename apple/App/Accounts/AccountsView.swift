@@ -1,0 +1,157 @@
+import SpiccioliCore
+import SwiftUI
+
+/// Every account with its balance. Manual ones (cash, meal vouchers...) are created and edited
+/// here; banks are linked from the Banche tab.
+struct AccountsView: View {
+    let model: AccountsModel
+    @State private var adding = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let message = model.message {
+                    Text(message).font(.footnote).foregroundStyle(.orange)
+                }
+                section("Banche e file", model.active.filter { !$0.isManual })
+                section("A mano", model.active.filter(\.isManual))
+                let archived = model.accounts.filter(\.isArchived)
+                if !archived.isEmpty {
+                    Section("Archiviati") {
+                        ForEach(archived) { account in
+                            HStack {
+                                Text(account.displayName).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Ripristina") { model.setArchived(account, false) }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Conti")
+            .navigationDestination(for: UUID.self) { id in
+                AccountDetailView(model: model, id: id)
+            }
+            .toolbar {
+                Button("Nuovo conto", systemImage: "plus") { adding = true }
+            }
+            .sheet(isPresented: $adding) {
+                NavigationStack { NewAccountView(model: model) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ accounts: [Account]) -> some View {
+        if !accounts.isEmpty {
+            Section(title) {
+                ForEach(accounts) { account in
+                    NavigationLink(value: account.id) {
+                        HStack {
+                            Text(account.displayName)
+                            Spacer()
+                            if let balance = model.balances[account.id] {
+                                Text(balance.amount, format: .currency(code: balance.currency))
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct NewAccountView: View {
+    let model: AccountsModel
+    @State private var name = ""
+    @State private var type = AccountType.mealVouchers
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            TextField("Nome (es. Buoni Edenred)", text: $name)
+            Picker("Tipo", selection: $type) {
+                ForEach(AccountType.manualChoices, id: \.self) { Text($0.label).tag($0) }
+            }
+        }
+        .navigationTitle("Nuovo conto")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Aggiungi") {
+                    model.create(name: name, type: type)
+                    dismiss()
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+}
+
+/// One account: its balance and, for a manual one, rename, archive and count.
+struct AccountDetailView: View {
+    let model: AccountsModel
+    let id: UUID
+    @State private var name = ""
+    @State private var counted = ""
+
+    var body: some View {
+        if let account = model.account(id: id) {
+            form(for: account)
+        } else {
+            ContentUnavailableView("Conto non più disponibile", systemImage: "wallet.bifold")
+        }
+    }
+
+    private func form(for account: Account) -> some View {
+        Form {
+            if let message = model.message {
+                Text(message).font(.footnote).foregroundStyle(.orange)
+            }
+            Section {
+                LabeledContent("Tipo", value: account.type.label)
+                if let balance = model.balances[account.id] {
+                    LabeledContent("Saldo") {
+                        Text(balance.amount, format: .currency(code: balance.currency))
+                            .monospacedDigit()
+                    }
+                } else {
+                    LabeledContent("Saldo", value: "Non ancora noto")
+                }
+            }
+            if account.isManual {
+                Section("Nome") {
+                    TextField(account.displayName, text: $name)
+                        .onSubmit { model.rename(account, to: name) }
+                }
+                Section {
+                    TextField("Quanto hai adesso?", text: $counted)
+                        #if os(iOS)
+                            .keyboardType(.decimalPad)
+                        #endif
+                    Button("Conta") {
+                        if model.countCash(account, counted: counted) { counted = "" }
+                    }
+                    .disabled(counted.isEmpty)
+                } header: {
+                    Text("Conta")
+                } footer: {
+                    Text(
+                        "Quello che conti diventa il saldo; la differenza da quanto si aspettava "
+                            + "l'app diventa un movimento (una spesa, se ne hai meno).")
+                }
+                Section {
+                    Button(account.isArchived ? "Ripristina" : "Archivia") {
+                        model.setArchived(account, !account.isArchived)
+                    }
+                } footer: {
+                    Text("Archiviato non compare più tra i conti, ma i suoi movimenti restano.")
+                }
+            }
+        }
+        .navigationTitle(account.displayName)
+        .onAppear { name = account.displayName }
+        .onDisappear { if account.isManual { model.rename(account, to: name) } }
+    }
+}

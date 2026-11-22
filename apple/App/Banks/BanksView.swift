@@ -95,7 +95,7 @@ private struct AccountRow: View {
 
     var body: some View {
         HStack {
-            Text(account.name)
+            Text(account.displayName)
             Spacer()
             if let balance = account.balances.first {
                 Text(balance.amount.amount, format: .currency(code: balance.amount.currency))
