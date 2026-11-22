@@ -50,6 +50,7 @@ final class RulesModel {
         if let split = block.splits.first, block.splits.count == 1, let kind = split.kind {
             draft.kind = kind
             draft.categoryID = split.categoryID
+            draft.transferAccountID = split.transferAccountID
         }
         return draft
     }
@@ -128,6 +129,7 @@ struct RuleDraft: Equatable {
     var amountMax = ""
     var kind = SplitKind.expense
     var categoryID: UUID?
+    var transferAccountID: UUID?
     var sure = false
 
     init(position: Int) { self.position = position }
@@ -142,6 +144,7 @@ struct RuleDraft: Equatable {
         amountMax = rule.amountMax.map(Self.format) ?? ""
         kind = rule.kind
         categoryID = rule.categoryID
+        transferAccountID = rule.transferAccountID
         sure = rule.sure
     }
 
@@ -150,7 +153,8 @@ struct RuleDraft: Equatable {
             id: id, position: position, text: Rule.cleanText(text), accountID: accountID,
             direction: direction, amountMin: try Self.parse(amountMin),
             amountMax: try Self.parse(amountMax), kind: kind,
-            categoryID: kind.categoryKind == nil ? nil : categoryID, sure: sure)
+            categoryID: kind.categoryKind == nil ? nil : categoryID,
+            transferAccountID: kind == .transfer ? transferAccountID : nil, sure: sure)
     }
 
     enum DraftError: Error { case badAmount }
@@ -175,6 +179,8 @@ extension RuleError {
         case .noCondition: "Serve almeno una condizione: testo, conto o importo."
         case .badAmountRange: "Gli importi non vanno bene: il minimo supera il massimo?"
         case .categoryDoesNotFitKind: "La categoria non va d'accordo con la natura."
+        case .transferAccountNotATransfer: "Solo un giroconto va verso un altro conto."
+        case .transferToSameAccount: "Un giroconto non va verso il conto da cui parte."
         }
     }
 }
