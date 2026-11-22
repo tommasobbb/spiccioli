@@ -348,7 +348,7 @@ extension Components {
             case expiringSoon = "expiring_soon"
             case expired = "expired"
         }
-        /// Only a movement I typed and not reconciled yet.
+        /// Only a movement I typed and not reconciled yet, or a generated half.
         ///
         /// - Remark: Generated from `#/components/schemas/DeleteMovementIn`.
         internal struct DeleteMovementIn: Codable, Hashable, Sendable {
@@ -617,6 +617,8 @@ extension Components {
                 case upsertAccount(Components.Schemas.UpsertAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
                 case upsertCategory(Components.Schemas.UpsertCategoryIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertGeneratedMovementIn`.
+                case upsertGeneratedMovement(Components.Schemas.UpsertGeneratedMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertManualMovementIn`.
                 case upsertManualMovement(Components.Schemas.UpsertManualMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertRuleIn`.
@@ -649,6 +651,8 @@ extension Components {
                         self = .upsertAccount(try .init(from: decoder))
                     case "upsert_category":
                         self = .upsertCategory(try .init(from: decoder))
+                    case "upsert_generated_movement":
+                        self = .upsertGeneratedMovement(try .init(from: decoder))
                     case "upsert_manual_movement":
                         self = .upsertManualMovement(try .init(from: decoder))
                     case "upsert_rule":
@@ -680,6 +684,8 @@ extension Components {
                     case let .upsertAccount(value):
                         try value.encode(to: encoder)
                     case let .upsertCategory(value):
+                        try value.encode(to: encoder)
+                    case let .upsertGeneratedMovement(value):
                         try value.encode(to: encoder)
                     case let .upsertManualMovement(value):
                         try value.encode(to: encoder)
@@ -731,6 +737,12 @@ extension Components {
             case typeNotManual = "type_not_manual"
             case unsupportedCurrency = "unsupported_currency"
             case notMergeable = "not_mergeable"
+            case generated = "generated"
+            case notGenerated = "not_generated"
+            case noTransferSplit = "no_transfer_split"
+            case transferAccountNotATransfer = "transfer_account_not_a_transfer"
+            case transferToSameAccount = "transfer_to_same_account"
+            case moreThanOneTransferAccount = "more_than_one_transfer_account"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
             case kindMismatchParent = "kind_mismatch_parent"
@@ -889,6 +901,8 @@ extension Components {
             internal var classifiedBy: Components.Schemas.ClassifiedBy
             /// - Remark: Generated from `#/components/schemas/SplitIn/category_id`.
             internal var categoryId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/transfer_account_id`.
+            internal var transferAccountId: Swift.String?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -897,18 +911,21 @@ extension Components {
             ///   - kind:
             ///   - classifiedBy:
             ///   - categoryId:
+            ///   - transferAccountId:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
                 kind: Components.Schemas.SplitKind? = nil,
                 classifiedBy: Components.Schemas.ClassifiedBy,
-                categoryId: Swift.String? = nil
+                categoryId: Swift.String? = nil,
+                transferAccountId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
                 self.kind = kind
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
+                self.transferAccountId = transferAccountId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -916,6 +933,7 @@ extension Components {
                 case kind
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
+                case transferAccountId = "transfer_account_id"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1447,6 +1465,10 @@ extension Components {
             internal var kind: Components.Schemas.SplitKind
             /// - Remark: Generated from `#/components/schemas/SyncedRule/category_id`.
             internal var categoryId: Swift.String?
+            /// Only for a transfer rule.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedRule/transfer_account_id`.
+            internal var transferAccountId: Swift.String?
             /// A sure rule also marks the movement as seen.
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedRule/sure`.
@@ -1467,6 +1489,7 @@ extension Components {
             ///   - amountMax:
             ///   - kind:
             ///   - categoryId:
+            ///   - transferAccountId: Only for a transfer rule.
             ///   - sure: A sure rule also marks the movement as seen.
             ///   - version:
             ///   - deletedAt:
@@ -1480,6 +1503,7 @@ extension Components {
                 amountMax: Swift.String? = nil,
                 kind: Components.Schemas.SplitKind,
                 categoryId: Swift.String? = nil,
+                transferAccountId: Swift.String? = nil,
                 sure: Swift.Bool,
                 version: Swift.Int,
                 deletedAt: Foundation.Date? = nil
@@ -1493,6 +1517,7 @@ extension Components {
                 self.amountMax = amountMax
                 self.kind = kind
                 self.categoryId = categoryId
+                self.transferAccountId = transferAccountId
                 self.sure = sure
                 self.version = version
                 self.deletedAt = deletedAt
@@ -1507,6 +1532,7 @@ extension Components {
                 case amountMax = "amount_max"
                 case kind
                 case categoryId = "category_id"
+                case transferAccountId = "transfer_account_id"
                 case sure
                 case version
                 case deletedAt = "deleted_at"
@@ -1526,6 +1552,10 @@ extension Components {
             internal var classifiedBy: Components.Schemas.ClassifiedBy
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/category_id`.
             internal var categoryId: Swift.String?
+            /// Only for a transfer: the other account.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/transfer_account_id`.
+            internal var transferAccountId: Swift.String?
             /// Creates a new `SyncedSplit`.
             ///
             /// - Parameters:
@@ -1535,13 +1565,15 @@ extension Components {
             ///   - kind:
             ///   - classifiedBy:
             ///   - categoryId:
+            ///   - transferAccountId: Only for a transfer: the other account.
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
                 currency: Swift.String,
                 kind: Components.Schemas.SplitKind? = nil,
                 classifiedBy: Components.Schemas.ClassifiedBy,
-                categoryId: Swift.String? = nil
+                categoryId: Swift.String? = nil,
+                transferAccountId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1549,6 +1581,7 @@ extension Components {
                 self.kind = kind
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
+                self.transferAccountId = transferAccountId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1557,6 +1590,7 @@ extension Components {
                 case kind
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
+                case transferAccountId = "transfer_account_id"
             }
         }
         /// A manual account, new or changed. Last writer wins; the type is fixed once created.
@@ -1677,6 +1711,92 @@ extension Components {
                 case archived
             }
         }
+        /// The other half of a transfer to a manual account, generated on the device from the
+        /// transfer split of `transfer_with` (opposite amount, transfer back to its account).
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn`.
+        internal struct UpsertGeneratedMovementIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertGeneratedMovement = "upsert_generated_movement"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/type`.
+            internal var _type: Components.Schemas.UpsertGeneratedMovementIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/movement_id`.
+            internal var movementId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/transfer_with`.
+            internal var transferWith: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/date`.
+            internal var date: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/amount`.
+            internal var amount: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/counterparty`.
+            internal var counterparty: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/description`.
+            internal var description: Swift.String?
+            /// 0 for a new movement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/base_splits_version`.
+            internal var baseSplitsVersion: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn/splits`.
+            internal var splits: [Components.Schemas.SplitIn]
+            /// Creates a new `UpsertGeneratedMovementIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - movementId:
+            ///   - transferWith:
+            ///   - accountId:
+            ///   - date:
+            ///   - amount:
+            ///   - counterparty:
+            ///   - description:
+            ///   - baseSplitsVersion: 0 for a new movement.
+            ///   - splits:
+            internal init(
+                _type: Components.Schemas.UpsertGeneratedMovementIn._TypePayload,
+                id: Swift.String,
+                movementId: Swift.String,
+                transferWith: Swift.String,
+                accountId: Swift.String,
+                date: Swift.String,
+                amount: Swift.String,
+                counterparty: Swift.String? = nil,
+                description: Swift.String? = nil,
+                baseSplitsVersion: Swift.Int,
+                splits: [Components.Schemas.SplitIn]
+            ) {
+                self._type = _type
+                self.id = id
+                self.movementId = movementId
+                self.transferWith = transferWith
+                self.accountId = accountId
+                self.date = date
+                self.amount = amount
+                self.counterparty = counterparty
+                self.description = description
+                self.baseSplitsVersion = baseSplitsVersion
+                self.splits = splits
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case movementId = "movement_id"
+                case transferWith = "transfer_with"
+                case accountId = "account_id"
+                case date
+                case amount
+                case counterparty
+                case description
+                case baseSplitsVersion = "base_splits_version"
+                case splits
+            }
+        }
         /// A movement I typed, new or changed, with its whole split block (in the account's
         /// currency). Refused once a source row has replaced its facts.
         ///
@@ -1787,6 +1907,8 @@ extension Components {
             internal var kind: Components.Schemas.SplitKind
             /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/category_id`.
             internal var categoryId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/transfer_account_id`.
+            internal var transferAccountId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UpsertRuleIn/sure`.
             internal var sure: Swift.Bool
             /// Creates a new `UpsertRuleIn`.
@@ -1803,6 +1925,7 @@ extension Components {
             ///   - amountMax:
             ///   - kind:
             ///   - categoryId:
+            ///   - transferAccountId:
             ///   - sure:
             internal init(
                 _type: Components.Schemas.UpsertRuleIn._TypePayload,
@@ -1816,6 +1939,7 @@ extension Components {
                 amountMax: Swift.String? = nil,
                 kind: Components.Schemas.SplitKind,
                 categoryId: Swift.String? = nil,
+                transferAccountId: Swift.String? = nil,
                 sure: Swift.Bool
             ) {
                 self._type = _type
@@ -1829,6 +1953,7 @@ extension Components {
                 self.amountMax = amountMax
                 self.kind = kind
                 self.categoryId = categoryId
+                self.transferAccountId = transferAccountId
                 self.sure = sure
             }
             internal enum CodingKeys: String, CodingKey {
@@ -1843,6 +1968,7 @@ extension Components {
                 case amountMax = "amount_max"
                 case kind
                 case categoryId = "category_id"
+                case transferAccountId = "transfer_account_id"
                 case sure
             }
         }

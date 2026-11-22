@@ -6,12 +6,13 @@ import Testing
 func rule(
     _ text: String? = "esselunga", position: Int = 0, account: UUID? = nil,
     direction: RuleDirection = .any, min: String? = nil, max: String? = nil,
-    kind: SplitKind = .expense, category: UUID? = nil, sure: Bool = false, id: UUID = UUID()
+    kind: SplitKind = .expense, category: UUID? = nil, to transferAccount: UUID? = nil,
+    sure: Bool = false, id: UUID = UUID()
 ) -> Rule {
     Rule(
         id: id, position: position, text: text, accountID: account, direction: direction,
         amountMin: min.map { Decimal(string: $0)! }, amountMax: max.map { Decimal(string: $0)! },
-        kind: kind, categoryID: category, sure: sure)
+        kind: kind, categoryID: category, transferAccountID: transferAccount, sure: sure)
 }
 
 func movement(
@@ -109,6 +110,51 @@ struct RuleCheckTests {
         #expect(throws: RuleError.categoryDoesNotFitKind) {
             try rule(kind: .transfer, category: salary.id).check(category: salary)
         }
+    }
+}
+
+@Suite("Transfer rules")
+struct TransferRuleTests {
+    @Test func aWithdrawalRuleSendsTheMoneyToCash() {
+        let atm = movement("PRELIEVO ATM", amount: "-200.00")
+        let engine = RuleEngine(
+            rules: [rule("prelievo", kind: .transfer, to: cashAccount.id, sure: true)],
+            categories: [])
+
+        let mutations = engine.mutations(for: [atm], newID: UUID.init)
+
+        guard case .replaceSplits(_, _, _, let splits) = mutations.first else {
+            Issue.record("expected the withdrawal to be classified")
+            return
+        }
+        #expect(splits.map(\.kind) == [.transfer])
+        #expect(splits.map(\.transferAccountID) == [cashAccount.id])
+        #expect(splits.map(\.classifiedBy) == [.auto])
+    }
+
+    @Test func onlyATransferRuleNamesAnAccount() {
+        #expect(throws: RuleError.transferAccountNotATransfer) {
+            try rule(to: cashAccount.id).check(category: nil)
+        }
+        #expect(throws: RuleError.transferToSameAccount) {
+            try rule(account: cashAccount.id, kind: .transfer, to: cashAccount.id)
+                .check(category: nil)
+        }
+    }
+
+    @Test func aRuleNeverSendsMoneyToTheAccountItComesFrom() {
+        let onCash = movement("PRELIEVO", amount: "-20.00", account: cashAccount.id)
+        let engine = RuleEngine(
+            rules: [rule("prelievo", kind: .transfer, to: cashAccount.id)], categories: [])
+
+        #expect(engine.mutations(for: [onCash], newID: UUID.init).isEmpty)
+    }
+
+    @Test func aGeneratedHalfIsLeftToItsTransfer() {
+        let half = Transfers.halves(for: [withdrawal()], accounts: accounts).values.first!
+        let engine = RuleEngine(rules: [rule(nil, account: cashAccount.id)], categories: [])
+
+        #expect(engine.mutations(for: [half], newID: UUID.init).isEmpty)
     }
 }
 

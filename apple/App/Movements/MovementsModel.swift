@@ -83,13 +83,18 @@ final class MovementsModel {
         edit { try store.setReview(.seen, movementID: id) }
     }
 
-    /// What the movement is: its only split takes the kind and the category, and becomes the
-    /// user's. A category that does not fit the kind is dropped (e.g. switching to transfer).
-    func classify(_ id: UUID, as kind: SplitKind?, category: Category?) {
+    /// What the movement is: its only split takes the kind and the category (or, for a
+    /// transfer, the other account), and becomes the user's. A category that does not fit the
+    /// kind is dropped (e.g. switching to transfer). A transfer to a manual account makes the
+    /// other half appear there at once.
+    func classify(
+        _ id: UUID, as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil
+    ) {
         guard let block = block(id: id) else { return }
         let fitting = category.flatMap { $0.kind == kind?.categoryKind ? $0 : nil }
         do {
-            let splits = try block.classified(as: kind, category: fitting)
+            let splits = try block.classified(
+                as: kind, category: fitting, transferAccountID: transferAccountID)
             guard splits != block.splits else { return }
             edit { try store.replaceSplits(splits, movementID: id) }
         } catch {

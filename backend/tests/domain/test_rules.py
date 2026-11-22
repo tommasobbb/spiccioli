@@ -5,6 +5,7 @@ from uuid import uuid7
 
 import pytest
 
+from spiccioli.domain.movement import SplitKind
 from spiccioli.domain.rules import RuleProblem, check_rule, clean_text
 
 
@@ -20,6 +21,8 @@ def check(
         account_id=uuid7() if account else None,
         amount_min=Decimal(low) if low is not None else None,
         amount_max=Decimal(high) if high is not None else None,
+        kind=SplitKind.EXPENSE,
+        transfer_account_id=None,
     )
 
 
@@ -53,3 +56,38 @@ def test_a_bad_amount_range_is_refused(low: str | None, high: str | None) -> Non
 def test_text_is_trimmed() -> None:
     assert clean_text("  Esselunga ") == "Esselunga"
     assert clean_text(" ") is None
+
+
+def test_a_rule_moves_money_to_an_account_only_as_a_transfer() -> None:
+    cash = uuid7()
+    expense = check_rule(
+        text="prelievo",
+        account_id=None,
+        amount_min=None,
+        amount_max=None,
+        kind=SplitKind.EXPENSE,
+        transfer_account_id=cash,
+    )
+    transfer = check_rule(
+        text="prelievo",
+        account_id=None,
+        amount_min=None,
+        amount_max=None,
+        kind=SplitKind.TRANSFER,
+        transfer_account_id=cash,
+    )
+    assert expense is RuleProblem.NOT_A_TRANSFER
+    assert transfer is None
+
+
+def test_a_rule_never_moves_money_to_the_account_it_watches() -> None:
+    card = uuid7()
+    problem = check_rule(
+        text=None,
+        account_id=card,
+        amount_min=None,
+        amount_max=None,
+        kind=SplitKind.TRANSFER,
+        transfer_account_id=card,
+    )
+    assert problem is RuleProblem.SAME_ACCOUNT

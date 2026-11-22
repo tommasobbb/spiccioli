@@ -28,6 +28,7 @@ from spiccioli.api.schemas import (
     SyncedSplit,
     UpsertAccountIn,
     UpsertCategoryIn,
+    UpsertGeneratedMovementIn,
     UpsertManualMovementIn,
     UpsertRuleIn,
     amount_str,
@@ -55,6 +56,7 @@ from spiccioli.services.mutations import (
     SplitDraft,
     UpsertAccount,
     UpsertCategory,
+    UpsertGeneratedMovement,
     UpsertManualMovement,
     UpsertRule,
 )
@@ -131,6 +133,7 @@ def _mutation(m: MutationIn) -> Mutation:
                 _decimal(m.amount_max),
                 m.kind,
                 m.category_id,
+                m.transfer_account_id,
                 m.sure,
             )
         case DeleteRuleIn():
@@ -141,6 +144,15 @@ def _mutation(m: MutationIn) -> Mutation:
             return UpsertManualMovement(
                 m.id,
                 m.movement_id,
+                ManualFacts(m.account_id, m.date, Decimal(m.amount), m.counterparty, m.description),
+                m.base_splits_version,
+                _drafts(m.splits),
+            )
+        case UpsertGeneratedMovementIn():
+            return UpsertGeneratedMovement(
+                m.id,
+                m.movement_id,
+                m.transfer_with,
                 ManualFacts(m.account_id, m.date, Decimal(m.amount), m.counterparty, m.description),
                 m.base_splits_version,
                 _drafts(m.splits),
@@ -159,7 +171,10 @@ def _mutation(m: MutationIn) -> Mutation:
 
 def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
     return tuple(
-        SplitDraft(s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id) for s in splits
+        SplitDraft(
+            s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id, s.transfer_account_id
+        )
+        for s in splits
     )
 
 
@@ -182,6 +197,7 @@ def _rule(r: Rule) -> SyncedRule:
         amount_max=_optional_amount(r.amount_max),
         kind=r.kind,
         category_id=r.category_id,
+        transfer_account_id=r.transfer_account_id,
         sure=r.sure,
         version=r.version,
         deleted_at=r.deleted_at,
@@ -275,6 +291,7 @@ def _movement(
                 kind=s.kind,
                 classified_by=s.classified_by,
                 category_id=s.category_id,
+                transfer_account_id=s.transfer_account_id,
             )
             for s in splits
         ],

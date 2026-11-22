@@ -27,10 +27,13 @@ def upsert_rule(
         account_id=mutation.account_id,
         amount_min=mutation.amount_min,
         amount_max=mutation.amount_max,
+        kind=mutation.kind,
+        transfer_account_id=mutation.transfer_account_id,
     )
     if problem is not None:
         return MutationResult.rejected(mutation.id, Rejection(problem.value))
-    if mutation.account_id is not None and not _owned(session, user, Account, mutation.account_id):
+    accounts = (mutation.account_id, mutation.transfer_account_id)
+    if any(a is not None and not _owned(session, user, Account, a) for a in accounts):
         return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
     if mutation.category_id is not None and not _owned(
         session, user, Category, mutation.category_id
@@ -48,6 +51,7 @@ def upsert_rule(
     rule.amount_max = mutation.amount_max
     rule.kind = mutation.kind
     rule.category_id = mutation.category_id
+    rule.transfer_account_id = mutation.transfer_account_id
     rule.sure = mutation.sure
     return MutationResult.applied(mutation.id)
 

@@ -148,7 +148,11 @@ private let changesJSON = """
         "base_amount": "-4.62", "base_currency": "EUR", "counterparty": null,
         "description": "BAR", "title": null, "status": "pending", "origin": "source",
         "review": "new", "merged_into": null, "transfer_with": null,
-        "created_at": "2026-11-01T08:00:00Z", "splits": [], "splits_version": 0,
+        "created_at": "2026-11-01T08:00:00Z", "splits": [
+          {"id": "019aa1c2-0000-7000-8000-0000000000c3", "amount": "-5.00", "currency": "USD",
+           "kind": "transfer", "classified_by": "user",
+           "transfer_account_id": "019aa1c2-0000-7000-8000-0000000000ab"}
+        ], "splits_version": 0,
         "version": 12, "deleted_at": "2026-11-21T12:00:00Z"
       }]
     }
@@ -319,6 +323,60 @@ struct SpiccioliClientSyncTests {
         #expect(sent[2]["amount"] as? String == "37.6")
         #expect(sent[3]["survivor_id"] as? String == survivor.uuidString.lowercased())
         #expect(sent[3]["merged_id"] as? String == merged.uuidString.lowercased())
+    }
+
+    @Test func aTransferSaysWhereTheMoneyWent() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        let first = try #require(page.movements.first?.value.splits)
+        let last = try #require(page.movements.last?.value.splits)
+        #expect(first.map(\.transferAccountID) == [nil, nil])
+        #expect(
+            last.map(\.transferAccountID?.uuidString) == ["019AA1C2-0000-7000-8000-0000000000AB"])
+        #expect(page.rules.first?.value.transferAccountID == nil)
+    }
+
+    @Test func aGeneratedHalfIsPushedWithTheMovementItMirrors() async throws {
+        let recorder = BodyRecorder()
+        let cash = Account(
+            id: UUID(), connectionID: nil, key: "cash", name: nil, type: .cash, feed: .manual,
+            currency: "EUR")
+        let bank = UUID()
+        var atm = try MovementBlock.typed(
+            account: Account(
+                id: bank, connectionID: UUID(), name: "Conto", type: .current, feed: .bank,
+                currency: "EUR"),
+            date: try CalendarDay(iso: "2026-11-20"),
+            amount: try Money(parsing: "-200", currency: "EUR"), counterparty: "ATM",
+            kind: .transfer, category: nil)
+        atm.splits[0].transferAccountID = cash.id
+        let half = Transfers.half(of: atm, split: atm.splits[0], on: cash)
+        let rule = Rule(
+            id: UUID(), position: 0, text: "prelievo", kind: .transfer,
+            transferAccountID: cash.id)
+        let mutations: [Mutation] = [
+            .upsertGeneratedMovement(id: UUID(), block: half, baseSplitsVersion: 0),
+            .upsertRule(id: UUID(), rule: rule),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let cashID = cash.id.uuidString.lowercased()
+        #expect(sent[0]["type"] as? String == "upsert_generated_movement")
+        #expect(sent[0]["transfer_with"] as? String == atm.id.uuidString.lowercased())
+        #expect(sent[0]["account_id"] as? String == cashID)
+        #expect(sent[0]["amount"] as? String == "200")
+        let split = try #require((sent[0]["splits"] as? [[String: Any]])?.first)
+        #expect(split["kind"] as? String == "transfer")
+        #expect(split["transfer_account_id"] as? String == bank.uuidString.lowercased())
+        #expect(sent[1]["transfer_account_id"] as? String == cashID)
     }
 
     @Test func aDeletedRowSaysWhen() async throws {

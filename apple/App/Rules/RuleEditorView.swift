@@ -44,6 +44,17 @@ struct RuleEditorView: View {
                         Text(SplitKind?.some(kind).label).tag(kind)
                     }
                 }
+                if draft.kind == .transfer {
+                    Picker(
+                        draft.direction == .inflow ? "Dal conto" : "Verso il conto",
+                        selection: $draft.transferAccountID
+                    ) {
+                        Text("Da dire").tag(UUID?.none)
+                        ForEach(model.accounts.filter { $0.id != draft.accountID }) { account in
+                            Text(account.displayName).tag(UUID?.some(account.id))
+                        }
+                    }
+                }
                 if let categoryKind = draft.kind.categoryKind {
                     NavigationLink {
                         CategoryPicker(

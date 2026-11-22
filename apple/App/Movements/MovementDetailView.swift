@@ -59,10 +59,14 @@ struct MovementDetailView: View {
                 TextField(movement.counterparty ?? movement.description, text: $title)
                     .onSubmit { model.setTitle(title, for: id) }
             }
-            classification(of: block)
-            Section {
-                Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
-                    newRule = rules.draft(from: block)
+            if movement.origin == .generated {
+                generatedHalf(block)
+            } else {
+                classification(of: block)
+                Section {
+                    Button("Crea regola da questo movimento", systemImage: "wand.and.stars") {
+                        newRule = rules.draft(from: block)
+                    }
                 }
             }
             Section {
@@ -99,9 +103,29 @@ struct MovementDetailView: View {
                     "Natura",
                     selection: Binding(
                         get: { split.kind },
-                        set: { model.classify(id, as: $0, category: category) })
+                        set: {
+                            model.classify(
+                                id, as: $0, category: category,
+                                transferAccountID: split.transferAccountID)
+                        })
                 ) {
                     ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
+                }
+                if split.kind == .transfer {
+                    Picker(
+                        block.movement.amount.isNegative ? "Verso il conto" : "Dal conto",
+                        selection: Binding(
+                            get: { split.transferAccountID },
+                            set: {
+                                model.classify(
+                                    id, as: .transfer, category: nil, transferAccountID: $0)
+                            })
+                    ) {
+                        Text("Da dire").tag(UUID?.none)
+                        ForEach(otherAccounts(than: block.movement.accountID)) { account in
+                            Text(account.displayName).tag(UUID?.some(account.id))
+                        }
+                    }
                 }
                 if let categoryKind = split.kind?.categoryKind {
                     NavigationLink {
@@ -116,8 +140,14 @@ struct MovementDetailView: View {
                 // The split editor comes with advances: until then, read only.
                 ForEach(block.splits) { split in
                     LabeledContent(
-                        [split.kind.label, categories.category(id: split.categoryID)?.displayName]
-                            .compactMap { $0 }.joined(separator: " · ")
+                        [
+                            split.kind.label,
+                            categories.category(id: split.categoryID)?.displayName,
+                            accounts.account(id: split.transferAccountID).map {
+                                "→ \($0.displayName)"
+                            },
+                        ]
+                        .compactMap { $0 }.joined(separator: " · ")
                     ) {
                         Text(split.amount.amount, format: .currency(code: split.amount.currency))
                             .monospacedDigit()
@@ -125,5 +155,25 @@ struct MovementDetailView: View {
                 }
             }
         }
+    }
+
+    /// The other half of a transfer: it follows the movement it comes from, so it is changed
+    /// there, not here.
+    private func generatedHalf(_ block: MovementBlock) -> some View {
+        Section {
+            LabeledContent(
+                block.movement.amount.isNegative ? "Giroconto verso" : "Giroconto da",
+                value: accounts.account(id: block.splits.first?.transferAccountID)?.displayName
+                    ?? "Un altro conto")
+        } header: {
+            Text("Classificazione")
+        } footer: {
+            Text("L'ha creato l'app dal giroconto dell'altro conto: si cambia da lì.")
+        }
+    }
+
+    /// Where a transfer from `accountID` can go: every other account still in use.
+    private func otherAccounts(than accountID: UUID) -> [Account] {
+        accounts.active.filter { $0.id != accountID }
     }
 }

@@ -68,13 +68,15 @@ extension Split {
 
 extension MovementBlock {
     /// The splits once the user says what this movement is: its only split takes `kind` and
-    /// `category` and becomes the user's (rule 3). Several splits: use the split editor.
-    public func classified(as kind: SplitKind?, category: Category?) throws(ClassificationError)
-        -> [Split]
-    {
+    /// `category` (or, for a transfer, the account the money went to) and becomes the user's
+    /// (rule 3). Several splits: use the split editor.
+    public func classified(
+        as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil
+    ) throws(ClassificationError) -> [Split] {
         guard splits.count == 1, var split = splits.first else { throw .severalSplits }
         split.kind = kind
         split.categoryID = category?.id
+        split.transferAccountID = kind == .transfer ? transferAccountID : nil
         split.classifiedBy = .user
         try split.checkCategory(category)
         return [split]

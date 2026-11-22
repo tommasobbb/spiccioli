@@ -4,21 +4,31 @@ Titles and reviews are last writer wins. Splits are a block guarded by the versi
 started from: if another device changed them since, the edit is a conflict and the server's
 block wins. The block's version (`splits_version`) changes only when the splits do, so a new
 title or the bank settling the movement is not a conflict. Categories are last writer wins too:
-a device sends the whole category. Devices write meaning only: facts stay the server's.
+a device sends the whole category. Devices write meaning only: facts stay the server's, except
+for movements nobody else knows about (typed by me, or the generated half of a transfer).
 """
 
 import datetime as dt
 from collections.abc import Iterable, Sequence
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Account, Category, Movement, Split, User
+from spiccioli.domain.account import Feed
 from spiccioli.domain.categories import CategoryNode, check_category, clean_name
 from spiccioli.domain.errors import CurrencyMismatchError, SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
-from spiccioli.domain.movement import MovementStatus, Origin, Review, check_splits_add_up
+from spiccioli.domain.movement import (
+    MovementStatus,
+    Origin,
+    Review,
+    SplitKind,
+    check_splits_add_up,
+    check_transfer_accounts,
+)
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
 from spiccioli.services.merge import merge_movements
@@ -38,6 +48,7 @@ from spiccioli.services.mutations import (
     SplitDraft,
     UpsertAccount,
     UpsertCategory,
+    UpsertGeneratedMovement,
     UpsertManualMovement,
     UpsertRule,
 )
@@ -75,6 +86,8 @@ class _Batch:
                 return add_balance_snapshot(self.session, self.user, mutation, now=self.now)
             case UpsertManualMovement():
                 return self._upsert_manual_movement(mutation)
+            case UpsertGeneratedMovement():
+                return self._upsert_generated_movement(mutation)
             case MergeMovements():
                 return merge_movements(self.session, self.user, mutation, now=self.now)
         movement = self._live_movement(mutation.movement_id)
@@ -92,11 +105,14 @@ class _Batch:
         return MutationResult(mutation.id, Outcome.APPLIED)
 
     def _replace_splits(self, movement: Movement, mutation: ReplaceSplits) -> MutationResult:
+        if movement.origin is Origin.GENERATED:  # it follows the split it mirrors
+            return MutationResult.rejected(mutation.id, Rejection.GENERATED)
         current = {split.id: split for split in self._live_splits(movement.id)}
         if _same_block(current.values(), mutation.splits):  # e.g. a batch sent twice
             return self._applied(mutation.id, movement.id)
         problem = self._check_block(
             movement.id,
+            movement.account_id,
             Money(movement.amount, movement.currency),
             mutation.base_splits_version,
             mutation.splits,
@@ -110,14 +126,16 @@ class _Batch:
     def _check_block(
         self,
         movement_id: UUID,
+        account_id: UUID,
         amount: Money,
         base_splits_version: int,
         drafts: Sequence[SplitDraft],
         current_ids: Iterable[UUID],
     ) -> tuple[Outcome, Rejection | None] | None:
-        """Why this block cannot replace the current one, if it cannot: built on a block that
-        changed since (conflict), or not adding up to `amount`, or pointing to splits of another
-        movement or to categories that are gone (rejected)."""
+        """Why this block of a movement on `account_id` cannot replace the current one, if it
+        cannot: built on a block that changed since (conflict), or not adding up to `amount`,
+        or pointing to splits of another movement, to categories or accounts that are gone, or
+        to the wrong transfer accounts (rejected)."""
         if movement_id not in self.base_versions:
             self.base_versions[movement_id] = splits_versions(self.session, [movement_id]).get(
                 movement_id, 0
@@ -133,6 +151,14 @@ class _Batch:
         category_ids = {d.category_id for d in drafts if d.category_id is not None}
         if any(self._live_category(c) is None for c in category_ids):
             return Outcome.REJECTED, Rejection.CATEGORY_NOT_FOUND
+        transfers = check_transfer_accounts(
+            account_id, [(d.kind, d.transfer_account_id) for d in drafts]
+        )
+        if transfers is not None:
+            return Outcome.REJECTED, Rejection(transfers.value)
+        targets = {d.transfer_account_id for d in drafts if d.transfer_account_id is not None}
+        if any(self._live_account(a) is None for a in targets):
+            return Outcome.REJECTED, Rejection.ACCOUNT_NOT_FOUND
         return None
 
     def _write_splits(
@@ -153,6 +179,7 @@ class _Batch:
             split.kind = draft.kind
             split.classified_by = draft.classified_by
             split.category_id = draft.category_id
+            split.transfer_account_id = draft.transfer_account_id
         for removed in current.values():
             removed.deleted_at = self.now
 
@@ -185,6 +212,7 @@ class _Batch:
             return self._applied(mutation.id, movement.id)  # e.g. a batch sent twice
         problem = self._check_block(
             mutation.movement_id,
+            account.id,
             Money(facts.amount, account.currency),
             mutation.base_splits_version,
             mutation.splits,
@@ -194,31 +222,103 @@ class _Batch:
             return MutationResult(mutation.id, problem[0], problem[1])
 
         if movement is None:
-            movement = Movement(
-                id=mutation.movement_id,
-                user_id=self.user.id,
-                origin=Origin.MANUAL,
-                review=Review.SEEN,  # I just typed it: nothing to look at
-                status=MovementStatus.BOOKED,
-            )
-            self.session.add(movement)
-        movement.account_id = account.id
-        movement.date = facts.date
-        movement.booking_date = facts.date  # cash is "booked" the moment it leaves my hand
-        movement.amount = facts.amount
-        movement.currency = account.currency
-        movement.base_amount = facts.amount  # base currency only, until foreign currencies
-        movement.counterparty = (facts.counterparty or "").strip() or None
-        movement.description = facts.description.strip()
+            movement = self._new_movement(mutation.movement_id, Origin.MANUAL)
+        _write_facts(movement, account, facts)
         self._write_splits(movement, mutation.splits, current)
         return self._applied(mutation.id, movement.id)
 
+    # --- the generated half of a transfer to a manual account -------------------------------
+
+    def _upsert_generated_movement(self, mutation: UpsertGeneratedMovement) -> MutationResult:
+        facts = mutation.facts
+        account = self._live_account(facts.account_id)
+        if account is None:
+            return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
+        if account.feed is not Feed.MANUAL:
+            return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
+        if account.currency != self.user.base_currency:
+            return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
+        source = self._live_movement(mutation.transfer_with)
+        if source is None:
+            return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+        if not self._mirrors(source, account, facts.amount, mutation.splits):
+            return MutationResult.rejected(mutation.id, Rejection.NO_TRANSFER_SPLIT)
+        movement = self.session.get(Movement, mutation.movement_id)
+        if movement is not None:
+            if movement.user_id != self.user.id or movement.deleted_at is not None:
+                return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+            if movement.origin is not Origin.GENERATED:
+                return MutationResult.rejected(mutation.id, Rejection.NOT_GENERATED)
+        current = {split.id: split for split in self._live_splits(movement.id)} if movement else {}
+        if (
+            movement is not None
+            and movement.transfer_with == source.id
+            and source.transfer_with == movement.id
+            and _same_facts(movement, facts)
+            and _same_block(current.values(), mutation.splits)
+        ):
+            return self._applied(mutation.id, movement.id)  # e.g. both devices generated it
+        problem = self._check_block(
+            mutation.movement_id,
+            account.id,
+            Money(facts.amount, account.currency),
+            mutation.base_splits_version,
+            mutation.splits,
+            current.keys(),
+        )
+        if problem is not None:
+            return MutationResult(mutation.id, problem[0], problem[1])
+
+        if movement is None:
+            movement = self._new_movement(mutation.movement_id, Origin.GENERATED)
+        _write_facts(movement, account, facts)
+        movement.transfer_with = source.id
+        self.session.flush()  # the half exists before the source points to it (foreign key)
+        source.transfer_with = movement.id  # the two halves point to each other
+        self._write_splits(movement, mutation.splits, current)
+        return self._applied(mutation.id, movement.id)
+
+    def _mirrors(
+        self, source: Movement, account: Account, amount: Decimal, drafts: Sequence[SplitDraft]
+    ) -> bool:
+        """Whether a half of `amount` on `account` mirrors a transfer split of `source`: the
+        split moves the opposite amount to `account`, and the half is a transfer back."""
+        transfers_here = any(
+            split.kind is SplitKind.TRANSFER
+            and split.transfer_account_id == account.id
+            and split.amount == -amount
+            for split in self._live_splits(source.id)
+        )
+        back = all(
+            d.kind is SplitKind.TRANSFER and d.transfer_account_id == source.account_id
+            for d in drafts
+        )
+        return transfers_here and back
+
+    def _new_movement(self, movement_id: UUID, origin: Origin) -> Movement:
+        movement = Movement(
+            id=movement_id,
+            user_id=self.user.id,
+            origin=origin,
+            review=Review.SEEN,  # I just typed it, or it follows what I said: nothing to look at
+            status=MovementStatus.BOOKED,
+        )
+        self.session.add(movement)
+        return movement
+
     def _delete_movement(self, movement: Movement, mutation: DeleteMovement) -> MutationResult:
-        if movement.origin is not Origin.MANUAL or movement.source_record_id is not None:
+        typed = movement.origin is Origin.MANUAL and movement.source_record_id is None
+        if not typed and movement.origin is not Origin.GENERATED:
             return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
         movement.deleted_at = self.now
         for split in self._live_splits(movement.id):
             split.deleted_at = self.now
+        self.session.execute(  # the other half no longer has one
+            update(Movement)
+            .where(Movement.user_id == self.user.id, Movement.transfer_with == movement.id)
+            .values(transfer_with=None)
+            .execution_options(synchronize_session="fetch")
+        )
         return MutationResult.applied(mutation.id)
 
     def _upsert_category(self, mutation: UpsertCategory) -> MutationResult:
@@ -267,6 +367,12 @@ class _Batch:
         )
         return self.session.scalar(child.limit(1)) is not None
 
+    def _live_account(self, account_id: UUID) -> Account | None:
+        account = self.session.get(Account, account_id)
+        if account is None or account.user_id != self.user.id or account.deleted_at:
+            return None
+        return account
+
     def _live_movement(self, movement_id: UUID) -> Movement | None:
         movement = self.session.get(Movement, movement_id)
         if movement is None or movement.user_id != self.user.id or movement.deleted_at:
@@ -291,7 +397,14 @@ class _Batch:
 
 def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
     def key(split: Split | SplitDraft) -> tuple[object, ...]:
-        return (split.id, split.amount, split.kind, split.classified_by, split.category_id)
+        return (
+            split.id,
+            split.amount,
+            split.kind,
+            split.classified_by,
+            split.category_id,
+            split.transfer_account_id,
+        )
 
     return {key(s) for s in current} == {key(d) for d in drafts}
 
@@ -310,6 +423,17 @@ def _same_facts(movement: Movement, facts: ManualFacts) -> bool:
         (facts.counterparty or "").strip() or None,
         facts.description.strip(),
     )
+
+
+def _write_facts(movement: Movement, account: Account, facts: ManualFacts) -> None:
+    movement.account_id = account.id
+    movement.date = facts.date
+    movement.booking_date = facts.date  # cash is "booked" the moment it leaves my hand
+    movement.amount = facts.amount
+    movement.currency = account.currency
+    movement.base_amount = facts.amount  # base currency only, until foreign currencies
+    movement.counterparty = (facts.counterparty or "").strip() or None
+    movement.description = facts.description.strip()
 
 
 def _node(category: Category) -> CategoryNode:

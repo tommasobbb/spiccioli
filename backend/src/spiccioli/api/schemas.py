@@ -159,6 +159,7 @@ class SyncedRule(BaseModel):
     amount_max: str | None
     kind: SplitKind
     category_id: UUID | None
+    transfer_account_id: UUID | None = Field(description="Only for a transfer rule.")
     sure: bool = Field(description="A sure rule also marks the movement as seen.")
     version: int
     deleted_at: dt.datetime | None
@@ -171,6 +172,7 @@ class SyncedSplit(BaseModel):
     kind: SplitKind | None
     classified_by: ClassifiedBy
     category_id: UUID | None
+    transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
 
 
 class SyncedMovement(BaseModel):
@@ -240,6 +242,7 @@ class SplitIn(BaseModel):
     kind: SplitKind | None = None  # left out = not classified yet
     classified_by: ClassifiedBy
     category_id: UUID | None = None
+    transfer_account_id: UUID | None = None  # only for a transfer: the other account
 
 
 class ReplaceSplitsIn(BaseModel):
@@ -282,6 +285,7 @@ class UpsertRuleIn(BaseModel):
     amount_max: PositiveAmountIn | None = None
     kind: SplitKind
     category_id: UUID | None = None
+    transfer_account_id: UUID | None = None  # only for a transfer rule
     sure: bool
 
 
@@ -318,8 +322,25 @@ class UpsertManualMovementIn(BaseModel):
     splits: list[SplitIn] = Field(min_length=1, max_length=100)
 
 
+class UpsertGeneratedMovementIn(BaseModel):
+    """The other half of a transfer to a manual account, generated on the device from the
+    transfer split of `transfer_with` (opposite amount, transfer back to its account)."""
+
+    type: Literal["upsert_generated_movement"]
+    id: UUID
+    movement_id: UUID
+    transfer_with: UUID
+    account_id: UUID
+    date: dt.date
+    amount: AmountIn
+    counterparty: str | None = Field(default=None, max_length=200)
+    description: str = Field(default="", max_length=500)
+    base_splits_version: int = Field(ge=0, description="0 for a new movement.")
+    splits: list[SplitIn] = Field(min_length=1, max_length=100)
+
+
 class DeleteMovementIn(BaseModel):
-    """Only a movement I typed and not reconciled yet."""
+    """Only a movement I typed and not reconciled yet, or a generated half."""
 
     type: Literal["delete_movement"]
     id: UUID
@@ -356,6 +377,7 @@ MutationIn = Annotated[
     | DeleteRuleIn
     | UpsertAccountIn
     | UpsertManualMovementIn
+    | UpsertGeneratedMovementIn
     | DeleteMovementIn
     | AddBalanceSnapshotIn
     | MergeMovementsIn,
