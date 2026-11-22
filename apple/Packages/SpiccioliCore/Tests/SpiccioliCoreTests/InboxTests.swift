@@ -150,3 +150,27 @@ struct InboxConfirmAllTests {
         #expect(Inbox.confirmable(in: [older, newer]).map(\.id) == [newer.id, older.id])
     }
 }
+
+@Suite("Why a movement is to look at again")
+struct ReviewReasonTests {
+    @Test func theAmountChangedAndTheDifferenceWentOnTheLargestSplit() {
+        let again = block(review: .needsReview, kind: .expense, pieces: ["-2.10", "-30"])
+        #expect(again.reviewReason == .amountChanged(largestSplit: again.splits[1]))
+    }
+
+    @Test(arguments: [Review.new, .seen])
+    func noReasonWhenThereIsNothingToLookAtAgain(_ review: Review) {
+        #expect(block(review: review, pieces: ["-2.10", "-30"]).reviewReason == nil)
+    }
+
+    @Test func theLargestSplitIsTheOneTheDifferenceGoesOn() throws {
+        let typed = block(kind: .expense, pieces: ["-2.10", "-30"])
+        let realigned = typed.realigned(to: eur("-35"))
+        let changed = realigned.splits.indices.first { realigned.splits[$0] != typed.splits[$0] }
+        var again = typed
+        again.splits = realigned.splits
+        again.movement.review = .needsReview
+        let index = try #require(changed)
+        #expect(again.reviewReason == .amountChanged(largestSplit: again.splits[index]))
+    }
+}

@@ -30,7 +30,20 @@ public enum Inbox {
     }
 }
 
+/// Why a movement is to look at again. Today there is one cause, so it is derived from the
+/// splits rather than stored: the amount changed (a merge, an edit, Separa) while the movement
+/// had several splits, and the difference went on the largest one (`realigned(to:)`).
+public enum ReviewReason: Hashable, Sendable {
+    case amountChanged(largestSplit: Split)
+}
+
 extension MovementBlock {
+    /// Nil unless the movement is to look at again.
+    public var reviewReason: ReviewReason? {
+        guard movement.review == .needsReview, let largest = largestSplitIndex else { return nil }
+        return .amountChanged(largestSplit: splits[largest])
+    }
+
     /// Whether this movement waits in the Inbox.
     public var isInInbox: Bool {
         movement.review != .seen && movement.mergedInto == nil && movement.origin != .generated
