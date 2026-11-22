@@ -175,7 +175,11 @@ final class MovementsModel {
     /// "Conferma tutti": every new movement of the Inbox in one edit, so the automations and
     /// the sync run once, not once per movement.
     func confirmAll() {
-        let ids = confirmable.map(\.id)
+        confirmAll(confirmable.map(\.id))
+    }
+
+    /// The same for some movements only (the ones of a week).
+    func confirmAll(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
         edit { try store.confirmAll(movementIDs: ids) }
     }
