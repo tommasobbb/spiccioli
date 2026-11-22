@@ -250,6 +250,9 @@ struct MovementDetailView: View {
     /// its amount, and the way to match it (again).
     private func refundSection(_ block: MovementBlock, _ refund: Split) -> some View {
         Section {
+            if let sender = refund.personID {
+                LabeledContent("Da", value: model.person(sender)?.name ?? "Qualcuno")
+            }
             ForEach(refund.allocations, id: \.expenseSplitID) { allocation in
                 if let (expense, _) = model.expense(of: allocation) {
                     NavigationLink(value: expense.id) {

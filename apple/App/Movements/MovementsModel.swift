@@ -18,6 +18,8 @@ final class MovementsModel {
     /// What the advances and refunds of every movement mean (my share, settled...): computed
     /// again each time the movements change.
     private(set) var advances = Advances([])
+    /// Everyone I named, by name: who owes me, who sent a refund.
+    private(set) var people: [Person] = []
     var message: String?
     let store: LocalStore
     private let engine: SyncEngine
@@ -78,6 +80,23 @@ final class MovementsModel {
         } catch {
             message = "Lettura dei suggerimenti non riuscita."
         }
+    }
+
+    /// Follows the people I named: they change with every pull and every new name.
+    func observePeople() async {
+        do {
+            for try await people in store.peopleUpdates() {
+                self.people = people
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = "Lettura delle persone non riuscita."
+        }
+    }
+
+    func person(_ id: UUID) -> Person? {
+        people.first { $0.id == id }
     }
 
     /// The suggestions about this movement or one of its splits.
@@ -310,6 +329,10 @@ extension AdvanceError {
         case .allocationsNotOnRefund: "Solo un rimborso si abbina a una spesa."
         case .badAllocation: "Ogni spesa abbinata ha un importo più grande di zero."
         case .allocationsExceedRefund: "Gli importi abbinati superano il rimborso."
+        case .badDebtors:
+            "Ogni persona una volta sola, con una parte da zero in su (con «Non so ancora» solo il nome), e non più degli altri."
+        case .sharesExceedExpected: "Le parti delle persone superano quanto mi aspetto indietro."
+        case .personNotOnRefund: "Solo un rimborso dice da chi arriva."
         }
     }
 }

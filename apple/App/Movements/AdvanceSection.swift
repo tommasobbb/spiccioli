@@ -61,7 +61,7 @@ struct AdvanceSection: View {
                 "Pagato anche per altri",
                 selection: Binding(
                     get: { AdvanceChoice(split.advance) },
-                    set: { save($0.advance(paid: paid)) })
+                    set: { save(keepingDebtors($0.advance(paid: paid))) })
             ) {
                 ForEach(AdvanceChoice.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -71,8 +71,12 @@ struct AdvanceSection: View {
                     "Diviso per \(parts)",
                     value: Binding(
                         get: { parts },
-                        set: { save(Advance(mode: .equalSplit(parts: $0))) }),
-                    in: 2...50)
+                        set: { parts in
+                            guard var advance = split.advance else { return }
+                            advance.mode = .equalSplit(parts: parts)
+                            save(advance)
+                        }),
+                    in: max(2, (split.advance?.debtors.count ?? 0) + 1)...50)
             case .myPart(let part):
                 TextField("La mia parte (es. 25)", text: $myPart)
                     #if os(iOS)
@@ -85,6 +89,9 @@ struct AdvanceSection: View {
                 }
             case .unknown, nil:
                 EmptyView()
+            }
+            if split.advance != nil {
+                DebtorRows(model: model, block: block, split: split)
             }
             if let status {
                 numbers(status)
@@ -149,6 +156,24 @@ struct AdvanceSection: View {
         case .none:
             EmptyView()
         }
+    }
+
+    /// A new choice keeps who owes me: with "don't know yet" only their names, divided by
+    /// enough parts for all of them.
+    private func keepingDebtors(_ advance: Advance?) -> Advance? {
+        guard var advance, let debtors = split.advance?.debtors, !debtors.isEmpty else {
+            return advance
+        }
+        switch advance.mode {
+        case .unknown:
+            advance.debtors = debtors.map { Debtor(personID: $0.personID) }
+        case .equalSplit(let parts):
+            advance.mode = .equalSplit(parts: max(parts, debtors.count + 1))
+            advance.debtors = debtors
+        case .myPart:
+            advance.debtors = debtors
+        }
+        return advance
     }
 
     private func save(_ advance: Advance?) {

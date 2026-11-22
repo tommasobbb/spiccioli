@@ -20,6 +20,10 @@ struct RefundMatchView: View {
     @State private var chosen: [UUID] = []
     /// The amount typed (or proposed) for each chosen expense, without sign.
     @State private var amounts: [UUID: String] = [:]
+    /// Who sent it; proposed from the counterparty until I choose.
+    @State private var sender: UUID?
+    @State private var senderChosen = false
+    @State private var newSender = ""
     @Environment(\.dismiss) private var dismiss
 
     init(model: MovementsModel, block: MovementBlock, split: Split) {
@@ -32,6 +36,8 @@ struct RefundMatchView: View {
                 uniqueKeysWithValues: split.allocations.map {
                     ($0.expenseSplitID, PieceDraft.text(of: $0.amount))
                 }))
+        _sender = State(initialValue: split.personID)
+        _senderChosen = State(initialValue: split.personID != nil)
     }
 
     private var refund: Money { model.refundAmount(of: split, in: block) }
@@ -72,6 +78,7 @@ struct RefundMatchView: View {
                     "La parte abbinata abbassa la spesa nel suo mese e nella sua categoria; "
                         + "quella non abbinata conta come un reso nel mese di oggi.")
             }
+            senderSection
             if !open.isEmpty {
                 Section("Anticipi aperti") {
                     ForEach(open) { row($0) }
@@ -89,13 +96,50 @@ struct RefundMatchView: View {
             ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Salva") {
-                    if let allocations, model.matchRefund(split.id, of: block.id, to: allocations) {
+                    if let allocations,
+                        model.matchRefund(split.id, of: block.id, to: allocations, from: sender)
+                    {
                         dismiss()
                     }
                 }
                 .disabled(allocations == nil || chosen.isEmpty)
             }
         }
+    }
+
+    /// "Da chi?": the people owing me on the chosen expenses first, a new name, or nobody.
+    private var senderSection: some View {
+        Section {
+            Picker(
+                "Da chi?",
+                selection: Binding(
+                    get: { sender },
+                    set: {
+                        sender = $0
+                        senderChosen = true
+                    })
+            ) {
+                Text("Non lo dico").tag(UUID?.none)
+                ForEach(model.possibleSenders(for: chosen)) { person in
+                    Text(person.name).tag(Optional(person.id))
+                }
+            }
+            HStack {
+                TextField("Un altro nome", text: $newSender).onSubmit(addSender)
+                if !newSender.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button("Aggiungi", action: addSender)
+                }
+            }
+        } footer: {
+            Text("Conta per la sua parte nelle spese che ha restituito.")
+        }
+    }
+
+    private func addSender() {
+        guard let person = model.addPerson(named: newSender) else { return }
+        sender = person.id
+        senderChosen = true
+        newSender = ""
     }
 
     @ViewBuilder
@@ -158,5 +202,8 @@ struct RefundMatchView: View {
             uniqueKeysWithValues: proposed.map {
                 ($0.expenseSplitID, PieceDraft.text(of: $0.amount))
             })
+        if !senderChosen {
+            sender = model.proposedSender(of: block, for: chosen)
+        }
     }
 }

@@ -40,6 +40,51 @@ extension MovementsModel {
         save(splits, of: block)
     }
 
+    /// Where each person who owes me on an expense stands, in the order I listed them.
+    func debtorStatus(of split: Split, in block: MovementBlock) -> [DebtorStatus] {
+        advances.debtorStatus(
+            of: split, in: block.movement, baseCurrency: block.movement.baseAmount.currency)
+    }
+
+    /// A new person with this name, or nil (and a message) when the name is empty.
+    func addPerson(named name: String) -> Person? {
+        do {
+            return try store.addPerson(named: name)
+        } catch {
+            message = "Scrivi un nome."
+            return nil
+        }
+    }
+
+    /// Someone else owes me on this expense, with an equal share for now.
+    func addDebtor(_ person: Person, on splitID: UUID, of id: UUID) {
+        editDebtors(on: splitID, of: id) { debtors in
+            guard !debtors.contains(where: { $0.personID == person.id }) else { return }
+            debtors.append(Debtor(personID: person.id))
+        }
+    }
+
+    func removeDebtor(_ personID: UUID, on splitID: UUID, of id: UUID) {
+        editDebtors(on: splitID, of: id) { $0.removeAll { $0.personID == personID } }
+    }
+
+    /// The share I write for someone; nil goes back to an equal one.
+    func setDebtorShare(_ share: Money?, for personID: UUID, on splitID: UUID, of id: UUID) {
+        editDebtors(on: splitID, of: id) { debtors in
+            guard let index = debtors.firstIndex(where: { $0.personID == personID }) else {
+                return
+            }
+            debtors[index].share = share
+        }
+    }
+
+    private func editDebtors(on splitID: UUID, of id: UUID, _ change: (inout [Debtor]) -> Void) {
+        guard var advance = block(id: id)?.splits.first(where: { $0.id == splitID })?.advance
+        else { return }
+        change(&advance.debtors)
+        setAdvance(advance, on: splitID, of: id)
+    }
+
     /// "Chiudi: il resto è mio": what did not come back is mine, from today.
     func closeAdvance(on splitID: UUID, of id: UUID, closed: Bool) {
         guard var advance = block(id: id)?.splits.first(where: { $0.id == splitID })?.advance
@@ -84,9 +129,29 @@ extension MovementsModel {
             of: refundAmount(of: split, in: block), refundSplitID: split.id, to: expenseSplitIDs)
     }
 
-    /// The split becomes a refund paying back `allocations`, in the category of the expense
-    /// it pays back most (where what is not matched counts). True when saved.
-    func matchRefund(_ splitID: UUID, of id: UUID, to allocations: [RefundAllocation]) -> Bool {
+    /// Who probably sent this refund: the only person owing me on those expenses whose name is
+    /// in the counterparty.
+    func proposedSender(of block: MovementBlock, for expenseSplitIDs: [UUID]) -> UUID? {
+        advances.proposeSender(of: block.movement, for: expenseSplitIDs, people: people)
+    }
+
+    /// The people owing me on these expenses first (in the order I listed them), then everyone
+    /// else I named.
+    func possibleSenders(for expenseSplitIDs: [UUID]) -> [Person] {
+        let owing = expenseSplitIDs.flatMap { id in
+            blocks.lazy.flatMap(\.splits).first { $0.id == id }?.advance?.debtors.map(\.personID)
+                ?? []
+        }
+        var seen = Set<UUID>()
+        let first = owing.compactMap { id in seen.insert(id).inserted ? person(id) : nil }
+        return first + people.filter { !seen.contains($0.id) }
+    }
+
+    /// The split becomes a refund paying back `allocations`, from `personID`, in the category of
+    /// the expense it pays back most (where what is not matched counts). True when saved.
+    func matchRefund(
+        _ splitID: UUID, of id: UUID, to allocations: [RefundAllocation], from personID: UUID?
+    ) -> Bool {
         guard let block = block(id: id) else { return false }
         let largest = allocations.max { $0.amount.amount < $1.amount.amount }
         let categoryID =
@@ -95,7 +160,8 @@ extension MovementsModel {
             }?.categoryID ?? block.splits.first { $0.id == splitID }?.categoryID
         let splits: [Split]
         do throws(AdvanceError) {
-            splits = try block.matchingRefund(splitID, to: allocations, categoryID: categoryID)
+            splits = try block.matchingRefund(
+                splitID, to: allocations, categoryID: categoryID, from: personID)
         } catch {
             message = error.message
             return false
