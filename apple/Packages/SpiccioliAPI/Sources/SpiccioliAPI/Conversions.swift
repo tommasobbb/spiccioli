@@ -66,6 +66,12 @@ extension Components.Schemas.SyncRunOut {
     }
 }
 
+extension Components.Schemas.ImportOut {
+    func model() -> ImportSummary {
+        ImportSummary(new: new, updated: updated, removed: removed, skipped: skipped)
+    }
+}
+
 extension Components.Schemas.InstitutionOut {
     func model() -> BankInstitution {
         BankInstitution(name: name, country: country, logoURL: logoUrl.flatMap(URL.init(string:)))

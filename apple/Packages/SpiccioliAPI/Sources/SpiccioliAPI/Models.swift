@@ -45,6 +45,21 @@ public struct SyncResult: Hashable, Sendable {
     public let error: String?
 }
 
+/// What an imported file changed, in movements. `skipped` counts the rows that were not read.
+public struct ImportSummary: Hashable, Sendable {
+    public let new: Int
+    public let updated: Int
+    public let removed: Int
+    public let skipped: Int
+
+    public init(new: Int, updated: Int, removed: Int, skipped: Int) {
+        self.new = new
+        self.updated = updated
+        self.removed = removed
+        self.skipped = skipped
+    }
+}
+
 public enum SyncOutcome: String, Sendable {
     case success, blocked, failed
 }
@@ -58,7 +73,7 @@ public enum SyncBlock: String, Sendable {
 public struct RemoteAccount: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let connectionID: UUID?
-    /// Set on accounts the server creates on its own (cash): translate it when `name` is nil.
+    /// Set on accounts the server creates on its own (cash, Satispay): translate it when `name` is nil.
     public let key: String?
     public let name: String?
     public let type: AccountType
