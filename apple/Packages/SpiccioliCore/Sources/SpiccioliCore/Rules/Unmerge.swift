@@ -55,10 +55,7 @@ public enum Unmerge {
             splits: survivor.splits.map { split in
                 // My splits keep their ids only on the movement they already belong to.
                 guard !survivorIsMine else { return split }
-                return Split(
-                    id: newID(), amount: split.amount, kind: split.kind,
-                    classifiedBy: split.classifiedBy, categoryID: split.categoryID,
-                    transferAccountID: split.transferAccountID)
+                return split.withID(newID())
             },
             splitsVersion: survivorIsMine ? survivor.splitsVersion : 0)
         let realigned = typed.realigned(to: part.amount)

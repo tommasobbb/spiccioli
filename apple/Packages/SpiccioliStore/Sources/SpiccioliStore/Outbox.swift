@@ -271,6 +271,23 @@ enum Outbox {
         var classifiedBy: String
         var categoryID: UUID?
         var transferAccountID: UUID?
+        // Optional: rows queued before advances decode without them.
+        var advance: AdvancePayload?
+        var allocations: [AllocationPayload]?
+    }
+
+    private struct AdvancePayload: Codable {
+        var mode: String
+        var parts: Int?
+        var myPart: String?
+        var currency: String?
+        var closedOn: String?
+    }
+
+    private struct AllocationPayload: Codable {
+        var expenseSplitID: UUID
+        var amount: String
+        var currency: String
     }
 
     private struct CategoryPayload: Codable {
@@ -509,7 +526,49 @@ enum Outbox {
         SplitPayload(
             id: split.id, amount: text(split.amount.amount), currency: split.amount.currency,
             kind: split.kind?.rawValue, classifiedBy: split.classifiedBy.rawValue,
-            categoryID: split.categoryID, transferAccountID: split.transferAccountID)
+            categoryID: split.categoryID, transferAccountID: split.transferAccountID,
+            advance: split.advance.map(advancePayload),
+            allocations: split.allocations.map {
+                AllocationPayload(
+                    expenseSplitID: $0.expenseSplitID, amount: text($0.amount.amount),
+                    currency: $0.amount.currency)
+            })
+    }
+
+    private static func advancePayload(_ advance: Advance) -> AdvancePayload {
+        let closedOn = advance.closedOn?.iso
+        switch advance.mode {
+        case .equalSplit(let parts):
+            return AdvancePayload(mode: "equal_split", parts: parts, closedOn: closedOn)
+        case .myPart(let part):
+            return AdvancePayload(
+                mode: "my_part", myPart: text(part.amount), currency: part.currency,
+                closedOn: closedOn)
+        case .unknown:
+            return AdvancePayload(mode: "unknown", closedOn: closedOn)
+        }
+    }
+
+    private static func advance(from payload: AdvancePayload) throws -> Advance {
+        let corrupt = StoreError.corrupt(column: "payload")
+        let closedOn = try payload.closedOn.map { iso in
+            guard let day = try? CalendarDay(iso: iso) else { throw corrupt }
+            return day
+        }
+        switch payload.mode {
+        case "equal_split":
+            guard let parts = payload.parts else { throw corrupt }
+            return Advance(mode: .equalSplit(parts: parts), closedOn: closedOn)
+        case "my_part":
+            guard let amount = payload.myPart, let currency = payload.currency,
+                let part = try? Money(parsing: amount, currency: currency)
+            else { throw corrupt }
+            return Advance(mode: .myPart(part), closedOn: closedOn)
+        case "unknown":
+            return Advance(mode: .unknown, closedOn: closedOn)
+        default:
+            throw corrupt
+        }
     }
 
     private static func split(from payload: SplitPayload) throws -> Split {
@@ -522,8 +581,15 @@ enum Outbox {
             }
             return kind
         }
+        let allocations = try (payload.allocations ?? []).map { allocation in
+            guard
+                let amount = try? Money(parsing: allocation.amount, currency: allocation.currency)
+            else { throw StoreError.corrupt(column: "payload") }
+            return RefundAllocation(expenseSplitID: allocation.expenseSplitID, amount: amount)
+        }
         return Split(
             id: payload.id, amount: amount, kind: kind, classifiedBy: classifiedBy,
-            categoryID: payload.categoryID, transferAccountID: payload.transferAccountID)
+            categoryID: payload.categoryID, transferAccountID: payload.transferAccountID,
+            advance: try payload.advance.map(advance(from:)), allocations: allocations)
     }
 }

@@ -231,12 +231,38 @@ extension Components.Schemas.SyncedMovement {
                     },
                     transferAccountID: try split.transferAccountId.map {
                         (value) throws(APIError) in try parseID(value)
+                    },
+                    advance: try split.advance.map { (advance) throws(APIError) in
+                        try advance.model(baseCurrency: baseCurrency)
+                    },
+                    allocations: try split.allocations.map { (allocation) throws(APIError) in
+                        RefundAllocation(
+                            expenseSplitID: try parseID(allocation.expenseSplitId),
+                            amount: try parseMoney(allocation.amount, baseCurrency))
                     }))
         }
         return Synced(
             MovementBlock(
                 movement: movement, splits: parsedSplits, splitsVersion: Int64(splitsVersion)),
             version: Int64(version), deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedAdvance {
+    /// What I said about an expense I paid for others too. `my_part` is in the base currency.
+    func model(baseCurrency: String) throws(APIError) -> Advance {
+        let closed = try closedOn.map { (day) throws(APIError) in try parseDay(day) }
+        switch mode {
+        case .equalSplit:
+            guard let parts else { throw .invalidResponse("divided by how many?") }
+            return Advance(mode: .equalSplit(parts: parts), closedOn: closed)
+        case .myPart:
+            guard let myPart else { throw .invalidResponse("bad amount") }
+            return Advance(
+                mode: .myPart(try parseMoney(myPart, baseCurrency)), closedOn: closed)
+        case .unknown:
+            return Advance(mode: .unknown, closedOn: closed)
+        }
     }
 }
 
@@ -351,7 +377,26 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
         id: apiID(split.id), amount: apiDecimal(split.amount.amount),
         kind: split.kind.map(mirrorKnown), classifiedBy: mirrorKnown(split.classifiedBy),
         categoryId: split.categoryID.map(apiID),
-        transferAccountId: split.transferAccountID.map(apiID))
+        transferAccountId: split.transferAccountID.map(apiID),
+        advance: split.advance.map(advancePayload),
+        allocations: split.allocations.isEmpty
+            ? nil
+            : split.allocations.map {
+                .init(
+                    expenseSplitId: apiID($0.expenseSplitID), amount: apiDecimal($0.amount.amount))
+            })
+}
+
+private func advancePayload(_ advance: Advance) -> Components.Schemas.AdvanceIn {
+    let closedOn = advance.closedOn?.iso
+    switch advance.mode {
+    case .equalSplit(let parts):
+        return .init(mode: .equalSplit, parts: parts, closedOn: closedOn)
+    case .myPart(let part):
+        return .init(mode: .myPart, myPart: apiDecimal(part.amount), closedOn: closedOn)
+    case .unknown:
+        return .init(mode: .unknown, closedOn: closedOn)
+    }
 }
 
 private func apiID(_ id: UUID) -> String { id.uuidString.lowercased() }

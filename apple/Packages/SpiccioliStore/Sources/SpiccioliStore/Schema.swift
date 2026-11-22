@@ -175,6 +175,27 @@ enum Schema {
                 t.add(column: "owner_id", .blob)
             }
         }
+        // An expense I paid for others too (advance: my part in the base currency), and the
+        // expenses a refund pays back (allocations, in the base currency). Both travel inside
+        // their split, so they go with it.
+        migrator.registerMigration("v9") { db in
+            try db.alter(table: "splits") { t in
+                t.add(column: "advance_mode", .text)
+                t.add(column: "advance_parts", .integer)
+                t.add(column: "advance_my_part", .text)
+                t.add(column: "advance_currency", .text)
+                t.add(column: "advance_closed_on", .text)
+            }
+            try db.create(table: "refund_allocations") { t in
+                t.column("refund_split_id", .blob).notNull()
+                    .references("splits", onDelete: .cascade)
+                t.column("position", .integer).notNull()
+                t.column("expense_split_id", .blob).notNull().indexed()
+                t.column("amount", .text).notNull()
+                t.column("currency", .text).notNull()
+                t.primaryKey(["refund_split_id", "expense_split_id"])
+            }
+        }
         return migrator
     }
 }

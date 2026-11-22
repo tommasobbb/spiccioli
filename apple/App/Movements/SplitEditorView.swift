@@ -10,6 +10,9 @@ struct PieceDraft: Identifiable, Equatable {
     var kind: SplitKind? = .expense
     var categoryID: UUID?
     var transferAccountID: UUID?
+    /// Not edited here: kept as they were (the Core drops them if the kind no longer fits).
+    var advance: Advance?
+    var allocations: [RefundAllocation] = []
 
     init(id: UUID = UUID.v7(), amount: String = "") {
         self.id = id
@@ -22,6 +25,8 @@ struct PieceDraft: Identifiable, Equatable {
         kind = split.kind
         categoryID = split.categoryID
         transferAccountID = split.transferAccountID
+        advance = split.advance
+        allocations = split.allocations
     }
 
     /// "200" for −200 €: what the user would type.
@@ -53,7 +58,8 @@ struct SplitsDraft: Identifiable, Equatable {
             splits.append(
                 Split(
                     id: piece.id, amount: amount, kind: piece.kind, classifiedBy: .user,
-                    categoryID: piece.categoryID, transferAccountID: piece.transferAccountID))
+                    categoryID: piece.categoryID, transferAccountID: piece.transferAccountID,
+                    advance: piece.advance, allocations: piece.allocations))
         }
         return splits
     }

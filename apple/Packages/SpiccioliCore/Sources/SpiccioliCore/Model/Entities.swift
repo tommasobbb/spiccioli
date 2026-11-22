@@ -167,10 +167,15 @@ public struct Split: Identifiable, Hashable, Sendable {
     /// Only for a transfer: the other account. Toward a manual account the Core generates the
     /// other half (`Transfers`). Nil on a transfer: "a transfer, where to I'll say later".
     public var transferAccountID: UUID?
+    /// Only on an expense I paid for others too (anticipo).
+    public var advance: Advance?
+    /// Only on a refund: the expenses it pays back (abbinamenti), each with its amount.
+    public var allocations: [RefundAllocation]
 
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
-        categoryID: UUID? = nil, transferAccountID: UUID? = nil
+        categoryID: UUID? = nil, transferAccountID: UUID? = nil, advance: Advance? = nil,
+        allocations: [RefundAllocation] = []
     ) {
         self.id = id
         self.amount = amount
@@ -178,6 +183,52 @@ public struct Split: Identifiable, Hashable, Sendable {
         self.classifiedBy = classifiedBy
         self.categoryID = categoryID
         self.transferAccountID = transferAccountID
+        self.advance = advance
+        self.allocations = allocations
+    }
+
+    /// The same meaning under another id: my split moving to another movement (a merge).
+    public func withID(_ id: UUID) -> Split {
+        Split(
+            id: id, amount: amount, kind: kind, classifiedBy: classifiedBy, categoryID: categoryID,
+            transferAccountID: transferAccountID, advance: advance, allocations: allocations)
+    }
+}
+
+/// An expense I paid for others too (anticipo): what I said about it, never the amount I
+/// expect back, so a tip or the bank settling another amount keeps it right. What it means (the
+/// expected amount, my share, settled or not) is computed in `Advances`.
+public struct Advance: Hashable, Sendable {
+    public enum Mode: Hashable, Sendable {
+        /// "Divided by N", me included: I expect back (N − 1)/N of the amount.
+        case equalSplit(parts: Int)
+        /// "My part is X" (positive, in the base currency): I expect back the rest.
+        case myPart(Money)
+        /// "I don't know yet": every refund matched to it lowers my share, the month is
+        /// provisional until I close it.
+        case unknown
+    }
+
+    public var mode: Mode
+    /// Set only when I closed it by hand ("the rest is mine"): settled is computed otherwise.
+    public var closedOn: CalendarDay?
+
+    public init(mode: Mode, closedOn: CalendarDay? = nil) {
+        self.mode = mode
+        self.closedOn = closedOn
+    }
+}
+
+/// How much of a refund pays back one expense split (abbinamento del rimborso). The amount is
+/// positive, in the base currency. Proposed when I match, then fixed: changing what another
+/// expense expects does not move it.
+public struct RefundAllocation: Hashable, Sendable {
+    public let expenseSplitID: UUID
+    public var amount: Money
+
+    public init(expenseSplitID: UUID, amount: Money) {
+        self.expenseSplitID = expenseSplitID
+        self.amount = amount
     }
 }
 
