@@ -49,3 +49,57 @@ extension MovementsModel {
         edit { try store.replaceSplits(splits, movementID: block.id) }
     }
 }
+
+// MARK: - "È un rimborso? Di cosa?"
+
+extension MovementsModel {
+    /// The expenses this refund could pay back: open advances first, then recent expenses.
+    func refundCandidates(for block: MovementBlock, splitID: UUID) -> [RefundCandidate] {
+        advances.refundCandidates(for: block, splitID: splitID, in: blocks)
+    }
+
+    /// What the refund split is worth in the base currency, where allocations are.
+    func refundAmount(of split: Split, in block: MovementBlock) -> Money {
+        try! Money(
+            Advances.baseAmount(of: split, in: block.movement),
+            currency: block.movement.baseAmount.currency)
+    }
+
+    /// The refund divided among `expenseSplitIDs`, in proportion to what each still misses.
+    func proposedAllocations(for split: Split, in block: MovementBlock, to expenseSplitIDs: [UUID])
+        -> [RefundAllocation]
+    {
+        advances.proposeAllocations(
+            of: refundAmount(of: split, in: block), refundSplitID: split.id, to: expenseSplitIDs)
+    }
+
+    /// The split becomes a refund paying back `allocations`, in the category of the expense
+    /// it pays back most (where what is not matched counts). True when saved.
+    func matchRefund(_ splitID: UUID, of id: UUID, to allocations: [RefundAllocation]) -> Bool {
+        guard let block = block(id: id) else { return false }
+        let largest = allocations.max { $0.amount.amount < $1.amount.amount }
+        let categoryID =
+            largest.flatMap { allocation in
+                blocks.lazy.flatMap(\.splits).first { $0.id == allocation.expenseSplitID }
+            }?.categoryID ?? block.splits.first { $0.id == splitID }?.categoryID
+        let splits: [Split]
+        do throws(AdvanceError) {
+            splits = try block.matchingRefund(splitID, to: allocations, categoryID: categoryID)
+        } catch {
+            message = error.message
+            return false
+        }
+        save(splits, of: block)
+        return true
+    }
+
+    /// The expense an allocation points to, if it is still there.
+    func expense(of allocation: RefundAllocation) -> (MovementBlock, Split)? {
+        for block in blocks {
+            if let split = block.splits.first(where: { $0.id == allocation.expenseSplitID }) {
+                return (block, split)
+            }
+        }
+        return nil
+    }
+}
