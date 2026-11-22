@@ -64,3 +64,14 @@ A hook formats every file you edit (ruff / swift-format) and reports lint errors
 - Don't create documentation files without asking. Don't touch Notion unless asked or as the last step of the feature flow.
 - Before saying "done", run the relevant tests/builds and show the result. Small commits, one logical change each.
 - Secrets live in `.env` (never committed, never read by Claude); `.env.example` lists the variables.
+
+## Token budget
+
+Every model call re-reads the whole context, so a session costs roughly calls × context size. Keep sessions short and the context small.
+
+- One feature per session. After the plan is approved, implementation starts from the plan with a cleared context.
+- Explore the code with the Explore subagent (only its conclusion comes back). Read files in ranges; never `cat` whole files to look around.
+- Notion: fetch the feature page and the decision-log entries you need; the data model page only when entities or rules change.
+- Run tests and builds quietly and show only failures and the final summary.
+- Simulator: tests first; screenshot only the screens that changed, at `scale` 0.4.
+- Send independent tool calls in one message.
