@@ -10,17 +10,38 @@ import SpiccioliCore
 public struct SpiccioliClient: Sendable {
     private let client: Client
 
-    public init(serverURL: URL) {
-        self.init(serverURL: serverURL, transport: URLSessionTransport())
+    /// Every request carries the device token that `auth` gives (`Authorization: Bearer`).
+    public init(serverURL: URL, auth: DeviceAuth) {
+        self.init(serverURL: serverURL, auth: auth, transport: URLSessionTransport())
     }
 
     /// Tests pass a fake transport that answers with canned JSON.
-    package init(serverURL: URL, transport: any ClientTransport) {
+    package init(
+        serverURL: URL, auth: DeviceAuth = DeviceAuth(token: { nil }),
+        transport: any ClientTransport
+    ) {
         client = Client(
             serverURL: serverURL,
             configuration: Configuration(dateTranscoder: FlexibleISO8601DateTranscoder()),
-            transport: transport
+            transport: transport,
+            middlewares: [DeviceAuthMiddleware(auth: auth)]
         )
+    }
+
+    /// Whose token this is. A wrong or revoked token throws `.server(status: 401, ...)`.
+    public func me() async throws(APIError) -> Me {
+        switch try await call({ try await client.getMe() }) {
+        case .ok(let ok): return try body({ try ok.body.json }).model()
+        case .undocumented(let status, let payload): throw await serverError(status, payload)
+        }
+    }
+
+    /// "Esci": the server stops accepting this device's token.
+    public func signOut() async throws(APIError) {
+        switch try await call({ try await client.signOut() }) {
+        case .noContent: return
+        case .undocumented(let status, let payload): throw await serverError(status, payload)
+        }
     }
 
     /// Device sync: the rows changed after version `since`. Call again with `since: page.until`

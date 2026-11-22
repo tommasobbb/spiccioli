@@ -21,6 +21,12 @@ extension Components.Schemas.ConnectionOut {
     }
 }
 
+extension Components.Schemas.MeOut {
+    func model() throws(APIError) -> Me {
+        Me(userID: try parseID(userId), device: device)
+    }
+}
+
 extension Components.Schemas.AccountOut {
     func model() throws(APIError) -> RemoteAccount {
         var parsedBalances: [Balance] = []
