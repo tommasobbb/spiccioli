@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from enum import StrEnum
+from uuid import UUID
 
 from spiccioli.domain.errors import SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
@@ -50,3 +51,26 @@ def check_splits_add_up(amount: Money, splits: Sequence[Money]) -> None:
         total += split  # Money refuses to add different currencies
     if total.currency != amount.currency or total.amount != amount.amount:
         raise SplitsDoNotAddUpError("the splits do not add up to the movement amount")
+
+
+class TransferProblem(StrEnum):
+    """Why the accounts a block of splits transfers to cannot be right."""
+
+    NOT_A_TRANSFER = "transfer_account_not_a_transfer"  # only a transfer goes to an account
+    SAME_ACCOUNT = "transfer_to_same_account"
+    MORE_THAN_ONE = "more_than_one_transfer_account"  # a movement links to one other half
+
+
+def check_transfer_accounts(
+    account_id: UUID, splits: Sequence[tuple[SplitKind | None, UUID | None]]
+) -> TransferProblem | None:
+    """The problem with the accounts the splits (kind, transfer account) of a movement on
+    `account_id` move money to, if any. A transfer may leave its account unsaid."""
+    targets = [target for _, target in splits if target is not None]
+    if any(kind is not SplitKind.TRANSFER for kind, target in splits if target is not None):
+        return TransferProblem.NOT_A_TRANSFER
+    if account_id in targets:
+        return TransferProblem.SAME_ACCOUNT
+    if len(targets) > 1:
+        return TransferProblem.MORE_THAN_ONE
+    return None

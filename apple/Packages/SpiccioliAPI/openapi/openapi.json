@@ -754,7 +754,7 @@
           "movement_id"
         ],
         "title": "DeleteMovementIn",
-        "description": "Only a movement I typed and not reconciled yet."
+        "description": "Only a movement I typed and not reconciled yet, or a generated half."
       },
       "DeleteRuleIn": {
         "properties": {
@@ -967,6 +967,9 @@
                   "$ref": "#/components/schemas/UpsertManualMovementIn"
                 },
                 {
+                  "$ref": "#/components/schemas/UpsertGeneratedMovementIn"
+                },
+                {
                   "$ref": "#/components/schemas/DeleteMovementIn"
                 },
                 {
@@ -988,6 +991,7 @@
                   "set_title": "#/components/schemas/SetTitleIn",
                   "upsert_account": "#/components/schemas/UpsertAccountIn",
                   "upsert_category": "#/components/schemas/UpsertCategoryIn",
+                  "upsert_generated_movement": "#/components/schemas/UpsertGeneratedMovementIn",
                   "upsert_manual_movement": "#/components/schemas/UpsertManualMovementIn",
                   "upsert_rule": "#/components/schemas/UpsertRuleIn"
                 }
@@ -1034,6 +1038,12 @@
           "type_not_manual",
           "unsupported_currency",
           "not_mergeable",
+          "generated",
+          "not_generated",
+          "no_transfer_split",
+          "transfer_account_not_a_transfer",
+          "transfer_to_same_account",
+          "more_than_one_transfer_account",
           "too_deep",
           "kind_changed",
           "kind_mismatch_parent",
@@ -1190,6 +1200,11 @@
             "type": "string",
             "format": "uuid",
             "title": "Category Id"
+          },
+          "transfer_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer Account Id"
           }
         },
         "type": "object",
@@ -1652,6 +1667,12 @@
             "format": "uuid",
             "title": "Category Id"
           },
+          "transfer_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer Account Id",
+            "description": "Only for a transfer rule."
+          },
           "sure": {
             "type": "boolean",
             "title": "Sure",
@@ -1704,6 +1725,12 @@
             "type": "string",
             "format": "uuid",
             "title": "Category Id"
+          },
+          "transfer_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer Account Id",
+            "description": "Only for a transfer: the other account."
           }
         },
         "type": "object",
@@ -1807,6 +1834,88 @@
         ],
         "title": "UpsertCategoryIn",
         "description": "The whole category, new or changed. Last writer wins."
+      },
+      "UpsertGeneratedMovementIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_generated_movement",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "transfer_with": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer With"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "title": "Amount",
+            "examples": [
+              "-32.10"
+            ]
+          },
+          "counterparty": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Counterparty"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "base_splits_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Splits Version",
+            "description": "0 for a new movement."
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Splits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "movement_id",
+          "transfer_with",
+          "account_id",
+          "date",
+          "amount",
+          "base_splits_version",
+          "splits"
+        ],
+        "title": "UpsertGeneratedMovementIn",
+        "description": "The other half of a transfer to a manual account, generated on the device from the\ntransfer split of `transfer_with` (opposite amount, transfer back to its account)."
       },
       "UpsertManualMovementIn": {
         "properties": {
@@ -1942,6 +2051,11 @@
             "type": "string",
             "format": "uuid",
             "title": "Category Id"
+          },
+          "transfer_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transfer Account Id"
           },
           "sure": {
             "type": "boolean",

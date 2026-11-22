@@ -63,6 +63,7 @@ class FakeProvider:
             sample_row("fake-2", "54.80", today - dt.timedelta(days=2), "Esselunga Milano"),
             sample_row("fake-3", "1850.00", today - dt.timedelta(days=3), "Stipendio", credit=True),
             sample_row("fake-4", "12.00", today, "Cinema Anteo", status="PDNG"),
+            sample_row("fake-5", "200.00", today - dt.timedelta(days=1), "Prelievo Bancomat"),
         ]
         provider.balances[FAKE_ACCOUNT.uid] = [
             ProviderBalance(Money.parse("2340.55", "EUR"), BalanceType.BOOKED)

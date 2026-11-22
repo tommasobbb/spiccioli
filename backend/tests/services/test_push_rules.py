@@ -26,6 +26,8 @@ def upsert(
     category_id: UUID | None = None,
     position: int = 0,
     sure: bool = False,
+    kind: SplitKind = SplitKind.EXPENSE,
+    transfer_account_id: UUID | None = None,
 ) -> UpsertRule:
     return UpsertRule(
         uuid7(),
@@ -36,8 +38,9 @@ def upsert(
         RuleDirection.OUTFLOW,
         Decimal(low) if low is not None else None,
         Decimal(high) if high is not None else None,
-        SplitKind.EXPENSE,
+        kind,
         category_id,
+        transfer_account_id,
         sure,
     )
 
@@ -102,6 +105,34 @@ def test_a_rule_on_one_account_is_stored(db: Session, user: User) -> None:
     [result] = push(db, user, upsert(text=None, account_id=account_id))
 
     assert result.outcome is Outcome.APPLIED
+
+
+def test_a_transfer_rule_names_the_account_the_money_goes_to(db: Session, user: User) -> None:
+    cash_id = seed(db, user).account_id
+    mutation = upsert(text="prelievo", kind=SplitKind.TRANSFER, transfer_account_id=cash_id)
+
+    [result] = push(db, user, mutation)
+
+    assert result.outcome is Outcome.APPLIED
+    assert db.get_one(Rule, mutation.rule_id).transfer_account_id == cash_id
+    [pulled] = pull_changes(db, user, since=0, limit=100).rules
+    assert pulled.transfer_account_id == cash_id
+
+
+def test_only_a_transfer_rule_names_an_account(db: Session, user: User) -> None:
+    cash_id = seed(db, user).account_id
+
+    [expense, unknown, same] = push(
+        db,
+        user,
+        upsert(transfer_account_id=cash_id),
+        upsert(kind=SplitKind.TRANSFER, transfer_account_id=uuid7()),
+        upsert(account_id=cash_id, kind=SplitKind.TRANSFER, transfer_account_id=cash_id),
+    )
+
+    assert expense.rejection is Rejection.TRANSFER_ACCOUNT_NOT_A_TRANSFER
+    assert unknown.rejection is Rejection.ACCOUNT_NOT_FOUND
+    assert same.rejection is Rejection.TRANSFER_TO_SAME_ACCOUNT
 
 
 def test_another_users_rule_cannot_be_touched(db: Session, user: User) -> None:

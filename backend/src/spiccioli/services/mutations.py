@@ -37,6 +37,7 @@ class SplitDraft:
     kind: SplitKind | None
     classified_by: ClassifiedBy
     category_id: UUID | None = None
+    transfer_account_id: UUID | None = None  # only for a transfer: the other account
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +75,7 @@ class UpsertRule:
     amount_max: Decimal | None
     kind: SplitKind
     category_id: UUID | None
+    transfer_account_id: UUID | None  # only for a transfer rule
     sure: bool
 
 
@@ -119,8 +121,24 @@ class UpsertManualMovement:
 
 
 @dataclass(frozen=True, slots=True)
+class UpsertGeneratedMovement:
+    """The other half of a transfer to a manual account (case 2: the withdrawal's 200 € on
+    Cash). The Core generates it from the transfer split of `transfer_with`, with an id derived
+    from that split, so every device generates the same one (decision log, 17 Nov). It comes
+    whole, like a typed movement, and the Core rewrites or deletes it when the split changes."""
+
+    id: UUID
+    movement_id: UUID
+    transfer_with: UUID  # the movement whose split it mirrors
+    facts: ManualFacts
+    base_splits_version: int  # 0 for a new movement
+    splits: tuple[SplitDraft, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class DeleteMovement:
-    """Only a movement I typed, not reconciled yet: the bank's facts are not mine to delete."""
+    """Only a movement I typed and not reconciled yet (the bank's facts are not mine to
+    delete), or the generated half of a transfer that is no longer one."""
 
     id: UUID
     movement_id: UUID
@@ -150,7 +168,9 @@ class MergeMovements:
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | AddBalanceSnapshot
-type ManualMutation = UpsertManualMovement | DeleteMovement | MergeMovements
+type ManualMutation = (
+    UpsertManualMovement | UpsertGeneratedMovement | DeleteMovement | MergeMovements
+)
 type Mutation = MovementMutation | UpsertCategory | RuleMutation | AccountMutation | ManualMutation
 
 
@@ -172,6 +192,14 @@ class Rejection(StrEnum):
     TYPE_NOT_MANUAL = "type_not_manual"  # e.g. a manual "current account"
     UNSUPPORTED_CURRENCY = "unsupported_currency"  # until foreign currencies
     NOT_MERGEABLE = "not_mergeable"
+    # A generated half changes only through the split it mirrors.
+    GENERATED = "generated"
+    NOT_GENERATED = "not_generated"  # that id belongs to a movement that is not a generated half
+    NO_TRANSFER_SPLIT = "no_transfer_split"  # nothing to mirror: no such transfer split
+    # From domain/movement.TransferProblem and domain/rules.RuleProblem, same values.
+    TRANSFER_ACCOUNT_NOT_A_TRANSFER = "transfer_account_not_a_transfer"
+    TRANSFER_TO_SAME_ACCOUNT = "transfer_to_same_account"
+    MORE_THAN_ONE_TRANSFER_ACCOUNT = "more_than_one_transfer_account"
     # From domain/categories.CategoryProblem, same values.
     TOO_DEEP = "too_deep"
     KIND_CHANGED = "kind_changed"

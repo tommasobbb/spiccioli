@@ -213,6 +213,8 @@ class Split(SyncedMixin, Base):
         enum_column(ClassifiedBy, "split_classified_by")
     )
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
+    # A transfer's other account. Toward a manual account the Core generates the other half.
+    transfer_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
 
@@ -235,6 +237,7 @@ class Rule(SyncedMixin, Base):
     amount_max: Mapped[Decimal | None] = mapped_column(AMOUNT)
     kind: Mapped[SplitKind] = mapped_column(enum_column(SplitKind, "rule_kind"))
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"))
+    transfer_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
     sure: Mapped[bool] = mapped_column(Boolean)  # a sure rule also marks the movement as seen
 
 
