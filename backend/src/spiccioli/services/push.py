@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Account, Category, Movement, Split, User
 from spiccioli.domain.account import Feed
+from spiccioli.domain.advances import Advance, check_advance
 from spiccioli.domain.categories import CategoryNode, check_category, clean_name
 from spiccioli.domain.errors import CurrencyMismatchError, SplitsDoNotAddUpError
 from spiccioli.domain.money import Money
@@ -148,7 +149,8 @@ class _Batch:
         """Why this block of a movement on `account_id` cannot replace the current one, if it
         cannot: built on a block that changed since (conflict), or not adding up to `amount`,
         or pointing to splits of another movement, to categories or accounts that are gone, or
-        to the wrong transfer accounts (rejected)."""
+        with an advance that is not on an expense or makes no sense, or to the wrong transfer
+        accounts (rejected)."""
         if movement_id not in self.base_versions:
             self.base_versions[movement_id] = splits_versions(self.session, [movement_id]).get(
                 movement_id, 0
@@ -164,6 +166,10 @@ class _Batch:
         category_ids = {d.category_id for d in drafts if d.category_id is not None}
         if any(self._live_category(c) is None for c in category_ids):
             return Outcome.REJECTED, Rejection.CATEGORY_NOT_FOUND
+        for d in drafts:
+            advance_problem = check_advance(d.kind, d.advance) if d.advance else None
+            if advance_problem is not None:
+                return Outcome.REJECTED, Rejection(advance_problem.value)
         transfers = check_transfer_accounts(
             account_id, [(d.kind, d.transfer_account_id) for d in drafts]
         )
@@ -193,6 +199,7 @@ class _Batch:
             split.classified_by = draft.classified_by
             split.category_id = draft.category_id
             split.transfer_account_id = draft.transfer_account_id
+            _write_advance(split, draft.advance)
         for removed in current.values():
             removed.deleted_at = self.now
 
@@ -463,9 +470,25 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.classified_by,
             split.category_id,
             split.transfer_account_id,
+            _advance(split) if isinstance(split, Split) else split.advance,
         )
 
     return {key(s) for s in current} == {key(d) for d in drafts}
+
+
+def _advance(split: Split) -> Advance | None:
+    if split.advance_mode is None:
+        return None
+    return Advance(
+        split.advance_mode, split.advance_parts, split.advance_my_part, split.advance_closed_on
+    )
+
+
+def _write_advance(split: Split, advance: Advance | None) -> None:
+    split.advance_mode = advance.mode if advance else None
+    split.advance_parts = advance.parts if advance else None
+    split.advance_my_part = advance.my_part if advance else None
+    split.advance_closed_on = advance.closed_on if advance else None
 
 
 def _same_facts(movement: Movement, facts: ManualFacts) -> bool:

@@ -123,6 +123,47 @@ extension Components {
                 case observedAt = "observed_at"
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AdvanceIn`.
+        internal struct AdvanceIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdvanceIn/mode`.
+            internal var mode: Components.Schemas.AdvanceMode
+            /// - Remark: Generated from `#/components/schemas/AdvanceIn/parts`.
+            internal var parts: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/AdvanceIn/my_part`.
+            internal var myPart: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AdvanceIn/closed_on`.
+            internal var closedOn: Swift.String?
+            /// Creates a new `AdvanceIn`.
+            ///
+            /// - Parameters:
+            ///   - mode:
+            ///   - parts:
+            ///   - myPart:
+            ///   - closedOn:
+            internal init(
+                mode: Components.Schemas.AdvanceMode,
+                parts: Swift.Int? = nil,
+                myPart: Swift.String? = nil,
+                closedOn: Swift.String? = nil
+            ) {
+                self.mode = mode
+                self.parts = parts
+                self.myPart = myPart
+                self.closedOn = closedOn
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mode
+                case parts
+                case myPart = "my_part"
+                case closedOn = "closed_on"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AdvanceMode`.
+        internal enum AdvanceMode: String, Codable, Hashable, Sendable, CaseIterable {
+            case equalSplit = "equal_split"
+            case myPart = "my_part"
+            case unknown = "unknown"
+        }
         /// - Remark: Generated from `#/components/schemas/AuthorizationOut`.
         internal struct AuthorizationOut: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AuthorizationOut/connection_id`.
@@ -954,6 +995,8 @@ extension Components {
             case transferAccountNotATransfer = "transfer_account_not_a_transfer"
             case transferToSameAccount = "transfer_to_same_account"
             case moreThanOneTransferAccount = "more_than_one_transfer_account"
+            case advanceNotOnExpense = "advance_not_on_expense"
+            case badAdvance = "bad_advance"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
             case kindMismatchParent = "kind_mismatch_parent"
@@ -1114,6 +1157,8 @@ extension Components {
             internal var categoryId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SplitIn/transfer_account_id`.
             internal var transferAccountId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/advance`.
+            internal var advance: Components.Schemas.AdvanceIn?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -1123,13 +1168,15 @@ extension Components {
             ///   - classifiedBy:
             ///   - categoryId:
             ///   - transferAccountId:
+            ///   - advance:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
                 kind: Components.Schemas.SplitKind? = nil,
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
-                transferAccountId: Swift.String? = nil
+                transferAccountId: Swift.String? = nil,
+                advance: Components.Schemas.AdvanceIn? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1137,6 +1184,7 @@ extension Components {
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
+                self.advance = advance
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1145,6 +1193,7 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+                case advance
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1303,6 +1352,49 @@ extension Components {
                 case archivedAt = "archived_at"
                 case version
                 case deletedAt = "deleted_at"
+            }
+        }
+        /// On an expense I paid for others too: what I said, never the expected amount.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedAdvance`.
+        internal struct SyncedAdvance: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedAdvance/mode`.
+            internal var mode: Components.Schemas.AdvanceMode
+            /// Only for `equal_split`: how many, me included.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAdvance/parts`.
+            internal var parts: Swift.Int?
+            /// Only for `my_part`: positive, in the base currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAdvance/my_part`.
+            internal var myPart: Swift.String?
+            /// Set when I closed it by hand.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAdvance/closed_on`.
+            internal var closedOn: Swift.String?
+            /// Creates a new `SyncedAdvance`.
+            ///
+            /// - Parameters:
+            ///   - mode:
+            ///   - parts: Only for `equal_split`: how many, me included.
+            ///   - myPart: Only for `my_part`: positive, in the base currency.
+            ///   - closedOn: Set when I closed it by hand.
+            internal init(
+                mode: Components.Schemas.AdvanceMode,
+                parts: Swift.Int? = nil,
+                myPart: Swift.String? = nil,
+                closedOn: Swift.String? = nil
+            ) {
+                self.mode = mode
+                self.parts = parts
+                self.myPart = myPart
+                self.closedOn = closedOn
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mode
+                case parts
+                case myPart = "my_part"
+                case closedOn = "closed_on"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SyncedBalance`.
@@ -1875,6 +1967,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/transfer_account_id`.
             internal var transferAccountId: Swift.String?
+            /// Only on an expense I paid for others too.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/advance`.
+            internal var advance: Components.Schemas.SyncedAdvance?
             /// Creates a new `SyncedSplit`.
             ///
             /// - Parameters:
@@ -1885,6 +1981,7 @@ extension Components {
             ///   - classifiedBy:
             ///   - categoryId:
             ///   - transferAccountId: Only for a transfer: the other account.
+            ///   - advance: Only on an expense I paid for others too.
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1892,7 +1989,8 @@ extension Components {
                 kind: Components.Schemas.SplitKind? = nil,
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
-                transferAccountId: Swift.String? = nil
+                transferAccountId: Swift.String? = nil,
+                advance: Components.Schemas.SyncedAdvance? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1901,6 +1999,7 @@ extension Components {
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
+                self.advance = advance
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1910,6 +2009,7 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+                case advance
             }
         }
         /// Two halves linked by mistake stop pointing to each other. Their splits come as

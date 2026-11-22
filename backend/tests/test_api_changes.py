@@ -374,3 +374,43 @@ def test_a_dismissed_suggestion_reaches_the_other_device(
             "deleted_at": None,
         }
     ]
+
+
+def test_an_advance_goes_up_and_comes_back_with_its_split(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    split = {
+        "id": str(uuid7()),
+        "amount": "-100.00",
+        "kind": "expense",
+        "classified_by": "user",
+        "advance": {"mode": "my_part", "my_part": "25.00"},
+    }
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_manual_movement",
+                    "id": str(uuid7()),
+                    "movement_id": str(uuid7()),
+                    "account_id": cash["id"],
+                    "date": "2026-11-20",
+                    "amount": "-100.00",
+                    "description": "Cena",
+                    "base_splits_version": 0,
+                    "splits": [split],
+                }
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    [movement] = client.get("/v1/changes").json()["movements"]
+    [synced] = movement["splits"]
+    assert synced["advance"] == {
+        "mode": "my_part",
+        "parts": None,
+        "my_part": "25.00",
+        "closed_on": None,
+    }

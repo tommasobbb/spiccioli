@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from spiccioli.api.deps import NowDep, SessionDep, UserDep
 from spiccioli.api.schemas import (
     AddBalanceSnapshotIn,
+    AdvanceIn,
     ChangesOut,
     DeleteMovementIn,
     DeleteRuleIn,
@@ -22,6 +23,7 @@ from spiccioli.api.schemas import (
     SetTitleIn,
     SplitIn,
     SyncedAccount,
+    SyncedAdvance,
     SyncedBalance,
     SyncedCategory,
     SyncedConnection,
@@ -49,6 +51,7 @@ from spiccioli.db.models import (
     Rule,
     Split,
 )
+from spiccioli.domain.advances import Advance
 from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
@@ -200,9 +203,30 @@ def _mutation(m: MutationIn) -> Mutation:
 def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
     return tuple(
         SplitDraft(
-            s.id, Decimal(s.amount), s.kind, s.classified_by, s.category_id, s.transfer_account_id
+            s.id,
+            Decimal(s.amount),
+            s.kind,
+            s.classified_by,
+            s.category_id,
+            s.transfer_account_id,
+            _advance_in(s.advance) if s.advance is not None else None,
         )
         for s in splits
+    )
+
+
+def _advance_in(a: AdvanceIn) -> Advance:
+    return Advance(a.mode, a.parts, _decimal(a.my_part), a.closed_on)
+
+
+def _advance_out(s: Split) -> SyncedAdvance | None:
+    if s.advance_mode is None:
+        return None
+    return SyncedAdvance(
+        mode=s.advance_mode,
+        parts=s.advance_parts,
+        my_part=_optional_amount(s.advance_my_part),
+        closed_on=s.advance_closed_on,
     )
 
 
@@ -331,6 +355,7 @@ def _movement(
                 classified_by=s.classified_by,
                 category_id=s.category_id,
                 transfer_account_id=s.transfer_account_id,
+                advance=_advance_out(s),
             )
             for s in splits
         ],

@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from spiccioli.domain.account import AccountType, BalanceType, ConnectionStatus, Feed
+from spiccioli.domain.advances import AdvanceMode
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.consent import ConsentStatus
 from spiccioli.domain.movement import (
@@ -177,6 +178,15 @@ class SyncedDismissedSuggestion(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedAdvance(BaseModel):
+    """On an expense I paid for others too: what I said, never the expected amount."""
+
+    mode: AdvanceMode
+    parts: int | None = Field(description="Only for `equal_split`: how many, me included.")
+    my_part: str | None = Field(description="Only for `my_part`: positive, in the base currency.")
+    closed_on: dt.date | None = Field(description="Set when I closed it by hand.")
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
@@ -185,6 +195,7 @@ class SyncedSplit(BaseModel):
     classified_by: ClassifiedBy
     category_id: UUID | None
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
+    advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
 
 
 class SyncedMerge(BaseModel):
@@ -262,6 +273,13 @@ class SetReviewIn(BaseModel):
     review: Review
 
 
+class AdvanceIn(BaseModel):
+    mode: AdvanceMode
+    parts: int | None = Field(default=None, ge=2, le=1000)  # only for equal_split
+    my_part: AmountIn | None = None  # only for my_part: positive, in the base currency
+    closed_on: dt.date | None = None  # set when I close it by hand
+
+
 class SplitIn(BaseModel):
     id: UUID
     amount: AmountIn
@@ -269,6 +287,7 @@ class SplitIn(BaseModel):
     classified_by: ClassifiedBy
     category_id: UUID | None = None
     transfer_account_id: UUID | None = None  # only for a transfer: the other account
+    advance: AdvanceIn | None = None  # only on an expense I paid for others too
 
 
 class ReplaceSplitsIn(BaseModel):
