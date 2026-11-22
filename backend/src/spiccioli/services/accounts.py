@@ -1,4 +1,4 @@
-"""Accounts: the cash account the server creates on its own, and the manual accounts and
+"""Accounts: the ones the server creates on its own (cash, Satispay), and the manual accounts and
 counted balances devices push (cash, meal vouchers, a deposit...)."""
 
 import datetime as dt
@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Account, BalanceSnapshot, User
 from spiccioli.domain.account import (
+    DEFAULT_ACCOUNTS,
     MANUAL_ACCOUNT_TYPES,
-    AccountType,
     BalanceType,
     DefaultAccount,
     Feed,
@@ -31,18 +31,27 @@ def seed_default_accounts(session: Session, user: User) -> int:
     )
     if exists is not None:
         return 0
-    session.add(
-        Account(
+    default_account(session, user, DefaultAccount.CASH)
+    return 1
+
+
+def default_account(session: Session, user: User, key: DefaultAccount) -> Account:
+    """The account the server keeps under `key` (even archived), created the first time.
+    Callers that may race (two imports at once) hold the lock on the user row."""
+    account = session.scalar(select(Account).where(Account.user_id == user.id, Account.key == key))
+    if account is None:
+        account_type, feed = DEFAULT_ACCOUNTS[key]
+        account = Account(
             user_id=user.id,
-            key=DefaultAccount.CASH,
+            key=key,
             name=None,
-            type=AccountType.CASH,
-            feed=Feed.MANUAL,
+            type=account_type,
+            feed=feed,
             currency=user.base_currency,
         )
-    )
-    session.flush()
-    return 1
+        session.add(account)
+        session.flush()
+    return account
 
 
 # --- device edits -----------------------------------------------------------------------------

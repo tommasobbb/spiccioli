@@ -38,6 +38,16 @@ class DefaultAccount(StrEnum):
     """Accounts the server creates on its own, by key. Devices translate the name from the key."""
 
     CASH = "cash"  # always there, so it can receive cash refunds even if cash is not tracked
+    SATISPAY = "satispay"  # at the first Satispay import
+    SATISPAY_MEAL_VOUCHERS = "satispay_meal_vouchers"  # at the first import with meal vouchers
+
+
+# The type and feed of each account the server creates.
+DEFAULT_ACCOUNTS: dict[DefaultAccount, tuple[AccountType, Feed]] = {
+    DefaultAccount.CASH: (AccountType.CASH, Feed.MANUAL),
+    DefaultAccount.SATISPAY: (AccountType.SATISPAY, Feed.CSV),
+    DefaultAccount.SATISPAY_MEAL_VOUCHERS: (AccountType.MEAL_VOUCHERS, Feed.CSV),
+}
 
 
 # What a manual account can be: the user types its movements. Bank and CSV accounts are created
