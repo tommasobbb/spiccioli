@@ -1156,6 +1156,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/LinkTransferIn"
+                },
+                {
+                  "$ref": "#/components/schemas/UnlinkTransferIn"
                 }
               ],
               "discriminator": {
@@ -1170,6 +1173,7 @@
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
+                  "unlink_transfer": "#/components/schemas/UnlinkTransferIn",
                   "unmerge_movements": "#/components/schemas/UnmergeMovementsIn",
                   "upsert_account": "#/components/schemas/UpsertAccountIn",
                   "upsert_category": "#/components/schemas/UpsertCategoryIn",
@@ -2017,6 +2021,39 @@
           "classified_by"
         ],
         "title": "SyncedSplit"
+      },
+      "UnlinkTransferIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unlink_transfer",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "a": {
+            "type": "string",
+            "format": "uuid",
+            "title": "A"
+          },
+          "b": {
+            "type": "string",
+            "format": "uuid",
+            "title": "B"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "a",
+          "b"
+        ],
+        "title": "UnlinkTransferIn",
+        "description": "Two halves linked by mistake stop pointing to each other. Their splits come as\n`replace_splits`, the \"no\" to the pair as `dismiss_suggestion`."
       },
       "UnmergeMovementsIn": {
         "properties": {

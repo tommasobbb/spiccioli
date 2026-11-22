@@ -1,5 +1,5 @@
 """My answers to suggestions (rule 7): a "no" is kept and synced, a "yes" to a transfer links
-two halves that both came from a source."""
+two halves that both came from a source, and unlinking takes that "yes" back."""
 
 from uuid import UUID, uuid7
 
@@ -11,7 +11,13 @@ from spiccioli.domain.account import AccountType, Feed
 from spiccioli.domain.movement import Origin
 from spiccioli.domain.suggestions import SuggestionKind
 from spiccioli.services.changes import pull_changes
-from spiccioli.services.mutations import DismissSuggestion, LinkTransfer, Outcome, Rejection
+from spiccioli.services.mutations import (
+    DismissSuggestion,
+    LinkTransfer,
+    Outcome,
+    Rejection,
+    UnlinkTransfer,
+)
 from tests.services.test_push import push
 from tests.services.test_push_manual import bank_account, from_bank
 
@@ -171,3 +177,63 @@ def test_linking_a_movement_that_is_gone_is_refused(db: Session, user: User) -> 
     [result] = push(db, user, LinkTransfer(uuid7(), out.id, uuid7()))
 
     assert result.rejection is Rejection.NOT_FOUND
+
+
+# --- unlinking two halves -----------------------------------------------------------------------
+
+
+def test_two_halves_linked_by_mistake_stop_pointing_to_each_other(db: Session, user: User) -> None:
+    out = from_bank(db, user, bank_account(db, user), "-100.00")
+    into = from_bank(db, user, revolut(db, user), "100.00")
+    push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+
+    results = push(db, user, UnlinkTransfer(uuid7(), into.id, out.id))
+    results += push(db, user, UnlinkTransfer(uuid7(), into.id, out.id))  # sent twice
+
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    assert (out.transfer_with, into.transfer_with) == (None, None)
+    pulled = {m.id: m for m in pull_changes(db, user, since=0, limit=500).movements}
+    assert (pulled[out.id].transfer_with, pulled[into.id].transfer_with) == (None, None)
+
+
+def test_unlinking_leaves_a_link_to_a_third_movement_alone(db: Session, user: User) -> None:
+    # Another device already unlinked them and linked the right pair: that link stays.
+    bank, other = bank_account(db, user), revolut(db, user)
+    out = from_bank(db, user, bank, "-100.00")
+    wrong = from_bank(db, user, other, "100.00")
+    right = from_bank(db, user, other, "100.00")
+    push(db, user, LinkTransfer(uuid7(), out.id, right.id))
+
+    [result] = push(db, user, UnlinkTransfer(uuid7(), out.id, wrong.id))
+
+    assert result.outcome is Outcome.APPLIED
+    assert (out.transfer_with, right.transfer_with) == (right.id, out.id)
+
+
+def test_a_generated_half_is_not_unlinked_here(db: Session, user: User) -> None:
+    out = from_bank(db, user, bank_account(db, user), "-100.00")
+    into = from_bank(db, user, revolut(db, user), "100.00")
+    push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+    into.origin = Origin.GENERATED  # as if the Core had made it from out's transfer split
+
+    [result] = push(db, user, UnlinkTransfer(uuid7(), out.id, into.id))
+
+    assert result.rejection is Rejection.GENERATED
+    assert out.transfer_with == into.id
+
+
+def test_unlinking_a_movement_that_is_not_mine_is_refused(db: Session, user: User) -> None:
+    other = User(base_currency="EUR")
+    db.add(other)
+    db.flush()
+    out = from_bank(db, user, bank_account(db, user), "-100.00")
+    theirs = from_bank(db, other, bank_account(db, other), "100.00")
+
+    results = push(
+        db,
+        user,
+        UnlinkTransfer(uuid7(), out.id, theirs.id),
+        UnlinkTransfer(uuid7(), out.id, uuid7()),
+    )
+
+    assert [r.rejection for r in results] == [Rejection.NOT_FOUND, Rejection.NOT_FOUND]
