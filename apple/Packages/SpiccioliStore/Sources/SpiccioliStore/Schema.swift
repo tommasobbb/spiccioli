@@ -140,6 +140,15 @@ enum Schema {
             try db.drop(table: "accounts")
             try db.rename(table: "accounts_v4", to: "accounts")
         }
+        // Transfers say which account the money went to; so do transfer rules.
+        migrator.registerMigration("v5") { db in
+            try db.alter(table: "splits") { t in
+                t.add(column: "transfer_account_id", .blob)
+            }
+            try db.alter(table: "rules") { t in
+                t.add(column: "transfer_account_id", .blob)
+            }
+        }
         return migrator
     }
 }

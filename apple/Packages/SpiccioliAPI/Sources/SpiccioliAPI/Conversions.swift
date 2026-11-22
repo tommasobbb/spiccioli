@@ -154,6 +154,9 @@ extension Components.Schemas.SyncedRule {
                 },
                 kind: try mirror(kind),
                 categoryID: try categoryId.map { (value) throws(APIError) in try parseID(value) },
+                transferAccountID: try transferAccountId.map { (value) throws(APIError) in
+                    try parseID(value)
+                },
                 sure: sure),
             version: Int64(version), deletedAt: deletedAt)
     }
@@ -194,6 +197,9 @@ extension Components.Schemas.SyncedMovement {
                     classifiedBy: try mirror(split.classifiedBy),
                     categoryID: try split.categoryId.map { (value) throws(APIError) in
                         try parseID(value)
+                    },
+                    transferAccountID: try split.transferAccountId.map {
+                        (value) throws(APIError) in try parseID(value)
                     }))
         }
         return Synced(
@@ -244,7 +250,8 @@ extension Mutation {
                     direction: mirrorKnown(rule.direction),
                     amountMin: rule.amountMin.map(apiDecimal),
                     amountMax: rule.amountMax.map(apiDecimal), kind: mirrorKnown(rule.kind),
-                    categoryId: rule.categoryID.map(apiID), sure: rule.sure))
+                    categoryId: rule.categoryID.map(apiID),
+                    transferAccountId: rule.transferAccountID.map(apiID), sure: rule.sure))
         case .deleteRule(let id, let ruleID):
             .deleteRule(.init(_type: .deleteRule, id: apiID(id), ruleId: apiID(ruleID)))
         case .upsertAccount(let id, let account):
@@ -257,6 +264,17 @@ extension Mutation {
             .upsertManualMovement(
                 .init(
                     _type: .upsertManualMovement, id: apiID(id), movementId: apiID(block.id),
+                    accountId: apiID(block.movement.accountID), date: block.movement.date.iso,
+                    amount: apiDecimal(block.movement.amount.amount),
+                    counterparty: block.movement.counterparty,
+                    description: block.movement.description, baseSplitsVersion: Int(base),
+                    splits: block.splits.map(splitPayload)))
+        case .upsertGeneratedMovement(let id, let block, let base):
+            .upsertGeneratedMovement(
+                .init(
+                    _type: .upsertGeneratedMovement, id: apiID(id), movementId: apiID(block.id),
+                    // Always set on a generated half (`Transfers.half`); never its own id.
+                    transferWith: apiID(block.movement.transferWith ?? block.id),
                     accountId: apiID(block.movement.accountID), date: block.movement.date.iso,
                     amount: apiDecimal(block.movement.amount.amount),
                     counterparty: block.movement.counterparty,
@@ -284,7 +302,8 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
     .init(
         id: apiID(split.id), amount: apiDecimal(split.amount.amount),
         kind: split.kind.map(mirrorKnown), classifiedBy: mirrorKnown(split.classifiedBy),
-        categoryId: split.categoryID.map(apiID))
+        categoryId: split.categoryID.map(apiID),
+        transferAccountId: split.transferAccountID.map(apiID))
 }
 
 private func apiID(_ id: UUID) -> String { id.uuidString.lowercased() }

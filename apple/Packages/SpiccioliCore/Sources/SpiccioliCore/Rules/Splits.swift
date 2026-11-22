@@ -33,9 +33,9 @@ extension MovementBlock {
             block.movement.review = review
         case .replaceSplits(_, _, _, let splits):
             block.splits = splits
-        case .upsertManualMovement(_, let typed, _):
-            block.movement = typed.movement
-            block.splits = typed.splits
+        case .upsertManualMovement(_, let whole, _), .upsertGeneratedMovement(_, let whole, _):
+            block.movement = whole.movement
+            block.splits = whole.splits
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
         case .upsertCategory, .upsertRule, .deleteRule, .upsertAccount, .deleteMovement,

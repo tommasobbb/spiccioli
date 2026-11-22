@@ -29,7 +29,8 @@ public enum Reconciliation {
                 let carried = merged.splits.map { split in
                     Split(
                         id: newID(), amount: split.amount, kind: split.kind,
-                        classifiedBy: split.classifiedBy, categoryID: split.categoryID)
+                        classifiedBy: split.classifiedBy, categoryID: split.categoryID,
+                        transferAccountID: split.transferAccountID)
                 }
                 mutations.append(
                     .replaceSplits(

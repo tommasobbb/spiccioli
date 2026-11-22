@@ -87,8 +87,8 @@ public final class LocalStore: Sendable {
             uniqueKeysWithValues: try MovementBlock.fetchAll(db).map { ($0.id, $0) })
         for mutation in try Outbox.all(db) {
             switch mutation {
-            case .upsertManualMovement(_, let typed, _):
-                blocks[typed.id] = blocks[typed.id]?.applying(mutation) ?? typed
+            case .upsertManualMovement(_, let whole, _), .upsertGeneratedMovement(_, let whole, _):
+                blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
             case .deleteMovement(_, let movementID):
                 blocks[movementID] = nil
             case .mergeMovements(_, let survivorID, let mergedID):
@@ -178,9 +178,10 @@ public final class LocalStore: Sendable {
         try enqueue(.setReview(id: UUID.v7(), movementID: movementID, review: review))
     }
 
-    /// The whole block: splits left out are removed. They must add up to the amount (rule 1)
-    /// and each category must exist and fit its split's kind. On a typed movement the block
-    /// travels with its facts (`saveTypedMovement`).
+    /// The whole block: splits left out are removed. They must add up to the amount (rule 1),
+    /// each category must exist and fit its split's kind, and a transfer may name one existing
+    /// account (`checkTransferAccounts`). On a typed movement the block travels with its facts
+    /// (`saveTypedMovement`). A generated half follows its transfer: change that instead.
     public func replaceSplits(_ splits: [Split], movementID: UUID) throws {
         let visible = try writer.read { db in
             try Self.visibleBlocks(db).first { $0.id == movementID }
@@ -188,6 +189,9 @@ public final class LocalStore: Sendable {
         if var typed = visible, typed.isEditableByHand {
             typed.splits = splits
             return try saveTypedMovement(typed)
+        }
+        if visible?.movement.origin == .generated {
+            throw StoreError.invalidManualMovement(.notEditable)
         }
         try writer.write { db in
             guard let block = try MovementBlock.fetchOne(db, id: movementID),
@@ -199,10 +203,26 @@ public final class LocalStore: Sendable {
                 throw StoreError.invalidSplits(error)
             }
             try Self.checkCategories(of: splits, db)
+            try Self.checkTransfers(of: splits, on: block.movement, db)
             try Outbox.enqueue(
                 .replaceSplits(
                     id: UUID.v7(), movementID: movementID, baseSplitsVersion: base, splits: splits),
                 db)
+            try Self.applyTransfers(db)
+        }
+    }
+
+    private static func checkTransfers(of splits: [Split], on movement: Movement, _ db: Database)
+        throws
+    {
+        do throws(TransferError) {
+            try movement.checkTransferAccounts(splits)
+        } catch {
+            throw StoreError.invalidTransfer(error)
+        }
+        let accounts = Set(try visibleAccounts(db).map(\.id))
+        guard splits.compactMap(\.transferAccountID).allSatisfy(accounts.contains) else {
+            throw StoreError.accountNotFound
         }
     }
 
@@ -238,9 +258,11 @@ public final class LocalStore: Sendable {
                 throw StoreError.invalidSplits(error)
             }
             try Self.checkCategories(of: block.splits, db)
+            try Self.checkTransfers(of: block.splits, on: block.movement, db)
             let base = try Outbox.splitsBase(movementID: block.id, db) ?? 0
             try Outbox.enqueue(
                 .upsertManualMovement(id: UUID.v7(), block: block, baseSplitsVersion: base), db)
+            try Self.applyTransfers(db)
         }
     }
 
@@ -253,11 +275,17 @@ public final class LocalStore: Sendable {
             guard block.isEditableByHand else {
                 throw StoreError.invalidManualMovement(.notEditable)
             }
-            if try Outbox.isNewTypedMovement(id, db) {
-                try Outbox.removeAll(movementID: id, db)
-            } else {
-                try Outbox.enqueue(.deleteMovement(id: UUID.v7(), movementID: id), db)
-            }
+            try Self.delete(movementID: id, db)
+            try Self.applyTransfers(db)
+        }
+    }
+
+    /// A movement only this device knows simply leaves the outbox; the server deletes others.
+    private static func delete(movementID id: UUID, _ db: Database) throws {
+        if try Outbox.isNewTypedMovement(id, db) {
+            try Outbox.removeAll(movementID: id, db)
+        } else {
+            try Outbox.enqueue(.deleteMovement(id: UUID.v7(), movementID: id), db)
         }
     }
 
@@ -387,7 +415,8 @@ public final class LocalStore: Sendable {
     }
 
     /// Runs the automatisms over the movements as this device sees them and queues what they
-    /// change: first merging typed movements with the bank's rows (Level 2), then the rules.
+    /// change: first merging typed movements with the bank's rows (Level 2), then the rules,
+    /// then the generated halves of transfers.
     /// Safe to call any time: when nothing is left to do it queues nothing. Returns how many
     /// edits it queued.
     @discardableResult
@@ -396,7 +425,8 @@ public final class LocalStore: Sendable {
             let merges = Reconciliation.mutations(
                 for: try Self.visibleBlocks(db), newID: { UUID.v7() })
             for mutation in merges { try Outbox.enqueue(mutation, db) }
-            return merges.count + (try Self.applyRules(db))
+            let rules = try Self.applyRules(db)
+            return merges.count + rules + (try Self.applyTransfers(db))
         }
     }
 
@@ -411,6 +441,23 @@ public final class LocalStore: Sendable {
         guard !engine.rules.isEmpty else { return 0 }
         let mutations = engine.mutations(for: try visibleBlocks(db), newID: { UUID.v7() })
         for mutation in mutations { try Outbox.enqueue(mutation, db) }
+        return mutations.count
+    }
+
+    /// Brings the generated halves in line with the transfer splits (`Transfers`). It runs
+    /// after every edit of splits too, so Cash shows a withdrawal at once, even offline.
+    /// Returns how many edits it queued.
+    @discardableResult
+    private static func applyTransfers(_ db: Database) throws -> Int {
+        let mutations = Transfers.mutations(
+            for: try visibleBlocks(db), accounts: try visibleAccounts(db), newID: { UUID.v7() })
+        for mutation in mutations {
+            if case .deleteMovement(_, let movementID) = mutation {
+                try delete(movementID: movementID, db)
+            } else {
+                try Outbox.enqueue(mutation, db)
+            }
+        }
         return mutations.count
     }
 
@@ -503,7 +550,8 @@ public final class LocalStore: Sendable {
                     }
                     try delete("movements", mergedID, db)
                     continue
-                case .upsertManualMovement(_, var typed, _):
+                case .upsertManualMovement(_, var typed, _),
+                    .upsertGeneratedMovement(_, var typed, _):
                     if let current = try MovementBlock.fetchOne(db, id: typed.id) {
                         typed.splitsVersion = current.splitsVersion
                     }

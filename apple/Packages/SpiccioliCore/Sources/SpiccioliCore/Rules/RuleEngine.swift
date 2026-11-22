@@ -12,6 +12,10 @@ public enum RuleError: String, Error, Equatable, Sendable {
     case badAmountRange = "bad_amount_range"
     /// Checked only here: whether a category fits a kind is meaning, not a fact.
     case categoryDoesNotFitKind = "category_does_not_fit_kind"
+    /// Only a transfer rule says where the money goes.
+    case transferAccountNotATransfer = "transfer_account_not_a_transfer"
+    /// Never to the account the rule looks at.
+    case transferToSameAccount = "transfer_to_same_account"
 }
 
 extension Rule {
@@ -31,6 +35,16 @@ extension Rule {
             throw .noCondition
         }
         if let category, category.kind != kind.categoryKind { throw .categoryDoesNotFitKind }
+        if let transferAccountID {
+            guard kind == .transfer else { throw .transferAccountNotATransfer }
+            guard transferAccountID != accountID else { throw .transferToSameAccount }
+        }
+    }
+
+    /// Whether this rule can classify `movement`: it matches, and a transfer rule does not
+    /// send the money to the account it comes from.
+    func classifies(_ movement: Movement) -> Bool {
+        matches(movement) && transferAccountID != movement.accountID
     }
 
     /// Whether every condition of this rule holds for `movement`.
@@ -85,23 +99,26 @@ public struct RuleEngine: Sendable {
 
     /// The first rule that matches `movement`, if any.
     public func rule(for movement: Movement) -> Rule? {
-        rules.first { $0.matches(movement) }
+        rules.first { $0.classifies(movement) }
     }
 
     /// The edits that bring `blocks` in line with the rules. Only blocks with a single split
     /// that no one but automatisms has touched (`.auto`, rule 3) are classified; the split keeps
     /// its id and amount and stays `.auto`, so a better rule may still correct it, while any edit
-    /// of mine makes it `.user` and the rules stop. Nothing changes: nothing is returned, so
-    /// running it again is harmless. `newID` makes the mutations' ids.
+    /// of mine makes it `.user` and the rules stop. A generated half follows the split it
+    /// mirrors, never a rule. Nothing changes: nothing is returned, so running it again is
+    /// harmless. `newID` makes the mutations' ids.
     public func mutations(for blocks: [MovementBlock], newID: () -> UUID) -> [Mutation] {
         var mutations: [Mutation] = []
         for block in blocks {
-            guard block.movement.mergedInto == nil, block.splits.count == 1,
+            guard block.movement.mergedInto == nil, block.movement.origin != .generated,
+                block.splits.count == 1,
                 var split = block.splits.first, split.classifiedBy == .auto,
                 let rule = rule(for: block.movement)
             else { continue }
             split.kind = rule.kind
             split.categoryID = rule.categoryID
+            split.transferAccountID = rule.transferAccountID
             if split != block.splits[0] {
                 mutations.append(
                     .replaceSplits(

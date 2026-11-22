@@ -98,7 +98,8 @@ public struct Movement: Identifiable, Hashable, Sendable {
     public var review: Review
     /// Set when this movement turned out to be the same payment as another (rule 6).
     public var mergedInto: UUID?
-    public let transferWith: UUID?
+    /// The other half of a transfer: the two halves point to each other.
+    public var transferWith: UUID?
     public let createdAt: Date
 
     public init(
@@ -137,16 +138,20 @@ public struct Split: Identifiable, Hashable, Sendable {
     public var classifiedBy: ClassifiedBy
     /// It must fit the kind: see `SplitKind.categoryKind`.
     public var categoryID: UUID?
+    /// Only for a transfer: the other account. Toward a manual account the Core generates the
+    /// other half (`Transfers`). Nil on a transfer: "a transfer, where to I'll say later".
+    public var transferAccountID: UUID?
 
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
-        categoryID: UUID? = nil
+        categoryID: UUID? = nil, transferAccountID: UUID? = nil
     ) {
         self.id = id
         self.amount = amount
         self.kind = kind
         self.classifiedBy = classifiedBy
         self.categoryID = categoryID
+        self.transferAccountID = transferAccountID
     }
 }
 
@@ -197,13 +202,16 @@ public struct Rule: Identifiable, Hashable, Sendable {
     /// What the movement's split becomes.
     public var kind: SplitKind
     public var categoryID: UUID?
+    /// Only for a transfer rule: where the money goes ("PRELIEVO" → Cash).
+    public var transferAccountID: UUID?
     /// A sure rule also marks a new movement as seen (it leaves the inbox).
     public var sure: Bool
 
     public init(
         id: UUID, position: Int, text: String?, accountID: UUID? = nil,
         direction: RuleDirection = .any, amountMin: Decimal? = nil, amountMax: Decimal? = nil,
-        kind: SplitKind, categoryID: UUID? = nil, sure: Bool = false
+        kind: SplitKind, categoryID: UUID? = nil, transferAccountID: UUID? = nil,
+        sure: Bool = false
     ) {
         self.id = id
         self.position = position
@@ -214,6 +222,7 @@ public struct Rule: Identifiable, Hashable, Sendable {
         self.amountMax = amountMax
         self.kind = kind
         self.categoryID = categoryID
+        self.transferAccountID = transferAccountID
         self.sure = sure
     }
 }

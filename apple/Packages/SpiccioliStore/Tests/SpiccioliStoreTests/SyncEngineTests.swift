@@ -159,6 +159,17 @@ actor FakeServer: ChangesRemote {
             typed.splitsVersion = stamp
             blocks[typed.id] = Synced(typed, version: stamp, deletedAt: nil)
             return MutationResult(id: mutation.id, outcome: .applied, splitsVersion: stamp)
+        case .upsertGeneratedMovement(_, var half, let base):
+            if let current = blocks[half.id]?.value, base != current.splitsVersion {
+                return MutationResult(id: mutation.id, outcome: .conflict)
+            }
+            half.splitsVersion = stamp
+            blocks[half.id] = Synced(half, version: stamp, deletedAt: nil)
+            if let sourceID = half.movement.transferWith, var source = blocks[sourceID]?.value {
+                source.movement.transferWith = half.id  // the two halves point to each other
+                blocks[sourceID] = Synced(source, version: stamp, deletedAt: nil)
+            }
+            return MutationResult(id: mutation.id, outcome: .applied, splitsVersion: stamp)
         case .deleteMovement(_, let movementID):
             guard let block = blocks[movementID]?.value else {
                 return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")

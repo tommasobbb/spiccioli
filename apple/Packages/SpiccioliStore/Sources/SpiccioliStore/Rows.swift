@@ -23,6 +23,7 @@ public enum StoreError: Error, Equatable, Sendable {
     /// Only manual accounts are edited on the device, with a name (or a key) and a fixed type.
     case invalidAccount
     case invalidManualMovement(ManualMovementError)
+    case invalidTransfer(TransferError)
 }
 
 extension Row {
@@ -184,7 +185,8 @@ extension Rule {
             accountID: row["account_id"], direction: try row.mirror("direction"),
             amountMin: try row.optionalDecimal("amount_min"),
             amountMax: try row.optionalDecimal("amount_max"), kind: try row.mirror("kind"),
-            categoryID: row["category_id"], sure: try row.value("sure"))
+            categoryID: row["category_id"], transferAccountID: row["transfer_account_id"],
+            sure: try row.value("sure"))
     }
 
     func save(_ db: Database) throws {
@@ -192,13 +194,14 @@ extension Rule {
             sql: """
                 INSERT OR REPLACE INTO rules
                 (id, position, text, account_id, direction, amount_min, amount_max, kind,
-                 category_id, sure)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 category_id, transfer_account_id, sure)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 id, position, text, accountID, direction.rawValue,
                 amountMin.map(SpiccioliStore.text),
-                amountMax.map(SpiccioliStore.text), kind.rawValue, categoryID, sure,
+                amountMax.map(SpiccioliStore.text), kind.rawValue, categoryID, transferAccountID,
+                sure,
             ])
     }
 
@@ -228,7 +231,7 @@ extension Split {
         self.init(
             id: try row.value("id"), amount: try row.money("amount", "currency"),
             kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"),
-            categoryID: row["category_id"])
+            categoryID: row["category_id"], transferAccountID: row["transfer_account_id"])
     }
 }
 
@@ -270,12 +273,13 @@ extension MovementBlock {
                 sql: """
                     INSERT INTO splits
                     (id, movement_id, position, amount, currency, kind, classified_by,
-                     category_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     category_id, transfer_account_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 arguments: [
                     split.id, m.id, position, text(split.amount.amount), split.amount.currency,
                     split.kind?.rawValue, split.classifiedBy.rawValue, split.categoryID,
+                    split.transferAccountID,
                 ])
         }
     }
