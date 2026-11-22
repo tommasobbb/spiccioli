@@ -191,6 +191,14 @@ actor FakeServer: ChangesRemote {
                 blocks[half.id] = Synced(half.applying(mutation), version: stamp, deletedAt: nil)
             }
             return MutationResult(id: mutation.id, outcome: .applied)
+        case .unlinkTransfer(_, let a, let b):
+            guard let first = blocks[a]?.value, let second = blocks[b]?.value else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+            }
+            for half in [first, second] {
+                blocks[half.id] = Synced(half.applying(mutation), version: stamp, deletedAt: nil)
+            }
+            return MutationResult(id: mutation.id, outcome: .applied)
         case .mergeMovements(_, let survivorID, let mergedID):
             guard let survivor = blocks[survivorID]?.value, var merged = blocks[mergedID]?.value
             else {

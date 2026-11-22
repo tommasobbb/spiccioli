@@ -30,6 +30,7 @@ from spiccioli.api.schemas import (
     SyncedMovement,
     SyncedRule,
     SyncedSplit,
+    UnlinkTransferIn,
     UnmergeMovementsIn,
     UpsertAccountIn,
     UpsertCategoryIn,
@@ -62,6 +63,7 @@ from spiccioli.services.mutations import (
     SetReview,
     SetTitle,
     SplitDraft,
+    UnlinkTransfer,
     UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
@@ -189,6 +191,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return DismissSuggestion(m.id, m.suggestion_id, m.kind, m.a, m.b)
         case LinkTransferIn():
             return LinkTransfer(m.id, m.a, m.b)
+        case UnlinkTransferIn():
+            return UnlinkTransfer(m.id, m.a, m.b)
         case _:
             return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
 

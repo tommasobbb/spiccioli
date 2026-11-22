@@ -25,6 +25,8 @@ from spiccioli.crypto import Cipher
 from spiccioli.db.base import Base
 from spiccioli.db.models import User
 from spiccioli.providers.fake import FakeProvider
+from spiccioli.services.auth import issue_token
+from spiccioli.services.users import get_or_create_owner
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://spiccioli:spiccioli@localhost:5432/spiccioli_test"
@@ -105,7 +107,25 @@ def provider() -> FakeProvider:
 
 
 @pytest.fixture
-def client(test_settings: Settings, engine: Engine, provider: FakeProvider) -> Iterator[TestClient]:
+def client(anonymous_client: TestClient, device_token: str) -> TestClient:
+    """The API as the owner's iPhone sees it: every request carries its token."""
+    anonymous_client.headers["Authorization"] = f"Bearer {device_token}"
+    return anonymous_client
+
+
+@pytest.fixture
+def anonymous_client(
+    test_settings: Settings, engine: Engine, provider: FakeProvider
+) -> Iterator[TestClient]:
+    """The API with no token: only health and the bank callback answer."""
     with TestClient(create_app(test_settings, provider=provider)) as test_client:
         yield test_client
     _truncate_all(engine)
+
+
+@pytest.fixture
+def device_token(engine: Engine) -> str:
+    """A token for the owner, committed (the app under test opens its own sessions)."""
+    with Session(engine) as session, session.begin():
+        _, plain = issue_token(session, get_or_create_owner(session), "iPhone")
+    return plain

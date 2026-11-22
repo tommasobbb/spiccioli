@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from spiccioli.db.models import Category, User
 from spiccioli.domain.categories import DEFAULT_CATEGORIES
 from spiccioli.services.categories import seed_default_categories
-from spiccioli.services.users import get_or_create_dev_user
+from spiccioli.services.users import get_or_create_owner
 from tests.conftest import NOW
 
 
@@ -45,7 +45,7 @@ def test_archived_or_deleted_defaults_do_not_come_back(db: Session, user: User) 
     assert seed_default_categories(db, user) == 0
 
 
-def test_the_development_user_is_born_with_the_default_set(db: Session) -> None:
-    user = get_or_create_dev_user(db)
+def test_the_owner_is_born_with_the_default_set(db: Session) -> None:
+    user = get_or_create_owner(db)
 
     assert len(categories(db, user)) == len(DEFAULT_CATEGORIES)

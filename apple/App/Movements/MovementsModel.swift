@@ -95,6 +95,16 @@ final class MovementsModel {
         edit { try store.unmerge(id) }
     }
 
+    /// The other half of the transfer `id` is linked to, when the link can be undone.
+    func linkedHalf(of id: UUID) -> MovementBlock? {
+        block(id: id).flatMap { Unlink.otherHalf(of: $0, in: blocks) }
+    }
+
+    /// Unlinks two halves linked by mistake: both go back to the Inbox, not classified.
+    func unlink(_ id: UUID) {
+        edit { try store.unlink(id) }
+    }
+
     /// Sends this device's edits and downloads what changed on the server.
     func syncNow() async {
         if let note = await syncNote(engine) { message = note }

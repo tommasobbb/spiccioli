@@ -429,6 +429,16 @@ class LinkTransferIn(BaseModel):
     b: UUID
 
 
+class UnlinkTransferIn(BaseModel):
+    """Two halves linked by mistake stop pointing to each other. Their splits come as
+    `replace_splits`, the "no" to the pair as `dismiss_suggestion`."""
+
+    type: Literal["unlink_transfer"]
+    id: UUID
+    a: UUID
+    b: UUID
+
+
 MutationIn = Annotated[
     SetTitleIn
     | SetReviewIn
@@ -444,7 +454,8 @@ MutationIn = Annotated[
     | MergeMovementsIn
     | UnmergeMovementsIn
     | DismissSuggestionIn
-    | LinkTransferIn,
+    | LinkTransferIn
+    | UnlinkTransferIn,
     Field(discriminator="type"),
 ]
 
@@ -471,3 +482,11 @@ class ImportOut(BaseModel):
     updated: int
     removed: int
     skipped: int
+
+
+class MeOut(BaseModel):
+    """Who the token belongs to. The app keeps `user_id` next to its local copy of the data: a
+    different user (another server, a database made again) means that copy must be dropped."""
+
+    user_id: UUID
+    device: str

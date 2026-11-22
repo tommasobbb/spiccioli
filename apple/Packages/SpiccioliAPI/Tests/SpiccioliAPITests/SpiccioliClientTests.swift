@@ -423,12 +423,13 @@ struct SpiccioliClientSyncTests {
         #expect(no.b == UUID(uuidString: "019aa1c2-0000-7000-8000-000000000009"))
     }
 
-    @Test func aNoAndALinkArePushed() async throws {
+    @Test func aNoALinkAndAnUnlinkArePushed() async throws {
         let recorder = BodyRecorder()
         let suggestion = Suggestion(.transfer, UUID(), UUID())
         let mutations: [Mutation] = [
             .dismissSuggestion(id: UUID(), dismissed: suggestion.dismissed),
             .linkTransfer(id: UUID(), a: suggestion.a, b: suggestion.b),
+            .unlinkTransfer(id: UUID(), a: suggestion.a, b: suggestion.b),
         ]
         let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
         let transport = CannedTransport(
@@ -440,11 +441,15 @@ struct SpiccioliClientSyncTests {
         let sent = try #require(
             try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
         let (a, b) = (suggestion.a.uuidString.lowercased(), suggestion.b.uuidString.lowercased())
-        #expect(sent.map { $0["type"] as? String } == ["dismiss_suggestion", "link_transfer"])
+        #expect(
+            sent.map { $0["type"] as? String } == [
+                "dismiss_suggestion", "link_transfer", "unlink_transfer",
+            ])
         #expect(sent[0]["suggestion_id"] as? String == suggestion.id.uuidString.lowercased())
         #expect(sent[0]["kind"] as? String == "transfer")
         #expect([sent[0]["a"], sent[0]["b"]].map { $0 as? String } == [a, b])
         #expect([sent[1]["a"], sent[1]["b"]].map { $0 as? String } == [a, b])
+        #expect([sent[2]["a"], sent[2]["b"]].map { $0 as? String } == [a, b])
     }
 
     @Test func aSurvivorSaysWhatItIsMergedWith() async throws {

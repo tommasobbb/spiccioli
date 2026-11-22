@@ -5,6 +5,13 @@ import SpiccioliCore
 // amounts are Money, days are CalendarDay, ids are UUID. The raw generated types stay internal.
 // Enum raw values are the API strings.
 
+/// Who a device token belongs to.
+public struct Me: Hashable, Sendable {
+    public let userID: UUID
+    /// The name given to the token (`make token DEVICE=iPhone`).
+    public let device: String
+}
+
 /// The permission given to a bank (collegamento).
 public struct BankConnection: Identifiable, Hashable, Sendable {
     public let id: UUID

@@ -17,11 +17,21 @@ struct SpiccioliApp: App {
     @State private var imports: SatispayImports
     @State private var summary: SummaryModel
     @State private var tab = AppTab.summary
+    @State private var auth: AuthModel
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        client = SpiccioliClient(serverURL: ServerAddress.url)
         (store, storeProblem) = LocalData.open()
+        let uploads = LocalData.pendingUploads()
+        let tokens = DeviceTokenStore()
+        let auth = AuthModel(
+            tokens: tokens, store: store, uploads: uploads, serverURL: ServerAddress.url)
+        _auth = State(initialValue: auth)
+        client = SpiccioliClient(
+            serverURL: ServerAddress.url,
+            auth: DeviceAuth(
+                token: { tokens.current },
+                onRejected: { token in await auth.tokenRejected(token) }))
         engine = SyncEngine(store: store, remote: ServerChanges(client: client))
         let categories = CategoriesModel(store: store, engine: engine)
         _categories = State(initialValue: categories)
@@ -37,52 +47,18 @@ struct SpiccioliApp: App {
                 baseCurrency: accounts.baseCurrency))
         _imports = State(
             initialValue: SatispayImports(
-                client: client, engine: engine, uploads: LocalData.pendingUploads()))
+                client: client, engine: engine, uploads: uploads))
     }
 
     var body: some Scene {
         WindowGroup {
-            // Development screens: system components only, the real design comes later.
-            TabView(selection: $tab) {
-                Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
-                    SummaryView(
-                        model: summary, movements: movements, categories: categories,
-                        rules: rules, accounts: accounts, showInbox: { tab = .inbox })
-                }
-                Tab("Inbox", systemImage: "tray", value: .inbox) {
-                    InboxView(
-                        model: movements, categories: categories, rules: rules, accounts: accounts)
-                }
-                .badge(movements.inboxCount)
-                Tab("Movimenti", systemImage: "list.bullet", value: .movements) {
-                    MovementsView(
-                        model: movements, categories: categories, rules: rules, accounts: accounts)
-                }
-                Tab("Conti", systemImage: "wallet.bifold", value: .accounts) {
-                    AccountsView(model: accounts, imports: imports)
-                }
-                Tab("Categorie", systemImage: "folder", value: .categories) {
-                    CategoriesView(model: categories, rules: rules)
-                }
-                Tab("Banche", systemImage: "building.columns", value: .banks) {
-                    BanksView(model: BanksModel(client: client))
-                }
+            Group {
+                if auth.isSignedIn { tabs } else { SignInView(model: auth) }
             }
-            .task { await categories.observe() }
-            .task { await accounts.observe() }
-            // Here, not on a tab: the badge needs them whichever tab is open.
-            .task { await movements.observe() }
-            .task { await movements.observeSuggestions() }
-            .task {
-                await imports.uploadPending()  // files shared while offline, before the pull
-                await movements.syncNow()
-            }
-            // A Satispay export opened from another app ("Apri in…" / "Condividi").
+            // A Satispay export opened from another app ("Apri in…" / "Condividi"). Also when
+            // signed out: the file waits on disk until a token is back.
             .onOpenURL { url in
                 Task { await imports.receive(url) }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await imports.uploadPending() } }
             }
             .alert(
                 "Import Satispay",
@@ -93,6 +69,49 @@ struct SpiccioliApp: App {
             } message: {
                 Text(imports.note ?? "")
             }
+        }
+    }
+
+    /// Shown once signed in: its tasks start the syncs, so nothing runs without a token.
+    private var tabs: some View {
+        // Development screens: system components only, the real design comes later.
+        TabView(selection: $tab) {
+            Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
+                SummaryView(
+                    model: summary, movements: movements, categories: categories, rules: rules,
+                    accounts: accounts, showInbox: { tab = .inbox })
+            }
+            Tab("Inbox", systemImage: "tray", value: .inbox) {
+                InboxView(
+                    model: movements, categories: categories, rules: rules, accounts: accounts)
+            }
+            .badge(movements.inboxCount)
+            Tab("Movimenti", systemImage: "list.bullet", value: .movements) {
+                MovementsView(
+                    model: movements, categories: categories, rules: rules, accounts: accounts)
+            }
+            Tab("Conti", systemImage: "wallet.bifold", value: .accounts) {
+                AccountsView(model: accounts, imports: imports, auth: auth)
+            }
+            Tab("Categorie", systemImage: "folder", value: .categories) {
+                CategoriesView(model: categories, rules: rules)
+            }
+            Tab("Banche", systemImage: "building.columns", value: .banks) {
+                BanksView(model: BanksModel(client: client))
+            }
+        }
+        .task { await categories.observe() }
+        .task { await accounts.observe() }
+        // Here, not on a tab: the badge needs them whichever tab is open.
+        .task { await movements.observe() }
+        .task { await movements.observeSuggestions() }
+        .task {
+            await auth.recordOwnerIfUnknown(using: client)
+            await imports.uploadPending()  // files shared while offline, before the pull
+            await movements.syncNow()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await imports.uploadPending() } }
         }
     }
 }

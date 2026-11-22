@@ -101,7 +101,7 @@ public final class LocalStore: Sendable {
                 blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
             case .deleteMovement(_, let movementID):
                 blocks[movementID] = nil
-            case .linkTransfer(_, let a, let b):
+            case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                 blocks[a] = blocks[a]?.applying(mutation)
                 blocks[b] = blocks[b]?.applying(mutation)
             case .mergeMovements(_, let survivorID, let mergedID):
@@ -498,6 +498,20 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// Unlinks a movement from the other half of its transfer (`Unlink`): both show unlinked at
+    /// once, back in the Inbox with their transfer splits not classified, and the pair is never
+    /// suggested again.
+    public func unlink(_ movementID: UUID) throws {
+        try writer.write { db in
+            let blocks = try Self.visibleBlocks(db)
+            guard let block = blocks.first(where: { $0.id == movementID }),
+                let mutations = Unlink.mutations(unlinking: block, in: blocks, newID: { UUID.v7() })
+            else { throw StoreError.movementNotFound }
+            for mutation in mutations { try Outbox.enqueue(mutation, db) }
+            try Self.applyTransfers(db)
+        }
+    }
+
     /// No to a suggestion: it goes away here at once, and on the other device after the sync.
     public func dismiss(_ suggestion: Suggestion) throws {
         try writer.write { db in
@@ -560,6 +574,45 @@ public final class LocalStore: Sendable {
             else { throw StoreError.movementNotFound }
             try Outbox.enqueue(mutation, db)
         }
+    }
+
+    // MARK: Owner
+
+    /// Makes the store hold `owner`'s data, before the first sync with a new device token. If it
+    /// holds another user's data (another server, a server database made again) it is emptied
+    /// first, outbox included, and the next sync downloads everything from version 0. A store
+    /// made before owners were recorded is kept as it is. Returns whether it was emptied.
+    @discardableResult
+    public func prepare(forOwner owner: UUID) throws -> Bool {
+        try writer.write { db in
+            let current = try UUID.fetchOne(db, sql: "SELECT owner_id FROM sync_state")
+            if current == owner { return false }
+            let emptied = current != nil
+            if emptied {
+                for table in try Self.dataTables(db) {
+                    try db.execute(sql: "DELETE FROM \(table.quotedDatabaseIdentifier)")
+                }
+                try db.execute(sql: "UPDATE sync_state SET last_version = 0")
+            }
+            try db.execute(sql: "UPDATE sync_state SET owner_id = ?", arguments: [owner])
+            return emptied
+        }
+    }
+
+    /// The user whose data this is; nil until the first sign-in.
+    public func owner() throws -> UUID? {
+        try writer.read { db in try UUID.fetchOne(db, sql: "SELECT owner_id FROM sync_state") }
+    }
+
+    /// Every table with the user's data or edits: all but GRDB's and SQLite's own and sync_state.
+    private static func dataTables(_ db: Database) throws -> [String] {
+        try String.fetchAll(
+            db,
+            sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'grdb_%'
+                  AND name != 'sync_state'
+                """)
     }
 
     // MARK: Sync (used by SyncEngine)
@@ -641,7 +694,7 @@ public final class LocalStore: Sendable {
                 case .dismissSuggestion(_, let no):
                     try no.save(db)
                     continue
-                case .linkTransfer(_, let a, let b):
+                case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                     for id in [a, b] {
                         try MovementBlock.fetchOne(db, id: id)?.applying(mutation).save(db)
                     }

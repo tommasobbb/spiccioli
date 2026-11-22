@@ -22,12 +22,19 @@ Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works 
                           the server sits behind the ChangesRemote protocol.
                           PendingUploads: shared files (Satispay exports) waiting on disk until
                           the server takes them, oldest first.
+                          sync_state.owner_id = the server user the data belongs to:
+                          `prepare(forOwner:)` empties the store (outbox too) for another user.
 Packages/SpiccioliAPI/    talks to the server. openapi/ = the contract (exported by `make openapi`);
                           Sources/SpiccioliAPI/Generated/ = client generated from it, committed, never
                           edited; SpiccioliClient = the only public API (Money, CalendarDay, UUID, APIError).
+                          DeviceAuth: a middleware adds `Authorization: Bearer <token>` to every
+                          request and reports a 401 with the token it sent.
 Tools/                    dev-only package that runs swift-openapi-generator (no build plugin in the app).
 App/                      the SwiftUI app (one multiplatform target). Organized by feature as it grows:
                           App/Movements/, App/Banks/ ... each with views and an @Observable model.
+                          App/Account: the device token (`make token`) pasted once, kept in the
+                          Keychain (DeviceTokenStore); AuthModel signs in, out, and back to the
+                          sign-in screen on a 401. Tabs and syncs run only when signed in.
                           App/Imports: Satispay .xlsx from "Apri in…" (onOpenURL, document type in
                           App/Info.plist) or the file picker in Conti → PendingUploads → server.
                           Movements are read from the LocalStore (observed) and edited there, never
@@ -53,9 +60,10 @@ knows nothing about HTTP.
 - `make lint-swift` — swift-format on hand-written code (Generated/ is excluded).
 - To see the app: `make api` (fake bank works without .env except ENCRYPTION_KEY), `make app`, then launch
   `Spiccioli.app` from DerivedData on a booted iPhone simulator. It talks to http://localhost:8000.
+  The first screen asks for a code: `make token DEVICE=Simulatore`, then paste it.
 - New source files under `App/` or a package are picked up automatically; rerun `xcodegen generate` after editing project.yml.
-- After resetting the server database, delete the app from the simulator (or its store.sqlite on the Mac):
-  the device would otherwise keep asking for changes after a version the new database never reached.
+- After resetting the server database, make a new token: the device sees another user id and empties
+  its store, so it downloads everything again instead of asking for changes after an old version.
 
 ## Conventions
 
@@ -67,4 +75,5 @@ knows nothing about HTTP.
   that uses it declares `typealias Category = SpiccioliCore.Category`; public signatures spell it out.
 - Default category names: `App/Localizable.xcstrings`, key `category.<key>` (development language: it).
 - Tests: Swift Testing (`@Test`, `#expect`, parameterized `arguments:`), one suite per type.
-- Bundle id `dev.spiccioli.app` is a placeholder until the Apple Developer account exists.
+- Free Apple account (no paid Developer Program): no Sign in with Apple, no push notifications, the app
+  on the iPhone expires after 7 days and is installed again. Bundle id `dev.spiccioli.app`.

@@ -8,13 +8,15 @@ from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from spiccioli.config import Settings
 from spiccioli.crypto import Cipher
-from spiccioli.db.models import User
+from spiccioli.db.models import DeviceToken, User
 from spiccioli.providers.base import BankProvider
-from spiccioli.services.users import get_or_create_dev_user
+from spiccioli.services.auth import authenticate
+from spiccioli.services.errors import NotAuthenticatedError
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -49,9 +51,25 @@ CipherDep = Annotated[Cipher, Depends(get_cipher)]
 NowDep = Annotated[dt.datetime, Depends(get_now)]
 
 
-def get_current_user(session: SessionDep) -> User:
-    """The single development user. The only thing to replace with Sign in with Apple."""
-    return get_or_create_dev_user(session)
+# auto_error=False: a missing token becomes our own 401 ("not_authenticated"), like a wrong one.
+_bearer = HTTPBearer(auto_error=False, description="A device token from `make token`.")
+
+
+def get_current_token(
+    session: SessionDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> DeviceToken:
+    """The token in `Authorization: Bearer ...`. Every /v1 route but health needs one."""
+    if credentials is None:
+        raise NotAuthenticatedError("missing token")
+    return authenticate(session, credentials.credentials)
+
+
+TokenDep = Annotated[DeviceToken, Depends(get_current_token)]
+
+
+def get_current_user(token: TokenDep) -> User:
+    return token.user
 
 
 UserDep = Annotated[User, Depends(get_current_user)]

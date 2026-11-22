@@ -48,6 +48,7 @@ from spiccioli.services.mutations import (
     SetReview,
     SetTitle,
     SplitDraft,
+    UnlinkTransfer,
     UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
@@ -56,7 +57,7 @@ from spiccioli.services.mutations import (
     UpsertRule,
 )
 from spiccioli.services.rules import delete_rule, upsert_rule
-from spiccioli.services.suggestions import dismiss_suggestion, link_transfer
+from spiccioli.services.suggestions import dismiss_suggestion, link_transfer, unlink_transfer
 
 
 def apply_mutations(
@@ -100,6 +101,8 @@ class _Batch:
                 return dismiss_suggestion(self.session, self.user, mutation, now=self.now)
             case LinkTransfer():
                 return link_transfer(self.session, self.user, mutation, now=self.now)
+            case UnlinkTransfer():
+                return unlink_transfer(self.session, self.user, mutation, now=self.now)
         movement = self._live_movement(mutation.movement_id)
         if movement is None:
             return MutationResult(mutation.id, Outcome.REJECTED, Rejection.NOT_FOUND)

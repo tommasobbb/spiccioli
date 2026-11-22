@@ -11,12 +11,18 @@ public enum APIError: Error, Equatable, Sendable {
 }
 
 extension APIError {
-    /// Whether the same request may work later (server unreachable or failing). A refusal of the
-    /// request itself (4xx: e.g. a file that is not a Satispay export) never will.
+    /// The server does not accept the device token (missing, wrong or revoked).
+    public var isUnauthorized: Bool {
+        if case .server(401, _) = self { true } else { false }
+    }
+
+    /// Whether the same request may work later (server unreachable or failing, or a token it no
+    /// longer accepts: it works again after signing in). A refusal of the request itself (other
+    /// 4xx: e.g. a file that is not a Satispay export) never will.
     public var isWorthRetrying: Bool {
         switch self {
         case .unreachable: true
-        case .server(let status, _): status >= 500 || status == 429
+        case .server(let status, _): status >= 500 || status == 429 || status == 401
         case .invalidResponse: false
         }
     }

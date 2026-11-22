@@ -48,6 +48,20 @@ class User(TimestampedMixin, Base):
     change_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
 
 
+class DeviceToken(TimestampedMixin, Base):
+    """A device's key to the API (one for the iPhone, one for the Mac...), made with
+    `spiccioli token create`. Only its SHA-256 is stored: the token itself is shown once and then
+    lives in the device's Keychain. Revoking a token deletes the row. Never synced."""
+
+    __tablename__ = "device_tokens"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    device: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+    user: Mapped[User] = relationship()
+
+
 class Connection(SyncedMixin, Base):
     """The permission given to a bank through a provider (collegamento)."""
 

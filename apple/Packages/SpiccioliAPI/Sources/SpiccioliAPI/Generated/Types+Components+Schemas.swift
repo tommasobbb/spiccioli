@@ -656,6 +656,32 @@ extension Components {
                 case b
             }
         }
+        /// Who the token belongs to. The app keeps `user_id` next to its local copy of the data: a
+        /// different user (another server, a database made again) means that copy must be dropped.
+        ///
+        /// - Remark: Generated from `#/components/schemas/MeOut`.
+        internal struct MeOut: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/MeOut/user_id`.
+            internal var userId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/MeOut/device`.
+            internal var device: Swift.String
+            /// Creates a new `MeOut`.
+            ///
+            /// - Parameters:
+            ///   - userId:
+            ///   - device:
+            internal init(
+                userId: Swift.String,
+                device: Swift.String
+            ) {
+                self.userId = userId
+                self.device = device
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case userId = "user_id"
+                case device
+            }
+        }
         /// The same payment in two movements: a typed one and one from a source, same account.
         /// The survivor is the one with the smaller id.
         ///
@@ -774,6 +800,8 @@ extension Components {
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
                 case setTitle(Components.Schemas.SetTitleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UnlinkTransferIn`.
+                case unlinkTransfer(Components.Schemas.UnlinkTransferIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UnmergeMovementsIn`.
                 case unmergeMovements(Components.Schemas.UnmergeMovementsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertAccountIn`.
@@ -814,6 +842,8 @@ extension Components {
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
                         self = .setTitle(try .init(from: decoder))
+                    case "unlink_transfer":
+                        self = .unlinkTransfer(try .init(from: decoder))
                     case "unmerge_movements":
                         self = .unmergeMovements(try .init(from: decoder))
                     case "upsert_account":
@@ -853,6 +883,8 @@ extension Components {
                     case let .setReview(value):
                         try value.encode(to: encoder)
                     case let .setTitle(value):
+                        try value.encode(to: encoder)
+                    case let .unlinkTransfer(value):
                         try value.encode(to: encoder)
                     case let .unmergeMovements(value):
                         try value.encode(to: encoder)
@@ -1878,6 +1910,48 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+            }
+        }
+        /// Two halves linked by mistake stop pointing to each other. Their splits come as
+        /// `replace_splits`, the "no" to the pair as `dismiss_suggestion`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn`.
+        internal struct UnlinkTransferIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case unlinkTransfer = "unlink_transfer"
+            }
+            /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn/type`.
+            internal var _type: Components.Schemas.UnlinkTransferIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn/a`.
+            internal var a: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnlinkTransferIn/b`.
+            internal var b: Swift.String
+            /// Creates a new `UnlinkTransferIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - a:
+            ///   - b:
+            internal init(
+                _type: Components.Schemas.UnlinkTransferIn._TypePayload,
+                id: Swift.String,
+                a: Swift.String,
+                b: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.a = a
+                self.b = b
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case a
+                case b
             }
         }
         /// Separate two merged movements. The server puts the facts back; each gets its whole split
