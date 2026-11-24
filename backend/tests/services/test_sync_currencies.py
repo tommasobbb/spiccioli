@@ -134,3 +134,17 @@ def test_a_new_amount_takes_the_rate_of_the_rows_day(
 
     [movement] = chf_movements(db)
     assert movement.base_amount == Decimal("-23.00")  # 23 / 1.00, today's row
+
+
+def test_a_card_payment_abroad_keeps_its_original_amount(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    row = sample_row("eur-9", "11.40", YESTERDAY, "Bookshop NYC")
+    row["exchange_rate"] = {"instructed_amount": {"currency": "USD", "amount": "12.50"}}
+    provider.transactions[FAKE_ACCOUNT.uid] = [row]
+
+    connect(db, provider, cipher, user)
+
+    [movement] = live_movements(db)
+    assert (movement.amount, movement.base_amount) == (Decimal("-11.40"), Decimal("-11.40"))
+    assert (movement.original_amount, movement.original_currency) == (Decimal("-12.50"), "USD")

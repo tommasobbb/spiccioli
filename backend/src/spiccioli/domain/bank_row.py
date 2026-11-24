@@ -31,6 +31,9 @@ class BankRow:
     # The part of `amount` paid with meal vouchers (Satispay, data model case 5). It becomes a
     # movement on the meal-voucher account; the rest is a movement on the row's own account.
     meal_vouchers: Money | None = None
+    # A card payment abroad: what was paid in the shop's currency, signed like `amount`.
+    # Information only: it never enters the fingerprint or the value in the base currency.
+    original_amount: Money | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     @property

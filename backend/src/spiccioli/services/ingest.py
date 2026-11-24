@@ -324,6 +324,8 @@ def _write_facts(movement: Movement, row: BankRow, amount: Money, base_amount: D
         "booking_date": row.booking_date,
         "amount": amount.amount,
         "currency": amount.currency,
+        "original_amount": row.original_amount.amount if row.original_amount else None,
+        "original_currency": row.original_amount.currency if row.original_amount else None,
         "counterparty": row.counterparty,
         "description": row.description,
         "status": _MOVEMENT_STATUS[row.status],
