@@ -9,23 +9,29 @@ movement when they get booked.
 A row usually makes one movement on its account. A Satispay row paid partly with meal vouchers
 makes two from the same source record (data model, case 5): its own part on the Satispay account,
 the voucher part on the meal-voucher account. Counts are in movements.
+
+A movement's value in the user's base currency is fixed when it is born, with the rate of its
+payment date (domain/rates.py); it changes only if the bank changes the amount.
 """
 
 import datetime as dt
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Account, Movement, SourceRecord, Split
+from spiccioli.db.models import Account, Movement, SourceRecord, Split, User
 from spiccioli.domain.bank_row import BankRow, RowStatus
 from spiccioli.domain.fingerprint import fingerprints
 from spiccioli.domain.money import Money
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review
 from spiccioli.domain.pending import PendingMovement, is_stale, match_pending
+from spiccioli.domain.rates import Rates, to_base
+from spiccioli.services.rates import rates_for
 
 _MOVEMENT_STATUS = {
     RowStatus.PENDING: MovementStatus.PENDING,
@@ -49,10 +55,14 @@ def ingest_rows(
     now: dt.datetime,
     meal_voucher_account: Account | None = None,
 ) -> IngestResult:
-    """`meal_voucher_account` receives the meal-voucher part of the rows that have one."""
+    """`meal_voucher_account` receives the meal-voucher part of the rows that have one.
+
+    Raises MissingRateError, before writing anything, when a row in a foreign currency has no
+    exchange rate for its day."""
     if meal_voucher_account is None and any(row.meal_vouchers for row in rows):
         raise ValueError("rows paid with meal vouchers need a meal-voucher account")
-    batch = _Batch(session, account, rows, now, meal_voucher_account)
+    to_base = _BaseValue(session, account.user_id, rows)
+    batch = _Batch(session, account, rows, now, meal_voucher_account, to_base)
     batch.match_known_rows()
     batch.add_new_rows()
     batch.remove_stale_pending(date_from)
@@ -69,8 +79,10 @@ class _Batch:
         rows: Sequence[BankRow],
         now: dt.datetime,
         meal_voucher_account: Account | None,
+        to_base: _BaseValue,
     ) -> None:
         self.session = session
+        self.to_base = to_base
         self.account = account
         self.meal_voucher_account = meal_voucher_account
         self.now = now
@@ -196,7 +208,7 @@ class _Batch:
             movement = current.pop(account_id, None)
             if movement is None:
                 self._add_movement(record_id, account_id, row, amount)
-            elif _write_facts(movement, row, amount):
+            elif _write_facts(movement, row, amount, self.to_base(amount, row.date)):
                 self.result.updated += 1
         for movement in current.values():
             movement.deleted_at = self.now
@@ -210,7 +222,7 @@ class _Batch:
             origin=Origin.SOURCE,
             review=Review.NEW,
         )
-        _write_facts(movement, row, amount)
+        _write_facts(movement, row, amount, self.to_base(amount, row.date))
         # Every movement is born with one neutral split: "not classified yet" (rule 1).
         movement.splits.append(
             Split(
@@ -277,19 +289,47 @@ class _Batch:
         return by_record
 
 
-def _write_facts(movement: Movement, row: BankRow, amount: Money) -> bool:
+class _BaseValue:
+    """What an amount of the batch is worth in the user's base currency. Loads the rates of the
+    batch's days once, and checks that every row has one before anything is written."""
+
+    def __init__(self, session: Session, user_id: UUID, rows: Sequence[BankRow]) -> None:
+        self.base_currency = session.get_one(User, user_id).base_currency
+        foreign = [row for row in rows if row.amount.currency != self.base_currency]
+        self.rates = (
+            rates_for(
+                session,
+                {row.amount.currency for row in foreign},
+                min(row.date for row in foreign),
+                max(row.date for row in foreign),
+            )
+            if foreign
+            else Rates()
+        )
+        for row in foreign:
+            if row.status is not RowStatus.REJECTED:
+                self(row.amount, row.date)
+
+    def __call__(self, amount: Money, on: dt.date) -> Decimal:
+        return to_base(amount, on, self.base_currency, self.rates).amount
+
+
+def _write_facts(movement: Movement, row: BankRow, amount: Money, base_amount: Decimal) -> bool:
     """Copy the source's facts onto the movement, with the part of the amount it carries.
-    Returns whether anything changed."""
-    facts = {
+    `base_amount` is written only when the movement is born or its amount changes: a bank that
+    rewrites a row does not move its value to another day's rate. Returns whether anything
+    changed."""
+    facts: dict[str, object] = {
         "date": row.date,
         "booking_date": row.booking_date,
         "amount": amount.amount,
         "currency": amount.currency,
-        "base_amount": amount.amount,  # base currency only, until foreign currencies
         "counterparty": row.counterparty,
         "description": row.description,
         "status": _MOVEMENT_STATUS[row.status],
     }
+    if (movement.amount, movement.currency) != (amount.amount, amount.currency):
+        facts["base_amount"] = base_amount
     changed = False
     for name, value in facts.items():
         if getattr(movement, name, None) != value:
