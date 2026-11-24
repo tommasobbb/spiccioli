@@ -8,12 +8,15 @@ Python 3.14 · uv · FastAPI · SQLAlchemy 2 (sync) + psycopg 3 · Alembic · Po
 domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, categories
             (tree rules + DEFAULT_CATEGORIES: never rename a key, devices translate it), advances
             (the shape of an advance and of a refund's allocations; what they mean is the Core's),
-            enums.
+            rates (to_base: the last ECB rate on or before the day, crossed through the euro,
+            rounded half up; MissingRateError), enums.
             No fastapi/pydantic/sqlalchemy/httpx, no other layer.
 importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py,
             satispay.py: the .xlsx export, read with the stdlib; the meal-voucher part of a row).
 providers/  bank adapters behind the `BankProvider` Protocol (base.py): enable_banking/, fake.py.
             Return domain objects; know nothing about the database or HTTP.
+rates/      exchange-rate sources behind the `RateSource` Protocol (base.py): ecb.py (the ECB's
+            daily and 90-day XML files). Same rules as providers.
 services/   use cases: connections (authorize, callback, renew, disconnect), sync, ingest,
             queries, changes (device sync: pull by version, pages cut between versions),
             mutations (what devices push + the answers) and push (applies a batch in order;
@@ -21,6 +24,7 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             `replace_splits`), people (free names the device creates: `upsert_person`),
             events (trips the device creates, archived never deleted: `upsert_event`),
             suggestions (my "no"s, kept and synced; linking two transfer halves),
+            rates (refresh_rates: only the days not stored yet; rates_for: one query per import),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
             server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),
             users (one user for now, the owner: `get_or_create_owner`), auth (device tokens:
@@ -40,7 +44,7 @@ api/        thin routers under /v1 (+ /connections/callback, outside /v1 because
             the contract with the app; errors.py = service errors → HTTP status.
 wiring.py   composition root: the only place that picks a concrete provider.
 app.py      create_app(settings, provider=None). main.py = the served app. cli.py = `spiccioli sync-due`,
-            `spiccioli openapi PATH`, `spiccioli token create|list|revoke` (device tokens).
+            `spiccioli rates`, `spiccioli openapi PATH`, `spiccioli token create|list|revoke` (device tokens).
             contract.py = the OpenAPI contract for the Swift client
             (nullable fields rewritten as optional: swift-openapi-generator drops `anyOf [X, null]`).
             Operation ids are the endpoint function names: they become Swift method names.
@@ -54,11 +58,15 @@ When you add a layer or a provider, extend the contracts.
 A connection is a consent at a bank (180 days, state derived from `expires_at`). `services/sync.py`
 gates every attempt with `domain/sync_policy.py` (max 4 fetches/24h counting manual ones, scheduled
 6h apart), fetches balances and transactions from `date_from` (first sync: `INITIAL_HISTORY_DAYS`;
-then last sync − 7 days), and `services/ingest.py` turns BankRows into SourceRecord → Movement +
+then last sync − 7 days; an account that never imported a row gets the initial history), and
+`services/ingest.py` turns BankRows into SourceRecord → Movement +
 one neutral Split (a Satispay row paid partly with meal vouchers: two movements, one per account,
 from one SourceRecord). A row is known by `entry_reference` (Enable Banking's stable id; never
 `transaction_id`) or else by fingerprint. Booked facts are never rewritten; pending rows update in
-place and settle into the same movement. Every attempt is a `SyncRun`.
+place and settle into the same movement. A movement's `base_amount` (in `User.base_currency`) is
+fixed when it is born with the rate of its payment date, and recomputed only if the amount changes;
+an account with a row that has no rate is skipped for that run (better late than wrong).
+`sync-due` downloads the ECB rates first. Every attempt is a `SyncRun`.
 
 ## Commands (from `backend/`)
 

@@ -124,11 +124,12 @@ def sample_row(
     *,
     credit: bool = False,
     status: str = "BOOK",
+    currency: str = "EUR",
 ) -> dict[str, Any]:
     """A raw Enable Banking-shaped transaction."""
     return {
         "entry_reference": entry_reference,
-        "transaction_amount": {"currency": "EUR", "amount": amount},
+        "transaction_amount": {"currency": currency, "amount": amount},
         "credit_debit_indicator": "CRDT" if credit else "DBIT",
         "status": status,
         "booking_date": on.isoformat() if status == "BOOK" else None,

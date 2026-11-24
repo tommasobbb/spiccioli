@@ -78,6 +78,7 @@ forbidden_modules = [
     "spiccioli.services",
     "spiccioli.providers",
     "spiccioli.importers",
+    "spiccioli.rates",
     "spiccioli.config",
     "spiccioli.main",
     "fastapi",
@@ -109,6 +110,19 @@ source_modules = ["spiccioli.providers"]
 forbidden_modules = ["spiccioli.api", "spiccioli.db", "spiccioli.services", "fastapi", "sqlalchemy"]
 
 [[tool.importlinter.contracts]]
+name = "rate sources download rates; they know nothing about storage, banks or HTTP"
+type = "forbidden"
+source_modules = ["spiccioli.rates"]
+forbidden_modules = [
+    "spiccioli.api",
+    "spiccioli.db",
+    "spiccioli.services",
+    "spiccioli.providers",
+    "fastapi",
+    "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
 name = "services do not depend on the HTTP layer or on concrete providers"
 type = "forbidden"
 source_modules = ["spiccioli.services"]
@@ -116,6 +130,7 @@ forbidden_modules = [
     "spiccioli.api",
     "spiccioli.providers.enable_banking",
     "spiccioli.providers.fake",
+    "spiccioli.rates.ecb",
     "fastapi",
 ]
 
@@ -123,7 +138,7 @@ forbidden_modules = [
 name = "the HTTP layer reaches banks only through services and the provider protocol"
 type = "forbidden"
 source_modules = ["spiccioli.api"]
-forbidden_modules = ["spiccioli.providers.enable_banking", "spiccioli.providers.fake"]
+forbidden_modules = ["spiccioli.providers.enable_banking", "spiccioli.providers.fake", "spiccioli.rates.ecb"]
 
 [[tool.importlinter.contracts]]
 name = "the HTTP layer reads files only through services (e.g. the Satispay import)"
