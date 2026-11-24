@@ -37,14 +37,18 @@ public struct Account: Identifiable, Hashable, Sendable {
     public let feed: Feed
     public let currency: String
     public var archivedAt: Date?
+    /// False only for cash I don't follow: what I withdraw counts as spent when I withdraw it.
+    public var isTracked: Bool
 
     public var isArchived: Bool { archivedAt != nil }
     /// The user types its movements (cash, meal vouchers...).
     public var isManual: Bool { feed == .manual }
+    /// Cash whose withdrawals the summary counts as spending (`Summary`).
+    public var isUntrackedCash: Bool { type == .cash && !isTracked }
 
     public init(
         id: UUID, connectionID: UUID?, key: String? = nil, name: String?, type: AccountType,
-        feed: Feed, currency: String, archivedAt: Date? = nil
+        feed: Feed, currency: String, archivedAt: Date? = nil, isTracked: Bool = true
     ) {
         self.id = id
         self.connectionID = connectionID
@@ -54,6 +58,7 @@ public struct Account: Identifiable, Hashable, Sendable {
         self.feed = feed
         self.currency = currency
         self.archivedAt = archivedAt
+        self.isTracked = isTracked
     }
 }
 

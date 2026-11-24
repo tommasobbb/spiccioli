@@ -6,13 +6,13 @@ import Testing
 /// A booked movement on `date` with these splits; the amount is their sum.
 func spending(
     _ splits: [Split], on date: CalendarDay = day(20), status: MovementStatus = .booked,
-    base: Money? = nil
+    base: Money? = nil, account: UUID = UUID()
 ) -> MovementBlock {
     let currency = splits.first?.amount.currency ?? "EUR"
     let amount = try! Money(splits.map(\.amount.amount).reduce(0, +), currency: currency)
     return MovementBlock(
         movement: Movement(
-            id: UUID(), accountID: UUID(), sourceRecordID: nil, date: date,
+            id: UUID(), accountID: account, sourceRecordID: nil, date: date,
             bookingDate: status == .booked ? date : nil, amount: amount, originalAmount: nil,
             baseAmount: base ?? amount, counterparty: "Negozio", description: "", title: nil,
             status: status, origin: .source, review: .seen, mergedInto: nil, transferWith: nil,
@@ -199,6 +199,109 @@ struct SummaryTests {
         #expect(result.totalExpenses == eur("50.00"))
         #expect(result.expenses.map(\.categoryID) == [transport.id, food.id])
         #expect(result.days == week.days)
+    }
+}
+
+@Suite("Summary: cash I don't follow")
+struct UntrackedCashSummaryTests {
+    let november = CalendarMonth(containing: day(1))
+    let food = category(nil, key: "food", position: 0)
+    let gifts = category(nil, key: "gifts", position: 1)
+    let cash = UUID()
+    let bank = UUID()
+
+    var tree: CategoryTree { CategoryTree([food, gifts]) }
+
+    func summary(_ blocks: [MovementBlock], untracked: Bool = true) -> SpendingSummary {
+        Summary.spending(
+            of: blocks, in: november, categories: tree, baseCurrency: "EUR",
+            untrackedCash: untracked ? [cash] : [])
+    }
+
+    /// Money moving between the bank and the cash: the bank half points at the cash, the
+    /// generated half on the cash points back at the bank.
+    func transfer(_ amount: String, on date: CalendarDay = day(20)) -> [MovementBlock] {
+        let opposite = (-Decimal(string: amount)!).description
+        return [
+            spending(
+                [
+                    Split(
+                        id: UUID(), amount: eur(amount), kind: .transfer, classifiedBy: .user,
+                        transferAccountID: cash)
+                ], on: date, account: bank),
+            spending(
+                [
+                    Split(
+                        id: UUID(), amount: eur(opposite), kind: .transfer, classifiedBy: .user,
+                        transferAccountID: bank)
+                ], on: date, account: cash),
+        ]
+    }
+
+    @Test func aWithdrawalIsSpentWhenIWithdrawIt() {
+        let result = summary(transfer("-100.00"))
+
+        #expect(result.cash == eur("100.00"))
+        #expect(result.totalExpenses == eur("100.00"))
+        #expect(result.net == eur("-100.00"))
+        #expect(result.expenses.isEmpty)
+    }
+
+    @Test func aDepositBackLowersIt() {
+        let result = summary(transfer("-100.00") + transfer("40.00", on: day(25)))
+
+        #expect(result.cash == eur("60.00"))
+        #expect(result.totalExpenses == eur("60.00"))
+    }
+
+    @Test func anExpenseTypedOnTheCashDoesNotCountTwice() {
+        let result = summary(
+            transfer("-100.00") + [
+                spending([split("-15.00", .expense, in: food)], account: cash),
+                spending([split("-5.00", nil, in: nil)], account: cash),
+            ])
+
+        #expect(result.totalExpenses == eur("100.00"))
+        #expect(result.expenses.isEmpty)
+        #expect(result.unclassifiedMovements == 0)
+    }
+
+    @Test func aRefundInCashCountsAsAlways() {
+        let result = summary([
+            spending([split("-50.00", .expense, in: gifts)], account: bank),
+            spending([split("25.00", .refund, in: gifts)], account: cash),
+        ])
+
+        #expect(result.expenses.first?.amount == eur("25.00"))
+        #expect(result.cash == eur("0"))
+    }
+
+    @Test func cashIFollowCountsAsBefore() {
+        let result = summary(
+            transfer("-100.00") + [spending([split("-15.00", .expense, in: food)], account: cash)],
+            untracked: false)
+
+        #expect(result.cash == eur("0"))
+        #expect(result.totalExpenses == eur("15.00"))
+        #expect(result.expenses.map(\.categoryID) == [food.id])
+    }
+
+    @Test func theCashLineShowsTheWithdrawalsAndTheCategoriesSkipTheCash() {
+        let blocks =
+            transfer("-100.00", on: day(10)) + transfer("30.00", on: day(12)) + [
+                spending([split("-15.00", .expense, in: food)], account: cash),
+                spending([split("-20.00", .expense, in: food)], account: bank),
+            ]
+
+        let cashLines = Summary.cashLines(
+            of: blocks, in: november, untrackedCash: [cash], baseCurrency: "EUR")
+        let foodLines = Summary.lines(
+            of: blocks, in: november, categoryID: food.id, categories: tree,
+            baseCurrency: "EUR", untrackedCash: [cash])
+
+        #expect(cashLines.map(\.amount) == [eur("-30.00"), eur("100.00")])
+        #expect(cashLines.allSatisfy { $0.block.movement.accountID == bank })
+        #expect(foodLines.map(\.amount) == [eur("20.00")])
     }
 }
 
