@@ -108,6 +108,7 @@ class UpsertAccount:
     name: str | None  # None keeps a default account's translated name
     type: AccountType
     archived: bool
+    tracked: bool = True  # False only for cash: withdrawals count as spent
 
 
 @dataclass(frozen=True, slots=True)
@@ -264,6 +265,7 @@ class Rejection(StrEnum):
     NOT_MANUAL = "not_manual"  # a bank or file account, or a movement with the source's facts
     TYPE_CHANGED = "type_changed"
     TYPE_NOT_MANUAL = "type_not_manual"  # e.g. a manual "current account"
+    UNTRACKED_NOT_CASH = "untracked_not_cash"  # only cash can be left untracked
     UNSUPPORTED_CURRENCY = "unsupported_currency"  # until foreign currencies
     NOT_MERGEABLE = "not_mergeable"
     NOT_MERGED = "not_merged"  # unmerge: the two are not merged with each other

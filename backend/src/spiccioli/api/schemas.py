@@ -119,6 +119,7 @@ class SyncedAccount(BaseModel):
     feed: Feed
     currency: str
     archived_at: dt.datetime | None
+    tracked: bool  # False only for cash: what I withdraw counts as spent when I withdraw it
     version: int
     deleted_at: dt.datetime | None
 
@@ -404,6 +405,7 @@ class UpsertAccountIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)  # left out: only for default ones
     account_type: AccountType
     archived: bool
+    tracked: bool = True  # False only for cash (`untracked_not_cash` otherwise)
 
 
 class UpsertManualMovementIn(BaseModel):

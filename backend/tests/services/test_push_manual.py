@@ -144,6 +144,25 @@ def test_the_cash_account_can_be_renamed_and_archived(db: Session, user: User) -
     assert (account.name, account.archived_at) == ("Portafoglio", NOW)
 
 
+def test_cash_is_tracked_until_i_say_otherwise(db: Session, user: User) -> None:
+    account = cash(db, user)
+    assert account.tracked
+
+    push(db, user, UpsertAccount(uuid7(), account.id, None, AccountType.CASH, False, False))
+    assert not account.tracked
+
+    push(db, user, UpsertAccount(uuid7(), account.id, None, AccountType.CASH, False))
+    assert account.tracked
+
+
+def test_only_cash_can_be_untracked(db: Session, user: User) -> None:
+    mutation = UpsertAccount(uuid7(), uuid7(), "Buoni", AccountType.MEAL_VOUCHERS, False, False)
+
+    [result] = push(db, user, mutation)
+
+    assert result.rejection is Rejection.UNTRACKED_NOT_CASH
+
+
 def test_a_manual_account_keeps_its_type(db: Session, user: User) -> None:
     account = cash(db, user)
 

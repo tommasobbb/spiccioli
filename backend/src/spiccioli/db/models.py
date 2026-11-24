@@ -117,6 +117,8 @@ class Account(SyncedMixin, Base):
     feed: Mapped[Feed] = mapped_column(enum_column(Feed, "account_feed"))
     currency: Mapped[str] = mapped_column(CURRENCY)
     archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Only cash can be untracked: what I withdraw counts as spent when I withdraw it.
+    tracked: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
     connection: Mapped[Connection | None] = relationship(back_populates="accounts")
 
