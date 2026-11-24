@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spiccioli.crypto import Cipher
+from spiccioli.crypto import Cipher, UnreadableSecretError
 from spiccioli.db.models import Account, Connection, Movement, SyncRun, User
 from spiccioli.domain.account import ConnectionStatus, Feed
 from spiccioli.domain.consent import CONSENT_DURATION
@@ -115,8 +115,9 @@ def disconnect(
     """Remove a connection. With `purge`, its accounts and movements go too (soft delete)."""
     connection = get_connection(session, user, connection_id)
     if connection.encrypted_session:
-        # best effort: the consent expires on its own anyway
-        with contextlib.suppress(ProviderError):
+        # best effort: the consent expires on its own anyway, and a session encrypted with
+        # another key cannot be closed but must not keep the connection alive
+        with contextlib.suppress(ProviderError, UnreadableSecretError):
             provider.close_session(cipher.decrypt(connection.encrypted_session))
     connection.status = ConnectionStatus.DISCONNECTED
     connection.encrypted_session = None
