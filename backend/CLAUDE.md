@@ -20,7 +20,8 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             a split's advance with its debtors, a refund's allocations and sender come inside
             `replace_splits`), people (free names the device creates: `upsert_person`),
             events (trips the device creates, archived never deleted: `upsert_event`),
-            suggestions (my "no"s, kept and synced; linking two transfer halves),
+            suggestions (my "no"s, kept and synced: merge, refund, transfer, event = a movement
+            and an event; linking two transfer halves),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
             server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),
             users (one user for now, the owner: `get_or_create_owner`), auth (device tokens:

@@ -25,7 +25,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           refund split: they travel inside `replaceSplits`, no mutation of their
                           own. People are synced on their own (`upsertPerson`), events too
                           (`upsertEvent`): a split's `eventID`, only on an expense or a refund;
-                          Events counts an event's total (my share) with the summary's Tally.
+                          Events counts an event's total (my share) with the summary's Tally;
+                          EventSuggestions proposes the expenses paid in its days (pair = movement
+                          + event, kind `event`), asked only in the event's detail, not the Inbox.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,
