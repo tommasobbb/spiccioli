@@ -93,6 +93,12 @@ public struct Advances: Sendable {
         }
     }
 
+    /// What "my part is…" starts from on an expense of `paid` (positive): half of it, to the
+    /// cent, half a cent away from zero.
+    public static func proposedMyPart(paid: Money) -> Money {
+        try! Money((paid.amount / 2).roundedToCents, currency: paid.currency)
+    }
+
     /// My share of an expense split (rule 5), signed like the expense, in the base currency:
     /// −25 for my quarter of a −100 dinner. Positive when more came back than I paid.
     public func myShare(of split: Split, in movement: Movement) -> Decimal {
@@ -256,6 +262,18 @@ public struct Advances: Sendable {
     public func matched(_ refund: Split) -> Decimal {
         refund.allocations.filter { expenses[$0.expenseSplitID] != nil }
             .reduce(0) { $0 + $1.amount.amount }
+    }
+
+    /// What a refund leaves unmatched once these allocations pay back expenses: negative when
+    /// they add up to more than the refund. Throws when an allocation is in another currency.
+    public static func unmatched(of refund: Money, after allocations: [RefundAllocation])
+        throws(MoneyError) -> Money
+    {
+        var rest = refund
+        for allocation in allocations {
+            rest = try rest.subtracting(allocation.amount)
+        }
+        return rest
     }
 
     /// What to propose when I match a refund to several expenses: the refund divided in

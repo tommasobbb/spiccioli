@@ -29,9 +29,7 @@ enum AdvanceChoice: CaseIterable, Hashable {
         switch self {
         case .none: nil
         case .equalSplit: Advance(mode: .equalSplit(parts: 2))
-        case .myPart:
-            Advance(
-                mode: .myPart(try! Money((paid.amount / 2).rounded(2), currency: paid.currency)))
+        case .myPart: Advance(mode: .myPart(Advances.proposedMyPart(paid: paid)))
         case .unknown: Advance(mode: .unknown)
         }
     }
@@ -196,15 +194,5 @@ struct AdvanceSection: View {
         if case .myPart(let part) = split.advance?.mode {
             myPart = part.amount.formatted(.number.grouping(.never))
         }
-    }
-}
-
-extension Decimal {
-    /// To `places` decimals, half away from zero.
-    fileprivate func rounded(_ places: Int) -> Decimal {
-        var value = self
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &value, places, .plain)
-        return rounded
     }
 }

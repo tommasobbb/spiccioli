@@ -160,6 +160,43 @@ struct AdvancesTests {
     }
 }
 
+@Suite("Advances: what is left of a refund and my proposed part")
+struct RefundRestTests {
+    private func allocation(_ amount: Money) -> RefundAllocation {
+        RefundAllocation(expenseSplitID: UUID(), amount: amount)
+    }
+
+    @Test func nothingMatchedLeavesTheWholeRefund() throws {
+        #expect(try Advances.unmatched(of: eur("50"), after: []) == eur("50"))
+    }
+
+    @Test func theMatchedPartsComeOff() throws {
+        let rest = try Advances.unmatched(
+            of: eur("50"), after: [allocation(eur("20")), allocation(eur("10.50"))])
+
+        #expect(rest == eur("19.50"))
+    }
+
+    @Test func matchingMoreThanTheRefundLeavesANegativeRest() throws {
+        let rest = try Advances.unmatched(of: eur("50"), after: [allocation(eur("60"))])
+
+        #expect(rest == eur("-10"))
+    }
+
+    @Test func anAllocationInAnotherCurrencyIsAnError() throws {
+        let dollars = try Money(10, currency: "USD")
+
+        #expect(throws: MoneyError.currencyMismatch("EUR", "USD")) {
+            try Advances.unmatched(of: eur("50"), after: [allocation(dollars)])
+        }
+    }
+
+    @Test(arguments: [("10.00", "5.00"), ("10.01", "5.01"), ("0.01", "0.01"), ("33.33", "16.67")])
+    func myPartStartsFromHalfToTheCent(paid: String, half: String) {
+        #expect(Advances.proposedMyPart(paid: eur(paid)) == eur(half))
+    }
+}
+
 @Suite("Advances: proposing how a refund pays back several expenses")
 struct ProposeAllocationsTests {
     @Test func oneExpenseGetsTheWholeRefund() {
