@@ -1316,6 +1316,7 @@ extension Components {
             case refund = "refund"
             case transfer = "transfer"
             case event = "event"
+            case funding = "funding"
         }
         /// - Remark: Generated from `#/components/schemas/SyncBlock`.
         internal enum SyncBlock: String, Codable, Hashable, Sendable, CaseIterable {
@@ -2596,8 +2597,9 @@ extension Components {
                 case archived
             }
         }
-        /// The other half of a transfer to a manual account, generated on the device from the
-        /// transfer split of `transfer_with` (opposite amount, transfer back to its account).
+        /// The other half of a transfer to a manual account or a bank-fed wallet (PayPal), generated
+        /// on the device from the transfer split of `transfer_with` (opposite amount, transfer back to
+        /// its account).
         ///
         /// - Remark: Generated from `#/components/schemas/UpsertGeneratedMovementIn`.
         internal struct UpsertGeneratedMovementIn: Codable, Hashable, Sendable {

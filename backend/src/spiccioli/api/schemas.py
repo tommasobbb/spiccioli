@@ -456,8 +456,9 @@ class UpsertManualMovementIn(BaseModel):
 
 
 class UpsertGeneratedMovementIn(BaseModel):
-    """The other half of a transfer to a manual account, generated on the device from the
-    transfer split of `transfer_with` (opposite amount, transfer back to its account)."""
+    """The other half of a transfer to a manual account or a bank-fed wallet (PayPal), generated
+    on the device from the transfer split of `transfer_with` (opposite amount, transfer back to
+    its account)."""
 
     type: Literal["upsert_generated_movement"]
     id: UUID

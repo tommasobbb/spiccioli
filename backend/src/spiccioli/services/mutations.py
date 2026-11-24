@@ -154,9 +154,11 @@ class UpsertManualMovement:
 @dataclass(frozen=True, slots=True)
 class UpsertGeneratedMovement:
     """The other half of a transfer to a manual account (case 2: the withdrawal's 200 € on
-    Cash). The Core generates it from the transfer split of `transfer_with`, with an id derived
-    from that split, so every device generates the same one (decision log, 17 Nov). It comes
-    whole, like a typed movement, and the Core rewrites or deletes it when the split changes."""
+    Cash) or to a bank-fed wallet (case 3: the card's top-up of PayPal, which PayPal never
+    reports; the half is in the base currency, a wallet has none). The Core generates it from
+    the transfer split of `transfer_with`, with an id derived from that split, so every device
+    generates the same one (decision log, 17 Nov). It comes whole, like a typed movement, and the
+    Core rewrites or deletes it when the split changes."""
 
     id: UUID
     movement_id: UUID
