@@ -1,9 +1,10 @@
 """Suggestions and my answers (rule 7).
 
 The device computes suggestions every time ("these two are the same payment", "these two are
-the halves of one transfer"); only my answers are kept. A "no" is a `DismissedSuggestion`: its
-kind and the two things the app wanted to link, smaller id first, so the same "no" has the same
-key on every device and the suggestion never comes back, on the iPhone or on the Mac.
+the halves of one transfer", "this expense belongs to that trip"); only my answers are kept. A
+"no" is a `DismissedSuggestion`: its kind and the two things the app wanted to link, smaller id
+first, so the same "no" has the same key on every device and the suggestion never comes back, on
+the iPhone or on the Mac.
 """
 
 from decimal import Decimal
@@ -15,6 +16,7 @@ class SuggestionKind(StrEnum):
     MERGE = "merge"  # two movements that are the same payment
     REFUND = "refund"  # a refund and the expense it pays back (comes with advances)
     TRANSFER = "transfer"  # two movements that are the halves of one transfer
+    EVENT = "event"  # an expense paid in an event's days, and that event
 
 
 def in_order(a: UUID, b: UUID) -> bool:

@@ -382,8 +382,8 @@ class Rule(SyncedMixin, Base):
 class DismissedSuggestion(SyncedMixin, Base):
     """A suggestion I said no to (rule 7): kept so it never comes back, on any device.
 
-    `a` and `b` are the two things the app wanted to link (movements, or splits for a refund),
-    smaller id first: no foreign key, since they may be either.
+    `a` and `b` are the two things the app wanted to link (movements, splits for a refund, a
+    movement and an event), smaller id first: no foreign key, since they may be any of these.
     """
 
     __tablename__ = "dismissed_suggestions"
