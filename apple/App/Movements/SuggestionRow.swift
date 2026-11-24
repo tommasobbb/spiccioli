@@ -50,6 +50,11 @@ struct SuggestionRow: View {
             let names = pair.compactMap { accounts.account(id: $0.movement.accountID)?.displayName }
             return names.count == 2
                 ? "Giroconto tra \(names[0]) e \(names[1])?" : "Giroconto tra i tuoi conti?"
+        case .funding:
+            // The card's row and the shop's on the wallet: the lines below show both amounts.
+            let wallet = pair.lazy.compactMap { accounts.account(id: $0.movement.accountID) }
+                .first(where: \.isFedWallet)
+            return "Pagato con \(wallet?.displayName ?? "PayPal")?"
         case .refund:
             return "Rimborso di questa spesa?"
         case .event:
