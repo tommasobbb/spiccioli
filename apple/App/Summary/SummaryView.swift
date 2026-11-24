@@ -10,6 +10,9 @@ struct SummaryCategory: Hashable {
 /// The "Contanti" line to open: withdrawals into cash I don't follow.
 struct SummaryCash: Hashable {}
 
+/// The "Eventi" row to open: trips and projects.
+struct SummaryEvents: Hashable {}
+
 /// The month's spending counts my share of each expense: a 100 € dinner for four is 25 €, and
 /// the 75 € that come back for it are not negative spending in their month (Core `Summary`).
 struct SummaryView: View {
@@ -33,9 +36,7 @@ struct SummaryView: View {
                     WeekReviewCard(model: weekReview) { reviewingWeek = true }
                 }
                 Section {
-                    NavigationLink {
-                        EventsView(model: events)
-                    } label: {
+                    NavigationLink(value: SummaryEvents()) {
                         LabeledContent {
                             Text(events.choosable.count, format: .number)
                         } label: {
@@ -115,6 +116,10 @@ struct SummaryView: View {
                     model: model, categories: categories, categoryID: line.categoryID)
             }
             .navigationDestination(for: SummaryCash.self) { _ in CashSpendingView(model: model) }
+            .navigationDestination(for: SummaryEvents.self) { _ in EventsView(model: events) }
+            .navigationDestination(for: EventRoute.self) { route in
+                EventDetailView(model: events, eventID: route.eventID)
+            }
             .navigationDestination(for: UUID.self) { id in
                 MovementDetailView(
                     model: movements, categories: categories, rules: rules, accounts: accounts,

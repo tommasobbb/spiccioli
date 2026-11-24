@@ -1,7 +1,7 @@
 import SpiccioliCore
 import SwiftUI
 
-/// An event of the list to open.
+/// An event of the list to open (its destination is registered where the stack starts).
 struct EventRoute: Hashable {
     let eventID: UUID
 }
@@ -46,9 +46,6 @@ struct EventsView: View {
                     model.create(name: name, startDate: start, endDate: end) != nil
                 }
             }
-        }
-        .navigationDestination(for: EventRoute.self) { route in
-            EventDetailView(model: model, eventID: route.eventID)
         }
     }
 
