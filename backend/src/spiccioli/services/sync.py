@@ -10,7 +10,7 @@ import logging
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from spiccioli.crypto import Cipher
+from spiccioli.crypto import Cipher, MissingEncryptionKeyError, UnreadableSecretError
 from spiccioli.db.models import BalanceSnapshot, Connection, SyncRun, User
 from spiccioli.domain.account import ConnectionStatus
 from spiccioli.domain.consent import consent_status
@@ -61,13 +61,22 @@ def sync_connection(
         run.outcome, run.block, run.finished_at = SyncOutcome.BLOCKED, block, now
         return run
 
+    try:
+        session_id = cipher.decrypt(connection.encrypted_session or "")
+    except UnreadableSecretError:
+        # Encrypted with another key: the session is lost, only a new consent brings it back.
+        logger.warning("connection %s: stored session cannot be decrypted", connection.id)
+        connection.status = ConnectionStatus.REVOKED
+        run.outcome, run.error = SyncOutcome.FAILED, "stored session cannot be decrypted"
+        run.finished_at = now
+        return run
+
     last_synced_on = connection.last_synced_at.date() if connection.last_synced_at else None
     run.date_from = fetch_from(now.date(), last_synced_on, initial_history_days)
     if connection.cutoff_date is not None:
         run.date_from = max(run.date_from, connection.cutoff_date)
     run.fetched = True
     base_currency = session.get_one(User, connection.user_id).base_currency
-    session_id = cipher.decrypt(connection.encrypted_session or "")
 
     try:
         for account in connection.accounts:
@@ -113,7 +122,10 @@ def sync_due_connections(
     initial_history_days: int,
 ) -> list[SyncRun]:
     """The background job: try every active connection, each in its own transaction,
-    so one failing bank does not undo the others. The policy decides who actually runs."""
+    so one failing bank does not undo or stop the others. The policy decides who actually runs.
+
+    A connection that crashes is rolled back and logged by id and error type only (messages
+    may carry bank data); a missing encryption key stops the job, since every one would fail."""
     with session_factory() as session:
         ids = list(
             session.scalars(
@@ -124,18 +136,23 @@ def sync_due_connections(
         )
     runs = []
     for connection_id in ids:
-        with session_factory.begin() as session:
-            runs.append(
-                sync_connection(
-                    session,
-                    provider,
-                    cipher,
-                    session.get_one(Connection, connection_id),
-                    SyncTrigger.SCHEDULED,
-                    now=now,
-                    initial_history_days=initial_history_days,
+        try:
+            with session_factory.begin() as session:
+                runs.append(
+                    sync_connection(
+                        session,
+                        provider,
+                        cipher,
+                        session.get_one(Connection, connection_id),
+                        SyncTrigger.SCHEDULED,
+                        now=now,
+                        initial_history_days=initial_history_days,
+                    )
                 )
-            )
+        except MissingEncryptionKeyError:
+            raise
+        except Exception as error:
+            logger.error("connection %s: sync crashed (%s)", connection_id, type(error).__name__)
     return runs
 
 

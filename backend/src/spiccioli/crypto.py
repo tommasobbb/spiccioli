@@ -8,6 +8,13 @@ class MissingEncryptionKeyError(RuntimeError):
         super().__init__("ENCRYPTION_KEY is not set: see .env.example to generate one")
 
 
+class UnreadableSecretError(ValueError):
+    """The stored secret was encrypted with another key: it is lost, there is no recovery."""
+
+    def __init__(self) -> None:
+        super().__init__("stored secret cannot be decrypted with the current key")
+
+
 class Cipher:
     def __init__(self, key: str | None) -> None:
         self._fernet = Fernet(key) if key else None
@@ -19,7 +26,7 @@ class Cipher:
         try:
             return self._require().decrypt(token.encode()).decode()
         except InvalidToken as error:
-            raise ValueError("stored secret cannot be decrypted with the current key") from error
+            raise UnreadableSecretError from error
 
     def _require(self) -> Fernet:
         if self._fernet is None:
