@@ -10,7 +10,7 @@ SWIFT_SOURCES = $(APPLE)/App $(CORE) $(STORE)/Package.swift $(STORE)/Sources $(S
 	$(API_PKG)/Package.swift $(API_PKG)/Tests \
 	$(shell find $(API_PKG)/Sources -name '*.swift' -not -path '*/Generated/*')
 
-.PHONY: help db db-down api api-https sync-due token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac
+.PHONY: help db db-down api api-https sync-due rates token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -36,6 +36,9 @@ api-https: .certs/localhost.pem ## Run the API on https://localhost:8000 (the ba
 
 sync-due: ## Run the background bank sync once (normally run by a scheduler)
 	cd $(BACKEND) && uv run spiccioli sync-due
+
+rates: ## Download the ECB exchange rates published since the last run (sync-due does it too)
+	cd $(BACKEND) && uv run spiccioli rates
 
 token: ## Make an access token for a device: make token DEVICE=iPhone (paste it into the app)
 	cd $(BACKEND) && uv run spiccioli token create "$(or $(DEVICE),iPhone)"

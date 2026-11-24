@@ -8,7 +8,9 @@ Field rules (learned on real banks in traccio):
   `value_date` the day after the booking; Italian banks often book days after the value date.
   PayPal sends only `transaction_date`;
 - description: `remittance_information` lines, else the counterparty's name;
-- `entry_reference` is the stable id; `transaction_id` changes between sessions.
+- `entry_reference` is the stable id; `transaction_id` changes between sessions;
+- a payment in another currency may carry `exchange_rate.instructed_amount`: the amount in the
+  shop's currency, unsigned. It is optional information: a malformed one is ignored, not refused.
 """
 
 import datetime as dt
@@ -53,6 +55,7 @@ def to_bank_row(raw: Mapping[str, Any]) -> BankRow:
         description=_remittance(raw.get("remittance_information")) or counterparty or "",
         counterparty=counterparty,
         entry_reference=raw.get("entry_reference") or None,
+        original_amount=_original_amount(raw, amount),
         raw=raw,
     )
 
@@ -70,6 +73,20 @@ def _signed_amount(value: object, currency: object, indicator: object) -> Money:
     if indicator == _CREDIT:
         return money
     raise MalformedRowError("transaction has an unknown credit/debit indicator")
+
+
+def _original_amount(raw: Mapping[str, Any], amount: Money) -> Money | None:
+    exchange = raw.get("exchange_rate")
+    instructed = exchange.get("instructed_amount") if isinstance(exchange, Mapping) else None
+    if not isinstance(instructed, Mapping):
+        return None
+    try:
+        original = Money(abs(Decimal(instructed["amount"])), instructed["currency"])
+    except KeyError, TypeError, InvalidOperation, InvalidCurrencyError, ValueError:
+        return None
+    if original.currency == amount.currency:
+        return None
+    return -original if amount.is_negative else original
 
 
 def _parse_date(value: object) -> dt.date | None:

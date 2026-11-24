@@ -37,6 +37,12 @@ struct MovementDetailView: View {
                     Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
                         .monospacedDigit()
                 }
+                if let original = movement.shownOriginalAmount {
+                    LabeledContent("Importo originale") { MoneyText(money: original) }
+                }
+                if let base = movement.shownBaseAmount {
+                    LabeledContent("Controvalore") { MoneyText(money: base) }
+                }
                 LabeledContent(
                     "Data", value: movement.date.startOfDay().formatted(date: .long, time: .omitted)
                 )
