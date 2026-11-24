@@ -1,11 +1,12 @@
 """Pulling changes by version: nothing missed, nothing split, deleted rows included."""
 
+import datetime as dt
 from decimal import Decimal
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Split, User
+from spiccioli.db.models import Event, Split, User
 from spiccioli.domain.movement import ClassifiedBy, SplitKind
 from spiccioli.services.changes import pull_changes
 from tests.conftest import NOW
@@ -137,3 +138,15 @@ def test_a_write_still_in_progress_is_not_skipped(db: Session, engine: Engine, u
     assert during.until == 1
     assert during.movements == []
     assert [m.id for m in after.movements] == [late.id]
+
+
+def test_events_reach_the_devices(db: Session, user: User) -> None:
+    event = Event(user_id=user.id, name="Amsterdam", start_date=dt.date(2026, 5, 1))
+    db.add(event)
+    db.flush()
+
+    changes = pull_changes(db, user, since=0, limit=500)
+
+    assert [(e.id, e.name, e.start_date) for e in changes.events] == [
+        (event.id, "Amsterdam", dt.date(2026, 5, 1))
+    ]

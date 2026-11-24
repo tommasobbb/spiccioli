@@ -43,6 +43,7 @@ class SplitDraft:
     advance: Advance | None = None  # only on an expense I paid for others too
     allocations: tuple[Allocation, ...] = ()  # only on a refund: the expenses it pays back
     person_id: UUID | None = None  # only on a refund: who sent it
+    event_id: UUID | None = None  # only on an expense or a refund: the trip it belongs to
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,19 @@ class UpsertPerson:
     id: UUID
     person_id: UUID
     name: str
+
+
+@dataclass(frozen=True, slots=True)
+class UpsertEvent:
+    """The whole event, new (id created on the device) or changed. Last writer wins.
+    Archived, never deleted: the splits that have it keep it."""
+
+    id: UUID
+    event_id: UUID
+    name: str
+    start_date: dt.date | None
+    end_date: dt.date | None
+    archived: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +256,7 @@ type Mutation = (
     MovementMutation
     | UpsertCategory
     | UpsertPerson
+    | UpsertEvent
     | RuleMutation
     | AccountMutation
     | ManualMutation
@@ -291,6 +306,10 @@ class Rejection(StrEnum):
     PERSON_NOT_ON_REFUND = "person_not_on_refund"
     # A debtor or a refund's sender that is not a person of mine still there.
     PERSON_NOT_FOUND = "person_not_found"
+    # A split's event that is not an event of mine still there.
+    EVENT_NOT_FOUND = "event_not_found"
+    EVENT_NOT_ON_THIS_KIND = "event_not_on_this_kind"  # only an expense or a refund
+    INVALID_DATES = "invalid_dates"  # an event that ends before it starts
     # A refund pays back only an expense of mine that is still there.
     ALLOCATION_TARGET_NOT_EXPENSE = "allocation_target_not_expense"
     # From domain/categories.CategoryProblem, same values.

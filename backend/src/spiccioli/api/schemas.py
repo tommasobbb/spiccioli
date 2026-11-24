@@ -188,6 +188,18 @@ class SyncedPerson(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedEvent(BaseModel):
+    """A trip or a project that expenses and refunds belong to. Archived, never deleted."""
+
+    id: UUID
+    name: str
+    start_date: dt.date | None
+    end_date: dt.date | None
+    archived_at: dt.datetime | None
+    version: int
+    deleted_at: dt.datetime | None
+
+
 class SyncedDebtor(BaseModel):
     """Someone who owes me part of an advance."""
 
@@ -225,6 +237,7 @@ class SyncedSplit(BaseModel):
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
     advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
     person_id: UUID | None = Field(description="Only on a refund: who sent it.")
+    event_id: UUID | None = Field(description="Only on an expense or a refund: its event.")
     allocations: list[SyncedAllocation] = Field(
         description="Only on a refund: the expenses it pays back."
     )
@@ -280,6 +293,7 @@ class ChangesOut(BaseModel):
     balances: list[SyncedBalance]
     categories: list[SyncedCategory]
     people: list[SyncedPerson]
+    events: list[SyncedEvent]
     rules: list[SyncedRule]
     dismissed_suggestions: list[SyncedDismissedSuggestion]
     movements: list[SyncedMovement]
@@ -335,6 +349,7 @@ class SplitIn(BaseModel):
     # Only on a refund: the expenses it pays back. Left out = none.
     allocations: list[AllocationIn] = Field(default_factory=list, max_length=100)
     person_id: UUID | None = None  # only on a refund: who sent it
+    event_id: UUID | None = None  # only on an expense or a refund: the event it belongs to
 
 
 class ReplaceSplitsIn(BaseModel):
@@ -354,6 +369,18 @@ class UpsertPersonIn(BaseModel):
     id: UUID
     person_id: UUID
     name: str = Field(max_length=100)
+
+
+class UpsertEventIn(BaseModel):
+    """The whole event, new or changed. Last writer wins. Archived, never deleted."""
+
+    type: Literal["upsert_event"]
+    id: UUID
+    event_id: UUID
+    name: str = Field(max_length=100)
+    start_date: dt.date | None = None  # left out = no date
+    end_date: dt.date | None = None
+    archived: bool
 
 
 class UpsertCategoryIn(BaseModel):
@@ -521,6 +548,7 @@ MutationIn = Annotated[
     | ReplaceSplitsIn
     | UpsertCategoryIn
     | UpsertPersonIn
+    | UpsertEventIn
     | UpsertRuleIn
     | DeleteRuleIn
     | UpsertAccountIn

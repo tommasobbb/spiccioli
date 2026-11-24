@@ -35,6 +35,7 @@ from spiccioli.db.models import (
     Category,
     Connection,
     DismissedSuggestion,
+    Event,
     Movement,
     Person,
     RefundAllocation,
@@ -50,6 +51,7 @@ _PAGED: tuple[type[SyncedMixin], ...] = (
     BalanceSnapshot,
     Category,
     Person,
+    Event,
     Rule,
     DismissedSuggestion,
     Movement,
@@ -77,6 +79,7 @@ class ChangeSet:
     balances: list[BalanceSnapshot] = field(default_factory=list)
     categories: list[Category] = field(default_factory=list)
     people: list[Person] = field(default_factory=list)
+    events: list[Event] = field(default_factory=list)
     rules: list[Rule] = field(default_factory=list)
     dismissed_suggestions: list[DismissedSuggestion] = field(default_factory=list)
     movements: list[Movement] = field(default_factory=list)
@@ -116,6 +119,7 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         balances=changed(BalanceSnapshot),
         categories=changed(Category),
         people=changed(Person),
+        events=changed(Event),
         rules=changed(Rule),
         dismissed_suggestions=changed(DismissedSuggestion),
         movements=movements,
