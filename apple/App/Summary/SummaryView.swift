@@ -20,6 +20,7 @@ struct SummaryView: View {
     let accounts: AccountsModel
     let weekReview: WeekReviewModel
     let imports: SatispayImports
+    let events: EventsModel
     /// "Da classificare" opens the Inbox tab.
     let showInbox: () -> Void
     @State private var reviewingWeek = false
@@ -30,6 +31,17 @@ struct SummaryView: View {
             List {
                 Section {
                     WeekReviewCard(model: weekReview) { reviewingWeek = true }
+                }
+                Section {
+                    NavigationLink {
+                        EventsView(model: events)
+                    } label: {
+                        LabeledContent {
+                            Text(events.choosable.count, format: .number)
+                        } label: {
+                            Label("Eventi", systemImage: "suitcase")
+                        }
+                    }
                 }
                 Section {
                     monthPicker
