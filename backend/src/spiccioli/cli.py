@@ -73,7 +73,7 @@ def _sync_due() -> int:
     try:
         # A failure here is not fatal: accounts in a foreign currency wait for the next run.
         _refresh_rates(session_factory)
-        runs = sync_due_connections(
+        report = sync_due_connections(
             session_factory,
             build_provider(settings),
             build_cipher(settings),
@@ -82,9 +82,12 @@ def _sync_due() -> int:
         )
     finally:
         engine.dispose()
-    for run in runs:
+    for run in report.runs:
         print(f"{run.connection_id}: {run.outcome} {run.block or ''} new={run.new_movements}")
-    return 0
+    for connection_id in report.crashed:
+        print(f"{connection_id}: crashed (see the log)")
+    # Non-zero so the scheduler flags a bug; a FAILED run (expired consent, bank down) is not one.
+    return 1 if report.crashed else 0
 
 
 def _rates() -> int:

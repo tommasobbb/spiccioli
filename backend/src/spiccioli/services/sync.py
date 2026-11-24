@@ -6,6 +6,8 @@ bank (`fetched`) count toward the daily limit.
 
 import datetime as dt
 import logging
+from dataclasses import dataclass, field
+from uuid import UUID
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -153,6 +155,15 @@ def _account_from(
     return max(date_from, cutoff) if cutoff is not None else date_from
 
 
+@dataclass(frozen=True, slots=True)
+class SyncDueReport:
+    """What the background job did: a run per connection it tried, and the ones that crashed
+    (rolled back, so they left no run)."""
+
+    runs: list[SyncRun] = field(default_factory=list)
+    crashed: list[UUID] = field(default_factory=list)
+
+
 def sync_due_connections(
     session_factory: sessionmaker[Session],
     provider: BankProvider,
@@ -160,7 +171,7 @@ def sync_due_connections(
     *,
     now: dt.datetime,
     initial_history_days: int,
-) -> list[SyncRun]:
+) -> SyncDueReport:
     """The background job: try every active connection, each in its own transaction,
     so one failing bank does not undo or stop the others. The policy decides who actually runs.
 
@@ -174,11 +185,11 @@ def sync_due_connections(
                 )
             )
         )
-    runs = []
+    report = SyncDueReport()
     for connection_id in ids:
         try:
             with session_factory.begin() as session:
-                runs.append(
+                report.runs.append(
                     sync_connection(
                         session,
                         provider,
@@ -193,7 +204,8 @@ def sync_due_connections(
             raise
         except Exception as error:
             logger.error("connection %s: sync crashed (%s)", connection_id, type(error).__name__)
-    return runs
+            report.crashed.append(connection_id)
+    return report
 
 
 def _recent_fetches(

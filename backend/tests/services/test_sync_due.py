@@ -36,8 +36,11 @@ def test_sync_due_runs_only_connections_past_the_interval(
     )
     due = sync_due_connections(factory, provider, cipher, now=DUE, initial_history_days=7)
 
-    assert [(r.outcome, r.block) for r in too_soon] == [(SyncOutcome.BLOCKED, SyncBlock.TOO_SOON)]
-    assert [r.outcome for r in due] == [SyncOutcome.SUCCESS]
+    assert [(r.outcome, r.block) for r in too_soon.runs] == [
+        (SyncOutcome.BLOCKED, SyncBlock.TOO_SOON)
+    ]
+    assert [r.outcome for r in due.runs] == [SyncOutcome.SUCCESS]
+    assert due.crashed == []
 
 
 def test_a_session_encrypted_with_another_key_asks_for_a_new_consent(
@@ -48,11 +51,11 @@ def test_a_session_encrypted_with_another_key_asks_for_a_new_consent(
     healthy = connect(db, provider, cipher, user)
     db.commit()
 
-    runs = sync_due_connections(
+    report = sync_due_connections(
         make_session_factory(engine), provider, cipher, now=DUE, initial_history_days=7
     )
 
-    by_connection = {r.connection_id: r for r in runs}
+    by_connection = {r.connection_id: r for r in report.runs}
     assert by_connection[healthy.id].outcome is SyncOutcome.SUCCESS
     failed = by_connection[lost.id]
     assert (failed.outcome, failed.error) == (
@@ -60,6 +63,7 @@ def test_a_session_encrypted_with_another_key_asks_for_a_new_consent(
         "stored session cannot be decrypted",
     )
     assert failed.fetched is False  # the bank was never reached: no daily quota spent
+    assert report.crashed == []  # an expected failure, not a bug
     db.expire_all()
     assert db.get_one(Connection, lost.id).status is ConnectionStatus.REVOKED
     assert db.get_one(Connection, healthy.id).status is ConnectionStatus.ACTIVE
@@ -94,11 +98,14 @@ def test_a_crashing_connection_is_rolled_back_and_the_others_still_sync(
 
     monkeypatch.setattr(sync, "sync_connection", sync_with_a_bug)
     with caplog.at_level(logging.INFO):
-        runs = sync_due_connections(
+        report = sync_due_connections(
             make_session_factory(engine), provider, cipher, now=DUE, initial_history_days=7
         )
 
-    assert [(r.connection_id, r.outcome) for r in runs] == [(healthy.id, SyncOutcome.SUCCESS)]
+    assert [(r.connection_id, r.outcome) for r in report.runs] == [
+        (healthy.id, SyncOutcome.SUCCESS)
+    ]
+    assert report.crashed == [broken.id]
     stored = db.scalars(select(SyncRun.connection_id).where(SyncRun.started_at == DUE))
     assert list(stored) == [healthy.id]
     assert f"connection {broken.id}: sync crashed (RuntimeError)" in caplog.text
