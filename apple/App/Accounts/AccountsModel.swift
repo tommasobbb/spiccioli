@@ -12,8 +12,11 @@ final class AccountsModel {
     var message: String?
     private let store: LocalStore
     private let engine: SyncEngine
-    /// Until foreign currencies, every manual account is in the base currency.
+    /// What the summary counts in. Fixed for now: the user cannot choose it yet.
     let baseCurrency = "EUR"
+
+    /// What a new manual account can be in: the base currency first.
+    var currencyChoices: [String] { Currencies.choices(base: baseCurrency) }
 
     init(store: LocalStore, engine: SyncEngine) {
         self.store = store
@@ -53,8 +56,8 @@ final class AccountsModel {
         }
     }
 
-    func create(name: String, type: AccountType) {
-        edit { try store.createAccount(name: name, type: type, currency: baseCurrency) }
+    func create(name: String, type: AccountType, currency: String) {
+        edit { try store.createAccount(name: name, type: type, currency: currency) }
     }
 
     func rename(_ account: Account, to name: String) {
@@ -92,7 +95,9 @@ final class AccountsModel {
             message = "Importo non valido: scrivi per esempio 42,50."
             return false
         }
-        return edit { try store.countCash(accountID: account.id, counted: money) }
+        return edit {
+            try store.countCash(accountID: account.id, counted: money, baseCurrency: baseCurrency)
+        }
     }
 
     nonisolated static func parseAmount(_ text: String) -> Decimal? {

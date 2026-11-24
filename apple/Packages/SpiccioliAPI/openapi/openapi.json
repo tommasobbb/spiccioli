@@ -1457,6 +1457,8 @@
           "type_not_manual",
           "untracked_not_cash",
           "unsupported_currency",
+          "currency_changed",
+          "missing_rate",
           "not_mergeable",
           "not_merged",
           "bad_pair",
@@ -2598,6 +2600,11 @@
             "type": "boolean",
             "title": "Tracked",
             "default": true
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency"
           }
         },
         "type": "object",
@@ -2609,7 +2616,7 @@
           "archived"
         ],
         "title": "UpsertAccountIn",
-        "description": "A manual account, new or changed. Last writer wins; the type is fixed once created."
+        "description": "A manual account, new or changed. Last writer wins; the type and the currency are fixed\nonce created."
       },
       "UpsertCategoryIn": {
         "properties": {

@@ -1061,6 +1061,8 @@ extension Components {
             case typeNotManual = "type_not_manual"
             case untrackedNotCash = "untracked_not_cash"
             case unsupportedCurrency = "unsupported_currency"
+            case currencyChanged = "currency_changed"
+            case missingRate = "missing_rate"
             case notMergeable = "not_mergeable"
             case notMerged = "not_merged"
             case badPair = "bad_pair"
@@ -2404,7 +2406,8 @@ extension Components {
                 case mergedSplits = "merged_splits"
             }
         }
-        /// A manual account, new or changed. Last writer wins; the type is fixed once created.
+        /// A manual account, new or changed. Last writer wins; the type and the currency are fixed
+        /// once created.
         ///
         /// - Remark: Generated from `#/components/schemas/UpsertAccountIn`.
         internal struct UpsertAccountIn: Codable, Hashable, Sendable {
@@ -2426,6 +2429,8 @@ extension Components {
             internal var archived: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/tracked`.
             internal var tracked: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/currency`.
+            internal var currency: Swift.String?
             /// Creates a new `UpsertAccountIn`.
             ///
             /// - Parameters:
@@ -2436,6 +2441,7 @@ extension Components {
             ///   - accountType:
             ///   - archived:
             ///   - tracked:
+            ///   - currency:
             internal init(
                 _type: Components.Schemas.UpsertAccountIn._TypePayload,
                 id: Swift.String,
@@ -2443,7 +2449,8 @@ extension Components {
                 name: Swift.String? = nil,
                 accountType: Components.Schemas.AccountType,
                 archived: Swift.Bool,
-                tracked: Swift.Bool? = nil
+                tracked: Swift.Bool? = nil,
+                currency: Swift.String? = nil
             ) {
                 self._type = _type
                 self.id = id
@@ -2452,6 +2459,7 @@ extension Components {
                 self.accountType = accountType
                 self.archived = archived
                 self.tracked = tracked
+                self.currency = currency
             }
             internal enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -2461,6 +2469,7 @@ extension Components {
                 case accountType = "account_type"
                 case archived
                 case tracked
+                case currency
             }
         }
         /// The whole category, new or changed. Last writer wins.

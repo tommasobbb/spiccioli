@@ -32,6 +32,14 @@ def refresh_rates(session: Session, source: RateSource, today: dt.date) -> int:
     return _store(session, source.recent())
 
 
+def has_rates(session: Session, currency: str) -> bool:
+    """Whether the ECB publishes `currency`, as far as the stored days tell."""
+    if currency == EUR:
+        return True
+    published = select(ExchangeRate.date).where(ExchangeRate.currency == currency).exists()
+    return session.scalar(select(published)) is True
+
+
 def rates_for(
     session: Session, currencies: Collection[str], date_from: dt.date, date_to: dt.date
 ) -> Rates:

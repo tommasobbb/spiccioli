@@ -22,7 +22,8 @@ func typedCoffee(
 ) -> MovementBlock {
     try! MovementBlock.typed(
         account: account, date: try! CalendarDay(year: 2026, month: 11, day: day),
-        amount: eur(amount), counterparty: "Bar", kind: .expense, category: nil, now: now)
+        amount: eur(amount), baseCurrency: "EUR",
+        counterparty: "Bar", kind: .expense, category: nil, now: now)
 }
 
 /// The bank's row for the coffee, arriving a day later.
@@ -74,6 +75,23 @@ struct TypedMovementStoreTests {
 
         #expect(try store.pendingEditCount() == 1)
         #expect(try store.movementBlocks().first?.movement.amount == eur("-1.50"))
+    }
+
+    @Test func aForeignMovementWaitsForItsRateUntilTheServerAnswers() throws {
+        let store = try storeWithAccounts()
+        let dollars = try store.createAccount(name: "Dollari", type: .cash, currency: "USD")
+        let taxi = try MovementBlock.typed(
+            account: dollars, date: try CalendarDay(year: 2026, month: 11, day: 20),
+            amount: try Money(parsing: "-11.00", currency: "USD"), baseCurrency: "EUR",
+            counterparty: "Taxi", kind: .expense, category: nil)
+
+        try store.saveTypedMovement(taxi)
+
+        let shown = try #require(try store.movementBlocks().first { $0.id == taxi.id })
+        #expect(shown.movement.baseAmount == eur("0"))
+        #expect(shown.movement.isAwaitingRate)
+        #expect(try store.accounts().first { $0.id == dollars.id }?.currency == "USD")
+        #expect(try store.balances()[dollars.id] == (try Money(parsing: "-11", currency: "USD")))
     }
 
     @Test func classifyingATypedMovementTravelsWithItsFacts() throws {
@@ -156,7 +174,7 @@ struct ManualAccountStoreTests {
         try store.saveTypedMovement(typedCoffee("50", day: 18))
         #expect(try store.balances()[cashID] == eur("50"))
 
-        try store.countCash(accountID: cashID, counted: eur("42.50"))
+        try store.countCash(accountID: cashID, counted: eur("42.50"), baseCurrency: "EUR")
 
         #expect(try store.balances()[cashID] == eur("42.50"))
         let gap = try #require(
@@ -244,7 +262,7 @@ struct TypedMovementSyncTests {
         let engine = SyncEngine(store: phone, remote: server)
         try await engine.sync()
 
-        try phone.countCash(accountID: cashID, counted: eur("20"))
+        try phone.countCash(accountID: cashID, counted: eur("20"), baseCurrency: "EUR")
         try await engine.sync()
 
         #expect(await server.balanceCount() == 1)

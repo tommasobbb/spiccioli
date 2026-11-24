@@ -42,6 +42,8 @@ struct MovementDetailView: View {
                 }
                 if let base = movement.shownBaseAmount {
                     LabeledContent("Controvalore") { MoneyText(money: base) }
+                } else if movement.isAwaitingRate {
+                    LabeledContent("Controvalore", value: "In arrivo al prossimo aggiornamento")
                 }
                 LabeledContent(
                     "Data", value: movement.date.startOfDay().formatted(date: .long, time: .omitted)

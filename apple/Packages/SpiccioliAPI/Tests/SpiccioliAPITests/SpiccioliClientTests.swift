@@ -323,8 +323,8 @@ struct SpiccioliClientSyncTests {
             currency: "EUR", isTracked: false)
         let block = try MovementBlock.typed(
             account: cash, date: try CalendarDay(iso: "2026-11-20"),
-            amount: try Money(parsing: "-2.40", currency: "EUR"), counterparty: "Edicola",
-            kind: .expense, category: nil)
+            amount: try Money(parsing: "-2.40", currency: "EUR"), baseCurrency: "EUR",
+            counterparty: "Edicola", kind: .expense, category: nil)
         let snapshot = BalanceSnapshot(
             id: UUID(), accountID: cash.id, amount: try Money(parsing: "37.6", currency: "EUR"),
             type: .booked, observedAt: Date(timeIntervalSince1970: 1_700_000_000))
@@ -354,6 +354,7 @@ struct SpiccioliClientSyncTests {
         #expect(sent[0]["account_type"] as? String == "cash")
         #expect(sent[0]["name"] == nil)
         #expect(sent[0]["tracked"] as? Bool == false)
+        #expect(sent[0]["currency"] as? String == "EUR")
         #expect(sent[1]["date"] as? String == "2026-11-20")
         #expect(sent[1]["amount"] as? String == "-2.4")
         #expect(sent[1]["account_id"] as? String == cash.id.uuidString.lowercased())
@@ -386,7 +387,8 @@ struct SpiccioliClientSyncTests {
                 id: bank, connectionID: UUID(), name: "Conto", type: .current, feed: .bank,
                 currency: "EUR"),
             date: try CalendarDay(iso: "2026-11-20"),
-            amount: try Money(parsing: "-200", currency: "EUR"), counterparty: "ATM",
+            amount: try Money(parsing: "-200", currency: "EUR"), baseCurrency: "EUR",
+            counterparty: "ATM",
             kind: .transfer, category: nil)
         atm.splits[0].transferAccountID = cash.id
         let half = Transfers.half(of: atm, split: atm.splits[0], on: cash)
@@ -475,7 +477,8 @@ struct SpiccioliClientSyncTests {
             currency: "EUR")
         let survivor = try MovementBlock.typed(
             account: account, date: try CalendarDay(iso: "2026-11-20"),
-            amount: try Money(parsing: "-30.00", currency: "EUR"), counterparty: "Cena",
+            amount: try Money(parsing: "-30.00", currency: "EUR"), baseCurrency: "EUR",
+            counterparty: "Cena",
             kind: .expense, category: nil)
         var merged = survivor
         merged.movement = Movement(

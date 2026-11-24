@@ -366,7 +366,8 @@ extension Mutation {
                 .init(
                     _type: .upsertAccount, id: apiID(id), accountId: apiID(account.id),
                     name: account.name, accountType: mirrorKnown(account.type),
-                    archived: account.isArchived, tracked: account.isTracked))
+                    archived: account.isArchived, tracked: account.isTracked,
+                    currency: account.currency))
         case .upsertManualMovement(let id, let block, let base):
             .upsertManualMovement(
                 .init(

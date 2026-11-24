@@ -18,7 +18,8 @@ func typed(
     kind: SplitKind? = .expense
 ) -> MovementBlock {
     try! MovementBlock.typed(
-        account: account, date: day, amount: eur(amount), counterparty: "Bar", kind: kind,
+        account: account, date: day, amount: eur(amount), baseCurrency: "EUR", counterparty: "Bar",
+        kind: kind,
         category: nil)
 }
 
@@ -40,7 +41,8 @@ struct TypedMovementTests {
     @Test func zeroIsNotAMovement() {
         #expect(throws: ManualMovementError.zeroAmount) {
             try MovementBlock.typed(
-                account: cashAccount, date: day(20), amount: eur("0"), counterparty: nil,
+                account: cashAccount, date: day(20), amount: eur("0"), baseCurrency: "EUR",
+                counterparty: nil,
                 kind: nil, category: nil)
         }
     }
@@ -49,7 +51,8 @@ struct TypedMovementTests {
         let salary = category("Stipendio", kind: .income)
         #expect(throws: ManualMovementError.categoryDoesNotFitKind) {
             try MovementBlock.typed(
-                account: cashAccount, date: day(20), amount: eur("-5"), counterparty: nil,
+                account: cashAccount, date: day(20), amount: eur("-5"), baseCurrency: "EUR",
+                counterparty: nil,
                 kind: .expense, category: salary)
         }
     }
@@ -151,7 +154,8 @@ struct BalanceTests {
 struct CashCountTests {
     @Test func lessThanExpectedBecomesAnExpense() throws {
         let count = try CashCount(
-            account: cashAccount, counted: eur("30"), expected: eur("42.50"), today: day(21))
+            account: cashAccount, counted: eur("30"), expected: eur("42.50"), baseCurrency: "EUR",
+            today: day(21))
 
         #expect(count.snapshot.amount == eur("30"))
         let difference = try #require(count.difference)
@@ -162,7 +166,8 @@ struct CashCountTests {
 
     @Test func moreThanExpectedIsLeftToClassify() throws {
         let count = try CashCount(
-            account: cashAccount, counted: eur("50"), expected: eur("40"), today: day(21))
+            account: cashAccount, counted: eur("50"), expected: eur("40"), baseCurrency: "EUR",
+            today: day(21))
 
         #expect(count.difference?.movement.amount == eur("10"))
         #expect(count.difference?.splits.first?.kind == nil)
@@ -170,7 +175,8 @@ struct CashCountTests {
 
     @Test func anExactCountOnlyStoresTheBalance() throws {
         let count = try CashCount(
-            account: cashAccount, counted: eur("40"), expected: eur("40"), today: day(21))
+            account: cashAccount, counted: eur("40"), expected: eur("40"), baseCurrency: "EUR",
+            today: day(21))
 
         #expect(count.difference == nil)
     }
@@ -180,7 +186,7 @@ struct CashCountTests {
         let expected = Balances.balance(
             of: cashAccount, snapshots: [], movements: [earlier.movement])
         let count = try CashCount(
-            account: cashAccount, counted: eur("31"), expected: expected,
+            account: cashAccount, counted: eur("31"), expected: expected, baseCurrency: "EUR",
             now: day(21).startOfDay().addingTimeInterval(3600 * 20), today: day(21))
 
         let after = Balances.balance(
@@ -192,7 +198,9 @@ struct CashCountTests {
 
     @Test func onlyManualAccountsAreCounted() {
         #expect(throws: ManualMovementError.notEditable) {
-            try CashCount(account: bankAccount, counted: eur("1"), expected: nil, today: day(21))
+            try CashCount(
+                account: bankAccount, counted: eur("1"), expected: nil, baseCurrency: "EUR",
+                today: day(21))
         }
     }
 }
