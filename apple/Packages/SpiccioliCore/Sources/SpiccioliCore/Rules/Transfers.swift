@@ -4,6 +4,9 @@ import Foundation
 // may say which account the money went to. Toward a manual account (Cash, meal vouchers) no
 // source will ever tell the other half, so the Core generates it: the 200 € of a withdrawal
 // appear on Cash. The two halves point to each other (`transferWith`).
+// A wallet the bank feeds (PayPal) gets generated halves too, for money going to it only: PayPal
+// never reports the top-up of a payment made with a card (case 3), so the card's 30 € appear on
+// PayPal, next to the shop's −30 €.
 //
 // Generating is declarative: from the splits, `Transfers` works out which halves should exist
 // and compares them with the generated ones there are. Every device gets the same answer, so it
@@ -39,7 +42,7 @@ public enum Transfers {
     public static func half(of block: MovementBlock, split: Split, on account: Account)
         -> MovementBlock
     {
-        let id = UUID.derived(from: split.id, purpose: "transfer-half")
+        let id = halfID(of: split)
         let source = block.movement
         let amount = -split.amount
         // The opposite of the split's share of the source's value, rounded as the server does:
@@ -61,14 +64,19 @@ public enum Transfers {
             splits: [back], splitsVersion: 0)
     }
 
-    /// The halves that should exist for `blocks`, by id: one for each transfer split toward a
-    /// manual account in the movement's currency. Generated halves never generate halves.
+    /// The id of the half `split` generates.
+    static func halfID(of split: Split) -> UUID {
+        UUID.derived(from: split.id, purpose: "transfer-half")
+    }
+
+    /// The halves that should exist for `blocks`, by id: one for each transfer split toward an
+    /// account that takes generated halves (`generates`). Generated halves never generate halves.
     public static func halves(for blocks: [MovementBlock], accounts: [Account]) -> [UUID:
         MovementBlock]
     {
-        let manual = Dictionary(
-            accounts.filter(\.isManual).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
-        )
+        let targets = Dictionary(
+            accounts.filter(\.takesGeneratedHalves).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
         var halves: [UUID: MovementBlock] = [:]
         for block in blocks
         where block.movement.mergedInto == nil && block.movement.origin != .generated {
@@ -76,14 +84,28 @@ public enum Transfers {
                 continue
             }
             for split in block.splits where split.kind == .transfer && split.amount.amount != 0 {
-                guard let target = split.transferAccountID, let account = manual[target],
-                    account.currency == split.amount.currency
+                guard let target = split.transferAccountID, let account = targets[target],
+                    generates(split, of: block, on: account)
                 else { continue }
                 let half = half(of: block, split: split, on: account)
                 halves[half.id] = half
             }
         }
         return halves
+    }
+
+    /// On a manual account: a split in its currency. On a fed wallet: only money leaving toward
+    /// it, in the base currency (a wallet has no currency of its own, PayPal's is `XXX`), and only
+    /// while the movement is not linked to a half a source sent: a top-up from the bank arrives
+    /// on both sides, and is linked by the transfer suggestion.
+    private static func generates(_ split: Split, of block: MovementBlock, on account: Account)
+        -> Bool
+    {
+        guard account.isFedWallet else { return account.currency == split.amount.currency }
+        let linked = block.movement.transferWith
+        return split.amount.isNegative
+            && split.amount.currency == block.movement.baseAmount.currency
+            && (linked == nil || linked == halfID(of: split))
     }
 
     /// The edits that make the generated halves in `blocks` match the transfer splits: new
