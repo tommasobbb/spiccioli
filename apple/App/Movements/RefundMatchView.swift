@@ -58,7 +58,7 @@ struct RefundMatchView: View {
         let candidates = model.refundCandidates(for: block, splitID: split.id)
         let open = candidates.filter(\.isOpen)
         let recent = candidates.filter { !$0.isOpen }
-        let matched = allocations?.reduce(Decimal.zero) { $0 + $1.amount.amount }
+        let rest = allocations.flatMap { try? Advances.unmatched(of: refund, after: $0) }
         Form {
             if let message = model.message {
                 Text(message).font(.footnote).foregroundStyle(.orange)
@@ -66,8 +66,7 @@ struct RefundMatchView: View {
             Section {
                 LabeledContent("Rimborso") { MoneyText(money: refund) }
                 LabeledContent("Non abbinato") {
-                    if let matched {
-                        let rest = try! Money(refund.amount - matched, currency: refund.currency)
+                    if let rest {
                         MoneyText(money: rest).foregroundStyle(rest.amount < 0 ? .red : .primary)
                     } else {
                         Text("Importo non valido").foregroundStyle(.orange)
