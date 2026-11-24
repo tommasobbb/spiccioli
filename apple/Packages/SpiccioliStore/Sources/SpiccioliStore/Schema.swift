@@ -221,6 +221,19 @@ enum Schema {
                 t.add(column: "tracked", .boolean).notNull().defaults(to: true)
             }
         }
+        // Events (a trip, a project) and the event an expense or a refund belongs to.
+        migrator.registerMigration("v12") { db in
+            try db.create(table: "events") { t in
+                t.primaryKey("id", .blob)
+                t.column("name", .text).notNull()
+                t.column("start_date", .text)
+                t.column("end_date", .text)
+                t.column("archived_at", .datetime)
+            }
+            try db.alter(table: "splits") { t in
+                t.add(column: "event_id", .blob)
+            }
+        }
         return migrator
     }
 }

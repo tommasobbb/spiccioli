@@ -23,14 +23,16 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           read from the rules above, nothing stored). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
-                          own. People are synced on their own (`upsertPerson`).
+                          own. People are synced on their own (`upsertPerson`), events too
+                          (`upsertEvent`): a split's `eventID`, only on an expense or a refund;
+                          Events counts an event's total (my share) with the summary's Tally.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,
                           allocations rows of `refund_allocations`, debtors of `advance_debtors`
                           (both deleted with their split); `people` holds the names.
-                          An outbox row targets a movement, a category, a person, a rule, an
-                          account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
+                          An outbox row targets a movement, a category, a person, an event, a
+                          rule, an account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
                           runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.

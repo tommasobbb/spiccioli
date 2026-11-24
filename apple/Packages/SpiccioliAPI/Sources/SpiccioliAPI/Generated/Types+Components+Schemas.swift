@@ -297,6 +297,8 @@ extension Components {
             internal var categories: [Components.Schemas.SyncedCategory]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/people`.
             internal var people: [Components.Schemas.SyncedPerson]
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/events`.
+            internal var events: [Components.Schemas.SyncedEvent]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/rules`.
             internal var rules: [Components.Schemas.SyncedRule]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/dismissed_suggestions`.
@@ -313,6 +315,7 @@ extension Components {
             ///   - balances:
             ///   - categories:
             ///   - people:
+            ///   - events:
             ///   - rules:
             ///   - dismissedSuggestions:
             ///   - movements:
@@ -324,6 +327,7 @@ extension Components {
                 balances: [Components.Schemas.SyncedBalance],
                 categories: [Components.Schemas.SyncedCategory],
                 people: [Components.Schemas.SyncedPerson],
+                events: [Components.Schemas.SyncedEvent],
                 rules: [Components.Schemas.SyncedRule],
                 dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion],
                 movements: [Components.Schemas.SyncedMovement]
@@ -335,6 +339,7 @@ extension Components {
                 self.balances = balances
                 self.categories = categories
                 self.people = people
+                self.events = events
                 self.rules = rules
                 self.dismissedSuggestions = dismissedSuggestions
                 self.movements = movements
@@ -347,6 +352,7 @@ extension Components {
                 case balances
                 case categories
                 case people
+                case events
                 case rules
                 case dismissedSuggestions = "dismissed_suggestions"
                 case movements
@@ -907,6 +913,8 @@ extension Components {
                 case upsertAccount(Components.Schemas.UpsertAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertCategoryIn`.
                 case upsertCategory(Components.Schemas.UpsertCategoryIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertEventIn`.
+                case upsertEvent(Components.Schemas.UpsertEventIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertGeneratedMovementIn`.
                 case upsertGeneratedMovement(Components.Schemas.UpsertGeneratedMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UpsertManualMovementIn`.
@@ -951,6 +959,8 @@ extension Components {
                         self = .upsertAccount(try .init(from: decoder))
                     case "upsert_category":
                         self = .upsertCategory(try .init(from: decoder))
+                    case "upsert_event":
+                        self = .upsertEvent(try .init(from: decoder))
                     case "upsert_generated_movement":
                         self = .upsertGeneratedMovement(try .init(from: decoder))
                     case "upsert_manual_movement":
@@ -994,6 +1004,8 @@ extension Components {
                     case let .upsertAccount(value):
                         try value.encode(to: encoder)
                     case let .upsertCategory(value):
+                        try value.encode(to: encoder)
+                    case let .upsertEvent(value):
                         try value.encode(to: encoder)
                     case let .upsertGeneratedMovement(value):
                         try value.encode(to: encoder)
@@ -1068,6 +1080,9 @@ extension Components {
             case allocationsExceedRefund = "allocations_exceed_refund"
             case personNotOnRefund = "person_not_on_refund"
             case personNotFound = "person_not_found"
+            case eventNotFound = "event_not_found"
+            case eventNotOnThisKind = "event_not_on_this_kind"
+            case invalidDates = "invalid_dates"
             case allocationTargetNotExpense = "allocation_target_not_expense"
             case tooDeep = "too_deep"
             case kindChanged = "kind_changed"
@@ -1235,6 +1250,8 @@ extension Components {
             internal var allocations: [Components.Schemas.AllocationIn]?
             /// - Remark: Generated from `#/components/schemas/SplitIn/person_id`.
             internal var personId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/event_id`.
+            internal var eventId: Swift.String?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -1247,6 +1264,7 @@ extension Components {
             ///   - advance:
             ///   - allocations:
             ///   - personId:
+            ///   - eventId:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1256,7 +1274,8 @@ extension Components {
                 transferAccountId: Swift.String? = nil,
                 advance: Components.Schemas.AdvanceIn? = nil,
                 allocations: [Components.Schemas.AllocationIn]? = nil,
-                personId: Swift.String? = nil
+                personId: Swift.String? = nil,
+                eventId: Swift.String? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1267,6 +1286,7 @@ extension Components {
                 self.advance = advance
                 self.allocations = allocations
                 self.personId = personId
+                self.eventId = eventId
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1278,6 +1298,7 @@ extension Components {
                 case advance
                 case allocations
                 case personId = "person_id"
+                case eventId = "event_id"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1788,6 +1809,61 @@ extension Components {
                 case deletedAt = "deleted_at"
             }
         }
+        /// A trip or a project that expenses and refunds belong to. Archived, never deleted.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedEvent`.
+        internal struct SyncedEvent: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/start_date`.
+            internal var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/end_date`.
+            internal var endDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/archived_at`.
+            internal var archivedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/version`.
+            internal var version: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/SyncedEvent/deleted_at`.
+            internal var deletedAt: Foundation.Date?
+            /// Creates a new `SyncedEvent`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - startDate:
+            ///   - endDate:
+            ///   - archivedAt:
+            ///   - version:
+            ///   - deletedAt:
+            internal init(
+                id: Swift.String,
+                name: Swift.String,
+                startDate: Swift.String? = nil,
+                endDate: Swift.String? = nil,
+                archivedAt: Foundation.Date? = nil,
+                version: Swift.Int,
+                deletedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.startDate = startDate
+                self.endDate = endDate
+                self.archivedAt = archivedAt
+                self.version = version
+                self.deletedAt = deletedAt
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case startDate = "start_date"
+                case endDate = "end_date"
+                case archivedAt = "archived_at"
+                case version
+                case deletedAt = "deleted_at"
+            }
+        }
         /// On a movement another one was merged into: which one, and what I had typed.
         ///
         /// - Remark: Generated from `#/components/schemas/SyncedMerge`.
@@ -2164,6 +2240,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/person_id`.
             internal var personId: Swift.String?
+            /// Only on an expense or a refund: its event.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/event_id`.
+            internal var eventId: Swift.String?
             /// Only on a refund: the expenses it pays back.
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/allocations`.
@@ -2180,6 +2260,7 @@ extension Components {
             ///   - transferAccountId: Only for a transfer: the other account.
             ///   - advance: Only on an expense I paid for others too.
             ///   - personId: Only on a refund: who sent it.
+            ///   - eventId: Only on an expense or a refund: its event.
             ///   - allocations: Only on a refund: the expenses it pays back.
             internal init(
                 id: Swift.String,
@@ -2191,6 +2272,7 @@ extension Components {
                 transferAccountId: Swift.String? = nil,
                 advance: Components.Schemas.SyncedAdvance? = nil,
                 personId: Swift.String? = nil,
+                eventId: Swift.String? = nil,
                 allocations: [Components.Schemas.SyncedAllocation]
             ) {
                 self.id = id
@@ -2202,6 +2284,7 @@ extension Components {
                 self.transferAccountId = transferAccountId
                 self.advance = advance
                 self.personId = personId
+                self.eventId = eventId
                 self.allocations = allocations
             }
             internal enum CodingKeys: String, CodingKey {
@@ -2214,6 +2297,7 @@ extension Components {
                 case transferAccountId = "transfer_account_id"
                 case advance
                 case personId = "person_id"
+                case eventId = "event_id"
                 case allocations
             }
         }
@@ -2440,6 +2524,65 @@ extension Components {
                 case kind
                 case name
                 case position
+                case archived
+            }
+        }
+        /// The whole event, new or changed. Last writer wins. Archived, never deleted.
+        ///
+        /// - Remark: Generated from `#/components/schemas/UpsertEventIn`.
+        internal struct UpsertEventIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case upsertEvent = "upsert_event"
+            }
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/type`.
+            internal var _type: Components.Schemas.UpsertEventIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/event_id`.
+            internal var eventId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/name`.
+            internal var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/start_date`.
+            internal var startDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/end_date`.
+            internal var endDate: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertEventIn/archived`.
+            internal var archived: Swift.Bool
+            /// Creates a new `UpsertEventIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - eventId:
+            ///   - name:
+            ///   - startDate:
+            ///   - endDate:
+            ///   - archived:
+            internal init(
+                _type: Components.Schemas.UpsertEventIn._TypePayload,
+                id: Swift.String,
+                eventId: Swift.String,
+                name: Swift.String,
+                startDate: Swift.String? = nil,
+                endDate: Swift.String? = nil,
+                archived: Swift.Bool
+            ) {
+                self._type = _type
+                self.id = id
+                self.eventId = eventId
+                self.name = name
+                self.startDate = startDate
+                self.endDate = endDate
+                self.archived = archived
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case eventId = "event_id"
+                case name
+                case startDate = "start_date"
+                case endDate = "end_date"
                 case archived
             }
         }

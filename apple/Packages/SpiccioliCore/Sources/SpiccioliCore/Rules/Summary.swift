@@ -38,35 +38,22 @@ public enum Summary {
         of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> SpendingSummary {
-        var spent: [UUID?: [UUID?: Decimal]] = [:]  // root → leaf → spent
         var cash: Decimal = 0
-        var income: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
-        var isProvisional = false
-        let advances = Advances(blocks)
-        for block in counted(blocks, during: days) {
+        let advances = Advances(blocks)  // a refund of a counted expense may be in another month
+        let blocks = counted(blocks, during: days)
+        let tally = Tally(of: blocks, advances: advances, categories: categories) {
+            block, split in
+            !(split.kind == .expense && untrackedCash.contains(block.movement.accountID))
+        }
+        var income = tally.income
+        for block in blocks {
             let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
             var toClassify = false
             for split in block.splits {
                 let base = Advances.baseAmount(of: split, in: block.movement)
-                let leaf = split.categoryID
                 switch split.kind {
-                case .expense:
-                    guard !onUntrackedCash else { continue }
-                    let share = advances.myShare(of: split, in: block.movement)
-                    if share > 0 {
-                        income += share
-                    } else {
-                        spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -=
-                            share
-                    }
-                    isProvisional = isProvisional || Advances.isProvisional(split)
-                case .refund:
-                    let unmatched = base - advances.matched(split)
-                    guard unmatched != 0 else { continue }
-                    spent[root(of: leaf, in: categories), default: [:]][leaf, default: 0] -=
-                        unmatched
                 case .income:
                     income += base
                 case .transfer:
@@ -75,25 +62,19 @@ public enum Summary {
                     guard !onUntrackedCash else { continue }
                     toClassify = true
                     if base < 0 { unclassified -= base }
+                case .expense, .refund:
+                    continue  // in the tally
                 }
             }
             if toClassify { unclassifiedMovements += 1 }
         }
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
-        let expenses = spent.map { root, leaves in
-            let children = leaves.filter { $0.key != root }.map {
-                CategoryTotal(categoryID: $0.key, amount: money($0.value), children: [])
-            }
-            return CategoryTotal(
-                categoryID: root, amount: money(leaves.values.reduce(0, +)),
-                children: sorted(children, in: categories))
-        }
-        let totalExpenses = spent.values.flatMap(\.values).reduce(0, +) + cash
+        let totalExpenses = tally.spentTotal + cash
         return SpendingSummary(
-            days: days, expenses: sorted(expenses, in: categories), cash: money(cash),
+            days: days, expenses: tally.expenses(baseCurrency: baseCurrency), cash: money(cash),
             totalExpenses: money(totalExpenses), totalIncome: money(income),
             net: money(income - totalExpenses), unclassified: money(unclassified),
-            unclassifiedMovements: unclassifiedMovements, isProvisional: isProvisional)
+            unclassifiedMovements: unclassifiedMovements, isProvisional: tally.isProvisional)
     }
 
     /// The movements behind one line of the summary: those with spending or refunds in
@@ -104,40 +85,15 @@ public enum Summary {
         of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> [SummaryLine] {
-        let advances = Advances(blocks)
-        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
-        let lines = counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
-            let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
-            var spent: Decimal = 0
-            var paid: Decimal = 0
-            var isProvisional = false
-            var counts = false
-            for split in block.splits
-            where split.categoryID == categoryID
-                || (categoryID != nil && root(of: split.categoryID, in: categories) == categoryID)
-            {
-                let base = Advances.baseAmount(of: split, in: block.movement)
-                switch split.kind {
-                case .expense:
-                    guard !onUntrackedCash else { continue }
-                    spent -= min(0, advances.myShare(of: split, in: block.movement))
-                    isProvisional = isProvisional || Advances.isProvisional(split)
-                case .refund:
-                    let unmatched = base - advances.matched(split)
-                    guard unmatched != 0 else { continue }
-                    spent -= unmatched
-                case .income, .transfer, nil:
-                    continue
-                }
-                paid -= base
-                counts = true
-            }
-            guard counts else { return nil }
-            return SummaryLine(
-                block: block, amount: money(spent), paid: money(paid),
-                isProvisional: isProvisional)
+        let tally = Tally(
+            of: counted(blocks, during: month.days), advances: Advances(blocks),
+            categories: categories
+        ) { block, split in
+            (split.categoryID == categoryID
+                || (categoryID != nil && root(of: split.categoryID, in: categories) == categoryID))
+                && !(split.kind == .expense && untrackedCash.contains(block.movement.accountID))
         }
-        return newestFirst(lines)
+        return tally.lines(baseCurrency: baseCurrency)
     }
 
     /// The movements behind the "Contanti" line: withdrawals into cash I don't follow (and
@@ -165,7 +121,7 @@ public enum Summary {
         return untrackedCash.contains(to)
     }
 
-    private static func newestFirst(_ lines: [SummaryLine]) -> [SummaryLine] {
+    static func newestFirst(_ lines: [SummaryLine]) -> [SummaryLine] {
         lines.sorted {
             ($0.block.movement.date, $0.block.id.uuidString) > (
                 $1.block.movement.date, $1.block.id.uuidString
@@ -173,7 +129,7 @@ public enum Summary {
         }
     }
 
-    private static func counted(_ blocks: [MovementBlock], during days: ClosedRange<CalendarDay>)
+    static func counted(_ blocks: [MovementBlock], during days: ClosedRange<CalendarDay>)
         -> [MovementBlock]
     {
         blocks.filter { $0.movement.mergedInto == nil && days.contains($0.movement.date) }
@@ -181,7 +137,7 @@ public enum Summary {
 
     /// The top-level category a category adds up into. A category the tree does not know yet
     /// (not synced) stands on its own.
-    private static func root(of categoryID: UUID?, in categories: CategoryTree) -> UUID? {
+    static func root(of categoryID: UUID?, in categories: CategoryTree) -> UUID? {
         guard let categoryID, let parentID = categories[categoryID]?.parentID else {
             return categoryID
         }
@@ -189,7 +145,7 @@ public enum Summary {
     }
 
     /// Largest spending first; ties in the order of the category tree, "no category" last.
-    private static func sorted(_ totals: [CategoryTotal], in categories: CategoryTree)
+    static func sorted(_ totals: [CategoryTotal], in categories: CategoryTree)
         -> [CategoryTotal]
     {
         let order = Dictionary(
@@ -199,6 +155,93 @@ public enum Summary {
             $0.amount.amount != $1.amount.amount
                 ? $0.amount.amount > $1.amount.amount : rank($0) < rank($1)
         }
+    }
+}
+
+/// My share of expenses and refunds (rule 5), the accounting `Summary` and `Events` share:
+/// - an expense counts my share: a 100 € dinner divided by 4 counts 25 €; if more came back than
+///   I paid, the excess is `income`. An open "I don't know yet" makes it provisional;
+/// - a refund counts only the part not matched to expenses: the matched part already lowered
+///   their share. That is why `advances` must see every block, not only the counted ones: a
+///   refund matched to a counted expense may be anywhere.
+/// Other kinds are left to the caller. `includes` says which splits count (a run of days, a
+/// category, an event).
+struct Tally {
+    /// Top-level category → category → spent (positive when money went out).
+    private(set) var spent: [UUID?: [UUID?: Decimal]] = [:]
+    /// Expenses where more came back than I paid.
+    private(set) var income: Decimal = 0
+    private(set) var isProvisional = false
+    private var counted:
+        [(block: MovementBlock, spent: Decimal, paid: Decimal, provisional: Bool)] =
+            []
+    private let categories: CategoryTree
+
+    init(
+        of blocks: [MovementBlock], advances: Advances, categories: CategoryTree,
+        includes: (MovementBlock, Split) -> Bool
+    ) {
+        self.categories = categories
+        for block in blocks {
+            var spentHere: Decimal = 0
+            var paid: Decimal = 0
+            var provisional = false
+            var counts = false
+            for split in block.splits where includes(block, split) {
+                let base = Advances.baseAmount(of: split, in: block.movement)
+                let leaf = split.categoryID
+                let root = Summary.root(of: leaf, in: categories)
+                switch split.kind {
+                case .expense:
+                    let share = advances.myShare(of: split, in: block.movement)
+                    if share > 0 {
+                        income += share
+                    } else {
+                        spent[root, default: [:]][leaf, default: 0] -= share
+                    }
+                    spentHere -= min(0, share)
+                    provisional = provisional || Advances.isProvisional(split)
+                case .refund:
+                    let unmatched = base - advances.matched(split)
+                    guard unmatched != 0 else { continue }
+                    spent[root, default: [:]][leaf, default: 0] -= unmatched
+                    spentHere -= unmatched
+                case .income, .transfer, nil:
+                    continue
+                }
+                paid -= base
+                counts = true
+            }
+            isProvisional = isProvisional || provisional
+            if counts { counted.append((block, spentHere, paid, provisional)) }
+        }
+    }
+
+    var spentTotal: Decimal { spent.values.flatMap(\.values).reduce(0, +) }
+
+    /// One per top-level category, largest first, each with its subcategories.
+    func expenses(baseCurrency: String) -> [CategoryTotal] {
+        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
+        let totals = spent.map { root, leaves in
+            let children = leaves.filter { $0.key != root }.map {
+                CategoryTotal(categoryID: $0.key, amount: money($0.value), children: [])
+            }
+            return CategoryTotal(
+                categoryID: root, amount: money(leaves.values.reduce(0, +)),
+                children: Summary.sorted(children, in: categories))
+        }
+        return Summary.sorted(totals, in: categories)
+    }
+
+    /// The movements that count, each with how much (my share) and how much it was. Newest first.
+    func lines(baseCurrency: String) -> [SummaryLine] {
+        let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
+        return Summary.newestFirst(
+            counted.map {
+                SummaryLine(
+                    block: $0.block, amount: money($0.spent), paid: money($0.paid),
+                    isProvisional: $0.provisional)
+            })
     }
 }
 

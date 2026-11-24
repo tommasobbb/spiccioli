@@ -486,3 +486,58 @@ def test_a_person_goes_up_and_comes_back(client: TestClient) -> None:
     assert [r["outcome"] for r in pushed["results"]] == ["applied"]
     [person] = client.get("/v1/changes").json()["people"]
     assert (person["id"], person["name"], person["deleted_at"]) == (person_id, "Marco", None)
+
+
+def test_an_event_goes_up_and_comes_back_on_its_expense(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    event_id = str(uuid7())
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_event",
+                    "id": str(uuid7()),
+                    "event_id": event_id,
+                    "name": "Amsterdam",
+                    "start_date": "2026-05-01",
+                    "archived": False,
+                },
+                {
+                    "type": "upsert_manual_movement",
+                    "id": str(uuid7()),
+                    "movement_id": str(uuid7()),
+                    "account_id": cash["id"],
+                    "date": "2026-05-02",
+                    "amount": "-40.00",
+                    "description": "Cena",
+                    "base_splits_version": 0,
+                    "splits": [
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-40.00",
+                            "kind": "expense",
+                            "classified_by": "user",
+                            "event_id": event_id,
+                        }
+                    ],
+                },
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied", "applied"]
+    changes = client.get("/v1/changes").json()
+    [event] = changes["events"]
+    assert event == {
+        "id": event_id,
+        "name": "Amsterdam",
+        "start_date": "2026-05-01",
+        "end_date": None,
+        "archived_at": None,
+        "version": event["version"],
+        "deleted_at": None,
+    }
+    [movement] = changes["movements"]
+    assert movement["splits"][0]["event_id"] == event_id

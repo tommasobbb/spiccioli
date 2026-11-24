@@ -46,6 +46,7 @@ from spiccioli.domain.movement import (
 )
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
+from spiccioli.services.events import live_event_ids, upsert_event
 from spiccioli.services.merge import merge_movements, unmerge_facts, unmerged_amount
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
@@ -67,6 +68,7 @@ from spiccioli.services.mutations import (
     UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
+    UpsertEvent,
     UpsertGeneratedMovement,
     UpsertManualMovement,
     UpsertPerson,
@@ -100,6 +102,8 @@ class _Batch:
                 return self._upsert_category(mutation)
             case UpsertPerson():
                 return upsert_person(self.session, self.user, mutation)
+            case UpsertEvent():
+                return upsert_event(self.session, self.user, mutation, now=self.now)
             case UpsertRule():
                 return upsert_rule(self.session, self.user, mutation, now=self.now)
             case DeleteRule():
@@ -171,8 +175,9 @@ class _Batch:
         cannot: built on a block that changed since (conflict), or not adding up to `amount`,
         or pointing to splits of another movement, to categories or accounts that are gone, or
         with an advance that is not on an expense or makes no sense, or matching a refund to
-        something that is not an expense of mine, or naming people that are not mine, or to the
-        wrong transfer accounts (rejected).
+        something that is not an expense of mine, or naming people or events that are not mine,
+        or an event on something that is not an expense or a refund, or to the wrong transfer
+        accounts (rejected).
         `base_ratio` turns an amount of the movement into the base currency, where allocations
         are."""
         if movement_id not in self.base_versions:
@@ -204,6 +209,11 @@ class _Batch:
         }
         if live_person_ids(self.session, self.user, people) != people:
             return Outcome.REJECTED, Rejection.PERSON_NOT_FOUND
+        if any(d.event_id is not None and d.kind not in _EVENT_KINDS for d in drafts):
+            return Outcome.REJECTED, Rejection.EVENT_NOT_ON_THIS_KIND
+        events = {d.event_id for d in drafts if d.event_id is not None}
+        if live_event_ids(self.session, self.user, events) != events:
+            return Outcome.REJECTED, Rejection.EVENT_NOT_FOUND
         targets_paid_back = {a.expense_split_id for d in drafts for a in d.allocations}
         if not self._live_expenses(targets_paid_back):
             return Outcome.REJECTED, Rejection.ALLOCATION_TARGET_NOT_EXPENSE
@@ -237,6 +247,7 @@ class _Batch:
             split.category_id = draft.category_id
             split.transfer_account_id = draft.transfer_account_id
             split.person_id = draft.person_id
+            split.event_id = draft.event_id
             _write_advance(split, draft.advance)
             self._write_debtors(split, draft.advance.debtors if draft.advance else ())
             self._write_allocations(split, draft.allocations)
@@ -561,6 +572,10 @@ class _Batch:
         )
 
 
+# What an event counts: what I spent and what came back of it, never a transfer or an income.
+_EVENT_KINDS = frozenset({SplitKind.EXPENSE, SplitKind.REFUND})
+
+
 def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
     def key(split: Split | SplitDraft) -> tuple[object, ...]:
         return (
@@ -571,6 +586,7 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.category_id,
             split.transfer_account_id,
             split.person_id,
+            split.event_id,
             _advance(split) if isinstance(split, Split) else split.advance,
             _allocations(split) if isinstance(split, Split) else frozenset(split.allocations),
         )

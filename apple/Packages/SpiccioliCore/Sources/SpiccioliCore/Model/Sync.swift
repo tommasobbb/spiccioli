@@ -44,6 +44,7 @@ public struct ChangePage: Hashable, Sendable {
     public let balances: [Synced<BalanceSnapshot>]
     public let categories: [Synced<Category>]
     public let people: [Synced<Person>]
+    public let events: [Synced<Event>]
     public let rules: [Synced<Rule>]
     public let dismissedSuggestions: [Synced<DismissedSuggestion>]
     public let movements: [Synced<MovementBlock>]
@@ -52,7 +53,7 @@ public struct ChangePage: Hashable, Sendable {
         until: Int64, hasMore: Bool, connections: [Synced<Connection>] = [],
         accounts: [Synced<Account>] = [], balances: [Synced<BalanceSnapshot>] = [],
         categories: [Synced<Category>] = [], people: [Synced<Person>] = [],
-        rules: [Synced<Rule>] = [],
+        events: [Synced<Event>] = [], rules: [Synced<Rule>] = [],
         dismissedSuggestions: [Synced<DismissedSuggestion>] = [],
         movements: [Synced<MovementBlock>] = []
     ) {
@@ -63,6 +64,7 @@ public struct ChangePage: Hashable, Sendable {
         self.balances = balances
         self.categories = categories
         self.people = people
+        self.events = events
         self.rules = rules
         self.dismissedSuggestions = dismissedSuggestions
         self.movements = movements
@@ -80,6 +82,8 @@ public enum Mutation: Hashable, Sendable {
     case upsertCategory(id: UUID, category: Category)
     /// A person, new or renamed. Last writer wins.
     case upsertPerson(id: UUID, person: Person)
+    /// The whole event, new or changed (archived, never deleted). Last writer wins.
+    case upsertEvent(id: UUID, event: Event)
     /// The whole rule, new or changed. Last writer wins.
     case upsertRule(id: UUID, rule: Rule)
     case deleteRule(id: UUID, ruleID: UUID)
@@ -116,6 +120,7 @@ public enum Mutation: Hashable, Sendable {
         case movement(UUID)
         case category(UUID)
         case person(UUID)
+        case event(UUID)
         case rule(UUID)
         case account(UUID)
         case balance(UUID)
@@ -125,8 +130,8 @@ public enum Mutation: Hashable, Sendable {
     public var id: UUID {
         switch self {
         case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
-            .upsertCategory(let id, _), .upsertPerson(let id, _), .upsertRule(let id, _),
-            .deleteRule(let id, _),
+            .upsertCategory(let id, _), .upsertPerson(let id, _), .upsertEvent(let id, _),
+            .upsertRule(let id, _), .deleteRule(let id, _),
             .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
@@ -154,6 +159,8 @@ public enum Mutation: Hashable, Sendable {
             .category(category.id)
         case .upsertPerson(_, let person):
             .person(person.id)
+        case .upsertEvent(_, let event):
+            .event(event.id)
         case .upsertRule(_, let rule):
             .rule(rule.id)
         case .deleteRule(_, let ruleID):

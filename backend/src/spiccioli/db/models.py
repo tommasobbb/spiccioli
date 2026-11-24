@@ -230,12 +230,33 @@ class Person(SyncedMixin, Base):
     name: Mapped[str] = mapped_column(String(100))
 
 
+class Event(SyncedMixin, Base):
+    """A trip or a project (Amsterdam, the new kitchen) that pieces of spending belong to.
+    The device creates it; the dates are optional and only shown. Archived, never deleted:
+    splits keep it, and the server never rewrites a split to take it off."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        Index("ix_events_user_id_version", "user_id", "version"),
+        CheckConstraint(
+            "start_date IS NULL OR end_date IS NULL OR end_date >= start_date",
+            name="dates_in_order",
+        ),
+    )
+
+    name: Mapped[str] = mapped_column(String(100))
+    start_date: Mapped[dt.date | None] = mapped_column(Date)
+    end_date: Mapped[dt.date | None] = mapped_column(Date)
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Split(SyncedMixin, Base):
-    """What a piece of a movement means to me. Event... come with features.
+    """What a piece of a movement means to me.
 
     An expense I paid for others too carries an advance (domain/advances.py): the four
     `advance_*` columns, all null without one, and who owes me (`debtors`). A refund may say
-    who sent it (`person_id`).
+    who sent it (`person_id`). An expense or a refund may belong to an event (`event_id`):
+    its total counts my share.
     """
 
     __tablename__ = "splits"
@@ -257,6 +278,10 @@ class Split(SyncedMixin, Base):
             name="advance_closed_on_with_advance",
         ),
         CheckConstraint("person_id IS NULL OR kind = 'refund'", name="person_only_on_refund"),
+        CheckConstraint(
+            "event_id IS NULL OR kind IN ('expense', 'refund')",
+            name="event_only_on_expense_or_refund",
+        ),
     )
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
@@ -276,6 +301,7 @@ class Split(SyncedMixin, Base):
     advance_my_part: Mapped[Decimal | None] = mapped_column(AMOUNT)  # base currency, positive
     advance_closed_on: Mapped[dt.date | None] = mapped_column(Date)  # closed by hand
     person_id: Mapped[UUID | None] = mapped_column(ForeignKey("people.id"), index=True)  # refunds
+    event_id: Mapped[UUID | None] = mapped_column(ForeignKey("events.id"), index=True)
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
     # On a refund: the expenses it pays back. Deleted ones too (filter on `deleted_at`).

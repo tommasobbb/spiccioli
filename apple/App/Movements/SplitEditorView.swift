@@ -10,6 +10,8 @@ struct PieceDraft: Identifiable, Equatable {
     var kind: SplitKind? = .expense
     var categoryID: UUID?
     var transferAccountID: UUID?
+    /// Only on an expense or a refund: the trip or project it belongs to.
+    var eventID: UUID?
     /// Not edited here: kept as they were (the Core drops them if the kind no longer fits).
     var advance: Advance?
     var allocations: [RefundAllocation] = []
@@ -25,6 +27,7 @@ struct PieceDraft: Identifiable, Equatable {
         kind = split.kind
         categoryID = split.categoryID
         transferAccountID = split.transferAccountID
+        eventID = split.eventID
         advance = split.advance
         allocations = split.allocations
     }
@@ -59,7 +62,8 @@ struct SplitsDraft: Identifiable, Equatable {
                 Split(
                     id: piece.id, amount: amount, kind: piece.kind, classifiedBy: .user,
                     categoryID: piece.categoryID, transferAccountID: piece.transferAccountID,
-                    advance: piece.advance, allocations: piece.allocations))
+                    advance: piece.advance, allocations: piece.allocations,
+                    eventID: piece.eventID))
         }
         return splits
     }
@@ -73,6 +77,9 @@ struct SplitEditorView: View {
     let accounts: AccountsModel
     let block: MovementBlock
     @State var draft: SplitsDraft
+    /// From the app's root (`.environment`): every screen that opens this editor is spared
+    /// passing it along.
+    @Environment(EventsModel.self) private var events
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -141,6 +148,7 @@ struct SplitEditorView: View {
                 piece.wrappedValue.categoryID = nil
             }
             if kind != .transfer { piece.wrappedValue.transferAccountID = nil }
+            if kind != .expense && kind != .refund { piece.wrappedValue.eventID = nil }
         }
         if piece.wrappedValue.kind == .transfer {
             Picker(
@@ -164,6 +172,17 @@ struct SplitEditorView: View {
                     "Categoria",
                     value: categories.category(id: piece.wrappedValue.categoryID)?.displayName
                         ?? "Nessuna")
+            }
+        }
+        if piece.wrappedValue.kind == .expense || piece.wrappedValue.kind == .refund {
+            NavigationLink {
+                EventPicker(model: events, selected: piece.wrappedValue.eventID) {
+                    piece.wrappedValue.eventID = $0?.id
+                }
+            } label: {
+                LabeledContent(
+                    "Evento", value: events.event(id: piece.wrappedValue.eventID)?.name ?? "Nessuno"
+                )
             }
         }
     }

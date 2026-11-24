@@ -178,11 +178,13 @@ public struct Split: Identifiable, Hashable, Sendable {
     public var allocations: [RefundAllocation]
     /// Only on a refund: who sent it. Their debtors' shares count what it pays back.
     public var personID: UUID?
+    /// Only on an expense or a refund: the event (a trip, a project) it belongs to.
+    public var eventID: UUID?
 
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
         categoryID: UUID? = nil, transferAccountID: UUID? = nil, advance: Advance? = nil,
-        allocations: [RefundAllocation] = [], personID: UUID? = nil
+        allocations: [RefundAllocation] = [], personID: UUID? = nil, eventID: UUID? = nil
     ) {
         self.id = id
         self.amount = amount
@@ -193,6 +195,7 @@ public struct Split: Identifiable, Hashable, Sendable {
         self.advance = advance
         self.allocations = allocations
         self.personID = personID
+        self.eventID = eventID
     }
 
     /// The same meaning under another id: my split moving to another movement (a merge).
@@ -200,7 +203,7 @@ public struct Split: Identifiable, Hashable, Sendable {
         Split(
             id: id, amount: amount, kind: kind, classifiedBy: classifiedBy, categoryID: categoryID,
             transferAccountID: transferAccountID, advance: advance, allocations: allocations,
-            personID: personID)
+            personID: personID, eventID: eventID)
     }
 }
 
@@ -253,6 +256,30 @@ public struct Person: Identifiable, Hashable, Sendable {
     public init(id: UUID, name: String) {
         self.id = id
         self.name = name
+    }
+}
+
+/// A trip or a project (Amsterdam, the new kitchen) that expenses and refunds belong to. Its
+/// total counts my share (`Events`). The dates are optional and only shown: the total counts
+/// every split in the event, whatever its day. Archived, never deleted: splits keep it.
+public struct Event: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var startDate: CalendarDay?
+    public var endDate: CalendarDay?
+    public var archivedAt: Date?
+
+    public var isArchived: Bool { archivedAt != nil }
+
+    public init(
+        id: UUID, name: String, startDate: CalendarDay? = nil, endDate: CalendarDay? = nil,
+        archivedAt: Date? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.startDate = startDate
+        self.endDate = endDate
+        self.archivedAt = archivedAt
     }
 }
 

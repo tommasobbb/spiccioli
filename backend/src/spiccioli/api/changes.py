@@ -33,6 +33,7 @@ from spiccioli.api.schemas import (
     SyncedConnection,
     SyncedDebtor,
     SyncedDismissedSuggestion,
+    SyncedEvent,
     SyncedMerge,
     SyncedMovement,
     SyncedPerson,
@@ -42,6 +43,7 @@ from spiccioli.api.schemas import (
     UnmergeMovementsIn,
     UpsertAccountIn,
     UpsertCategoryIn,
+    UpsertEventIn,
     UpsertGeneratedMovementIn,
     UpsertManualMovementIn,
     UpsertPersonIn,
@@ -55,6 +57,7 @@ from spiccioli.db.models import (
     Category,
     Connection,
     DismissedSuggestion,
+    Event,
     Movement,
     Person,
     RefundAllocation,
@@ -80,6 +83,7 @@ from spiccioli.services.mutations import (
     UnmergeMovements,
     UpsertAccount,
     UpsertCategory,
+    UpsertEvent,
     UpsertGeneratedMovement,
     UpsertManualMovement,
     UpsertPerson,
@@ -108,6 +112,7 @@ def get_changes(
         balances=[_balance(b) for b in changes.balances],
         categories=[_category(c) for c in changes.categories],
         people=[_person(p) for p in changes.people],
+        events=[_event(e) for e in changes.events],
         rules=[_rule(r) for r in changes.rules],
         dismissed_suggestions=[_dismissed(d) for d in changes.dismissed_suggestions],
         movements=[
@@ -149,6 +154,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return SetReview(m.id, m.movement_id, m.review)
         case UpsertPersonIn():
             return UpsertPerson(m.id, m.person_id, m.name)
+        case UpsertEventIn():
+            return UpsertEvent(m.id, m.event_id, m.name, m.start_date, m.end_date, m.archived)
         case UpsertCategoryIn():
             return UpsertCategory(
                 m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
@@ -228,6 +235,7 @@ def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
             _advance_in(s.advance) if s.advance is not None else None,
             tuple(_allocation_in(a) for a in s.allocations),
             s.person_id,
+            s.event_id,
         )
         for s in splits
     )
@@ -343,6 +351,18 @@ def _person(p: Person) -> SyncedPerson:
     return SyncedPerson(id=p.id, name=p.name, version=p.version, deleted_at=p.deleted_at)
 
 
+def _event(e: Event) -> SyncedEvent:
+    return SyncedEvent(
+        id=e.id,
+        name=e.name,
+        start_date=e.start_date,
+        end_date=e.end_date,
+        archived_at=e.archived_at,
+        version=e.version,
+        deleted_at=e.deleted_at,
+    )
+
+
 def _category(c: Category) -> SyncedCategory:
     return SyncedCategory(
         id=c.id,
@@ -400,6 +420,7 @@ def _movement(
                 advance=_advance_out(s, debtors.get(s.id, [])),
                 allocations=[_allocation_out(a) for a in allocations.get(s.id, [])],
                 person_id=s.person_id,
+                event_id=s.event_id,
             )
             for s in splits
         ],

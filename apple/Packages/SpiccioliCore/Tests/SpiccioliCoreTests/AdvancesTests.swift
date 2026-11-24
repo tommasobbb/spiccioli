@@ -303,8 +303,11 @@ struct AdvancesSummaryTests {
     }
 
     @Test func case8OneRefundPaysBackTheHotelAndTheDinner() {
-        let hotel = paid("-400", .equalSplit(parts: 2), in: travel)
-        let dinner = paid("-60", .equalSplit(parts: 2), in: restaurants)
+        let amsterdam = Event(id: UUID(), name: "Amsterdam", startDate: day(10, month: 10))
+        var hotel = paid("-400", .equalSplit(parts: 2), in: travel)
+        var dinner = paid("-60", .equalSplit(parts: 2), in: restaurants)
+        hotel.eventID = amsterdam.id
+        dinner.eventID = amsterdam.id
         let blocks = [
             spending([hotel], on: day(10, month: 10)),
             spending([dinner], on: day(11, month: 10)),
@@ -325,6 +328,11 @@ struct AdvancesSummaryTests {
         #expect(
             advances.status(of: dinner, in: blocks[1].movement, baseCurrency: "EUR")?.state
                 == .settled)
+        // The trip cost me my half of both, though the refund came in November.
+        let trip8 = Events.summary(
+            of: amsterdam, blocks: blocks, categories: tree, baseCurrency: "EUR")
+        #expect(trip8.total == eur("230"))
+        #expect(trip8.expenses.map(\.amount) == [eur("200"), eur("30")])
     }
 
     @Test func theUnmatchedPartOfARefundCountsInItsMonth() {

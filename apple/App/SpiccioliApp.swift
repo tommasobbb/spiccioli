@@ -16,6 +16,7 @@ struct SpiccioliApp: App {
     @State private var movements: MovementsModel
     @State private var imports: SatispayImports
     @State private var summary: SummaryModel
+    @State private var events: EventsModel
     @State private var weekReview: WeekReviewModel
     @State private var tab = AppTab.summary
     @State private var auth: AuthModel
@@ -42,6 +43,10 @@ struct SpiccioliApp: App {
         let movements = MovementsModel(
             store: store, engine: engine, client: client, message: storeProblem)
         _movements = State(initialValue: movements)
+        _events = State(
+            initialValue: EventsModel(
+                store: store, engine: engine, movements: movements, categories: categories,
+                accounts: accounts))
         _summary = State(
             initialValue: SummaryModel(
                 movements: movements, categories: categories, accounts: accounts))
@@ -82,7 +87,7 @@ struct SpiccioliApp: App {
             Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
                 SummaryView(
                     model: summary, movements: movements, categories: categories, rules: rules,
-                    accounts: accounts, weekReview: weekReview, imports: imports,
+                    accounts: accounts, weekReview: weekReview, imports: imports, events: events,
                     showInbox: { tab = .inbox })
             }
             Tab("Inbox", systemImage: "tray", value: .inbox) {
@@ -110,6 +115,10 @@ struct SpiccioliApp: App {
         .task { await movements.observe() }
         .task { await movements.observeSuggestions() }
         .task { await movements.observePeople() }
+        .task { await events.observe() }
+        // The split editor picks events: it is opened from many screens, so they get the
+        // model from here instead of passing it along.
+        .environment(events)
         .task {
             await auth.recordOwnerIfUnknown(using: client)
             await imports.uploadPending()  // files shared while offline, before the pull

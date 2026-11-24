@@ -98,6 +98,8 @@ extension Components.Schemas.ChangesOut {
         for row in categories { parsedCategories.append(try row.model()) }
         var parsedPeople: [Synced<Person>] = []
         for row in people { parsedPeople.append(try row.model()) }
+        var parsedEvents: [Synced<Event>] = []
+        for row in events { parsedEvents.append(try row.model()) }
         var parsedRules: [Synced<Rule>] = []
         for row in rules { parsedRules.append(try row.model()) }
         var parsedDismissals: [Synced<DismissedSuggestion>] = []
@@ -107,7 +109,8 @@ extension Components.Schemas.ChangesOut {
         return ChangePage(
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
             accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
-            people: parsedPeople, rules: parsedRules, dismissedSuggestions: parsedDismissals,
+            people: parsedPeople, events: parsedEvents, rules: parsedRules,
+            dismissedSuggestions: parsedDismissals,
             movements: parsedMovements)
     }
 }
@@ -163,6 +166,18 @@ extension Components.Schemas.SyncedPerson {
         Synced(
             Person(id: try parseID(id), name: name), version: Int64(version),
             deletedAt: deletedAt)
+    }
+}
+
+extension Components.Schemas.SyncedEvent {
+    func model() throws(APIError) -> Synced<Event> {
+        Synced(
+            Event(
+                id: try parseID(id), name: name,
+                startDate: try startDate.map { (day) throws(APIError) in try parseDay(day) },
+                endDate: try endDate.map { (day) throws(APIError) in try parseDay(day) },
+                archivedAt: archivedAt),
+            version: Int64(version), deletedAt: deletedAt)
     }
 }
 
@@ -252,6 +267,9 @@ extension Components.Schemas.SyncedMovement {
                     },
                     personID: try split.personId.map { (value) throws(APIError) in
                         try parseID(value)
+                    },
+                    eventID: try split.eventId.map { (value) throws(APIError) in
+                        try parseID(value)
                     }))
         }
         return Synced(
@@ -325,6 +343,12 @@ extension Mutation {
                 .init(
                     _type: .upsertPerson, id: apiID(id), personId: apiID(person.id),
                     name: person.name))
+        case .upsertEvent(let id, let event):
+            .upsertEvent(
+                .init(
+                    _type: .upsertEvent, id: apiID(id), eventId: apiID(event.id),
+                    name: event.name, startDate: event.startDate?.iso,
+                    endDate: event.endDate?.iso, archived: event.isArchived))
         case .upsertRule(let id, let rule):
             .upsertRule(
                 .init(
@@ -411,7 +435,7 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
                 .init(
                     expenseSplitId: apiID($0.expenseSplitID), amount: apiDecimal($0.amount.amount))
             },
-        personId: split.personID.map(apiID))
+        personId: split.personID.map(apiID), eventId: split.eventID.map(apiID))
 }
 
 private func advancePayload(_ advance: Advance) -> Components.Schemas.AdvanceIn {
