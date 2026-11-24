@@ -6,7 +6,8 @@ import SpiccioliStore
 /// The events (trips, projects) as the local store has them, with this device's pending edits
 /// on top, and editing them offline. What an event cost me is computed by the Core
 /// (`Events.summary`) from the movements the app already follows, so it changes with every pull
-/// and edit. One instance for the whole app: the split editor picks events too.
+/// and edit. The expenses paid in an event's days are proposed in its detail. One instance for
+/// the whole app: the split editor picks events too.
 @Observable @MainActor
 final class EventsModel {
     /// In the order of the list (`Events.sorted`): recent trips first, archived ones last.
@@ -53,6 +54,33 @@ final class EventsModel {
         Events.summary(
             of: event, blocks: movements.blocks, categories: categories.tree,
             baseCurrency: accounts.baseCurrency)
+    }
+
+    /// Follows the expenses that may belong to an event (paid in its days, `EventSuggestions`)
+    /// for as long as its detail is open.
+    func followSuggestions(for eventID: UUID, _ update: ([Suggestion]) -> Void) async {
+        do {
+            for try await found in store.eventSuggestionUpdates(for: eventID) { update(found) }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = "Lettura dei suggerimenti non riuscita."
+        }
+    }
+
+    /// The movement a suggestion proposes, as the app follows it.
+    func block(of suggestion: Suggestion) -> MovementBlock? {
+        movements.blocks.first { $0.id == suggestion.a || $0.id == suggestion.b }
+    }
+
+    /// Yes: the event goes on the movement's free expense splits.
+    func accept(_ suggestion: Suggestion) {
+        edit { try store.acceptEventSuggestion(suggestion) }
+    }
+
+    /// No: it is not proposed again, on any device.
+    func dismiss(_ suggestion: Suggestion) {
+        edit { try store.dismiss(suggestion) }
     }
 
     func categoryName(of categoryID: UUID?) -> String {

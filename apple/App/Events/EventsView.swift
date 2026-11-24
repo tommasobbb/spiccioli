@@ -66,12 +66,18 @@ struct EventDetailView: View {
     let model: EventsModel
     let eventID: UUID
     @State private var editing = false
+    @State private var suggestions: [Suggestion] = []
 
     var body: some View {
-        if let event = model.event(id: eventID) {
-            content(event, summary: model.summary(of: event))
-        } else {
-            ContentUnavailableView("Evento non trovato", systemImage: "suitcase")
+        Group {
+            if let event = model.event(id: eventID) {
+                content(event, summary: model.summary(of: event))
+            } else {
+                ContentUnavailableView("Evento non trovato", systemImage: "suitcase")
+            }
+        }
+        .task(id: eventID) {
+            await model.followSuggestions(for: eventID) { suggestions = $0 }
         }
     }
 
@@ -102,6 +108,19 @@ struct EventDetailView: View {
                     ForEach(summary.expenses) { total in
                         LabeledContent(model.categoryName(of: total.categoryID)) {
                             MoneyText(money: total.amount)
+                        }
+                    }
+                }
+            }
+            if !suggestions.isEmpty {
+                Section("Forse ne fanno parte (\(suggestions.count))") {
+                    ForEach(suggestions) { suggestion in
+                        if let block = model.block(of: suggestion) {
+                            EventSuggestionRow(block: block) {
+                                model.accept(suggestion)
+                            } onDismiss: {
+                                model.dismiss(suggestion)
+                            }
                         }
                     }
                 }
@@ -140,6 +159,34 @@ struct EventDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// An expense paid in the event's days: when, where, how much, and the two answers.
+struct EventSuggestionRow: View {
+    let block: MovementBlock
+    let onAccept: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        let movement = block.movement
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(movement.displayTitle).lineLimit(1)
+                    Text(movement.date.startOfDay(), format: .dateTime.day().month(.abbreviated))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
+                    .monospacedDigit()
+            }
+            HStack {
+                Button("Aggiungi", action: onAccept).buttonStyle(.borderedProminent)
+                Button("No", action: onDismiss).buttonStyle(.bordered)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 

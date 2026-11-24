@@ -12,6 +12,7 @@ import Foundation
 //   entering the other (a top-up of Revolut from the bank). Always asked, for now.
 // - Refund: money that came in and an expense split with an open advance it may pay back
 //   (`RefundSuggestions`). One side is a split, not a movement. Always asked.
+// - Event: an expense paid in an event's days (`EventSuggestions`), asked only in the event.
 
 /// One suggestion: what it links, smaller id first, so every device sees the same one.
 public struct Suggestion: Identifiable, Hashable, Sendable {
@@ -106,6 +107,8 @@ public enum Suggestions {
             return mutations
         case .refund:
             return nil  // above: one side is a split
+        case .event:
+            return nil  // one side is an event: `EventSuggestions.accept`
         }
     }
 

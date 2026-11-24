@@ -6,7 +6,7 @@ from uuid import UUID, uuid7
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Account, DismissedSuggestion, Movement, User
+from spiccioli.db.models import Account, DismissedSuggestion, Event, Movement, User
 from spiccioli.domain.account import AccountType, Feed
 from spiccioli.domain.movement import Origin
 from spiccioli.domain.suggestions import SuggestionKind
@@ -107,6 +107,38 @@ def test_a_no_to_a_refund_names_the_expense_split(db: Session, user: User) -> No
     assert result.outcome is Outcome.APPLIED
     [no] = dismissed(db, user)
     assert (no.kind, no.a, no.b) == (SuggestionKind.REFUND, a, b)
+
+
+def event(db: Session, user: User, name: str = "Amsterdam") -> Event:
+    trip = Event(user_id=user.id, name=name)
+    db.add(trip)
+    db.flush()
+    return trip
+
+
+def test_a_no_to_an_event_names_the_movement_and_the_event(db: Session, user: User) -> None:
+    dinner = from_bank(db, user, bank_account(db, user), "-40.00")
+    a, b = sorted([dinner.id, event(db, user).id], key=lambda u: u.int)
+
+    results = push(db, user, dismiss(a, b, kind=SuggestionKind.EVENT))
+    results += push(db, user, dismiss(a, b, kind=SuggestionKind.EVENT))
+
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    [no] = dismissed(db, user)
+    assert (no.kind, no.a, no.b) == (SuggestionKind.EVENT, a, b)
+
+
+def test_a_no_to_someone_elses_event_is_refused(db: Session, user: User) -> None:
+    other = User(base_currency="EUR")
+    db.add(other)
+    db.flush()
+    dinner = from_bank(db, user, bank_account(db, user), "-40.00")
+    a, b = sorted([dinner.id, event(db, other).id], key=lambda u: u.int)
+
+    [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.EVENT))
+
+    assert result.rejection is Rejection.NOT_FOUND
+    assert dismissed(db, user) == []
 
 
 def test_a_pair_out_of_order_is_refused(db: Session, user: User) -> None:

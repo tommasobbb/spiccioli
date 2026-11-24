@@ -1313,6 +1313,7 @@ extension Components {
             case merge = "merge"
             case refund = "refund"
             case transfer = "transfer"
+            case event = "event"
         }
         /// - Remark: Generated from `#/components/schemas/SyncBlock`.
         internal enum SyncBlock: String, Codable, Hashable, Sendable, CaseIterable {

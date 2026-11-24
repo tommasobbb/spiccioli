@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import DismissedSuggestion, Movement, Split, User
+from spiccioli.db.models import DismissedSuggestion, Event, Movement, Split, User
 from spiccioli.domain.movement import Origin
 from spiccioli.domain.suggestions import could_be_halves, in_order
 from spiccioli.services.mutations import (
@@ -100,10 +100,13 @@ def _live(movement: Movement, user: User) -> bool:
 
 
 def _is_mine(session: Session, user: User, thing_id: UUID) -> bool:
-    """A movement or a split of mine, deleted or not (a merge deletes one of the two)."""
+    """A movement, a split or an event of mine, deleted or not (a merge deletes one of the two)."""
     found = session.scalars(
         select(Movement.id)
         .where(Movement.user_id == user.id, Movement.id == thing_id)
-        .union(select(Split.id).where(Split.user_id == user.id, Split.id == thing_id))
+        .union(
+            select(Split.id).where(Split.user_id == user.id, Split.id == thing_id),
+            select(Event.id).where(Event.user_id == user.id, Event.id == thing_id),
+        )
     ).first()
     return found is not None
