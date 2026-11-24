@@ -88,6 +88,49 @@ public final class LocalStore: Sendable {
         return person
     }
 
+    /// Every event in the order of the list (`Events.sorted`), with this device's pending
+    /// edits on top.
+    public func events() throws -> [Event] {
+        try writer.read(Self.visibleEvents)
+    }
+
+    /// The events now, then again after every change. For SwiftUI.
+    public func eventUpdates() -> some AsyncSequence<[Event], any Error> {
+        ValueObservation.tracking(Self.visibleEvents).values(in: writer)
+    }
+
+    /// A new event, saved now and sent at the next sync.
+    @discardableResult
+    public func createEvent(
+        named name: String, startDate: CalendarDay? = nil, endDate: CalendarDay? = nil
+    ) throws -> Event {
+        let event = Event(id: UUID.v7(), name: name, startDate: startDate, endDate: endDate)
+        return try writer.write { db in try Self.enqueueEvent(event, db) }
+    }
+
+    /// The new value of an event (rename, new dates, archive or restore).
+    public func updateEvent(_ event: Event) throws {
+        try writer.write { db in
+            guard try Self.visibleEvents(db).contains(where: { $0.id == event.id }) else {
+                throw StoreError.eventNotFound
+            }
+            try Self.enqueueEvent(event, db)
+        }
+    }
+
+    /// Checked like the server does: a name (trimmed), and no end before the start.
+    @discardableResult
+    private static func enqueueEvent(_ event: Event, _ db: Database) throws -> Event {
+        var event = event
+        event.name = event.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !event.name.isEmpty else { throw StoreError.nameRequired }
+        if let start = event.startDate, let end = event.endDate, end < start {
+            throw StoreError.invalidDates
+        }
+        try Outbox.enqueue(.upsertEvent(id: UUID.v7(), event: event), db)
+        return event
+    }
+
     /// The rules in the order they are tried, with this device's pending edits on top.
     public func rules() throws -> [Rule] {
         try writer.read(Self.visibleRules)
@@ -214,6 +257,18 @@ public final class LocalStore: Sendable {
         return people
     }
 
+    static func visibleEvents(_ db: Database) throws -> [Event] {
+        var events = try Event.fetchAll(db)
+        for case .upsertEvent(_, let event) in try Outbox.all(db) {
+            if let position = events.firstIndex(where: { $0.id == event.id }) {
+                events[position] = event
+            } else {
+                events.append(event)
+            }
+        }
+        return Events.sorted(events)
+    }
+
     static func visibleRules(_ db: Database) throws -> [Rule] {
         var rules = try Rule.fetchAll(db)
         for mutation in try Outbox.all(db) {
@@ -299,6 +354,7 @@ public final class LocalStore: Sendable {
                 throw StoreError.invalidSplits(error)
             }
             try Self.checkCategories(of: splits, db)
+            try Self.checkEvents(of: splits, db)
             try Self.checkTransfers(of: splits, on: block.movement, db)
             try Outbox.enqueue(
                 .replaceSplits(
@@ -337,6 +393,14 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// Each event must exist, archived or not: a split that has an archived one keeps it.
+    private static func checkEvents(of splits: [Split], _ db: Database) throws {
+        let wanted = Set(splits.compactMap(\.eventID))
+        guard !wanted.isEmpty else { return }
+        let known = Set(try visibleEvents(db).map(\.id))
+        guard wanted.isSubset(of: known) else { throw StoreError.eventNotFound }
+    }
+
     // MARK: Movements I type, manual accounts, counting the cash
 
     /// A typed movement, new or changed (`MovementBlock.typed`, `editedByHand`), with its splits.
@@ -356,6 +420,7 @@ public final class LocalStore: Sendable {
             throw StoreError.invalidSplits(error)
         }
         try checkCategories(of: block.splits, db)
+        try checkEvents(of: block.splits, db)
         try checkTransfers(of: block.splits, on: block.movement, db)
         let base = try Outbox.splitsBase(movementID: block.id, db) ?? 0
         try Outbox.enqueue(
@@ -685,6 +750,9 @@ public final class LocalStore: Sendable {
             }
             for row in page.people {
                 try row.deletedAt == nil ? row.value.save(db) : delete("people", row.value.id, db)
+            }
+            for row in page.events {
+                try row.deletedAt == nil ? row.value.save(db) : delete("events", row.value.id, db)
             }
             for row in page.rules {
                 try row.deletedAt == nil ? row.value.save(db) : delete("rules", row.value.id, db)

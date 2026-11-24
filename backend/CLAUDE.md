@@ -18,7 +18,8 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             queries, changes (device sync: pull by version, pages cut between versions),
             mutations (what devices push + the answers) and push (applies a batch in order;
             a split's advance with its debtors, a refund's allocations and sender come inside
-            `replace_splits`), people (free names the device creates: `upsert_person`),
+            `replace_splits`), people (free names the device creates: `upsert_person`), events (trips the device
+            creates, archived never deleted: `upsert_event`; a split's `event_id`),
             suggestions (my "no"s, kept and synced; linking two transfer halves),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
             server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),

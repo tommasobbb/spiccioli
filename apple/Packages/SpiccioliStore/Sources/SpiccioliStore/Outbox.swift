@@ -110,6 +110,7 @@ enum Outbox {
         case replaceSplits = "replace_splits"
         case upsertCategory = "upsert_category"
         case upsertPerson = "upsert_person"
+        case upsertEvent = "upsert_event"
         case upsertRule = "upsert_rule"
         case deleteRule = "delete_rule"
         case upsertAccount = "upsert_account"
@@ -130,6 +131,7 @@ enum Outbox {
             case .replaceSplits: self = .replaceSplits
             case .upsertCategory: self = .upsertCategory
             case .upsertPerson: self = .upsertPerson
+            case .upsertEvent: self = .upsertEvent
             case .upsertRule: self = .upsertRule
             case .deleteRule: self = .deleteRule
             case .upsertAccount: self = .upsertAccount
@@ -151,6 +153,7 @@ enum Outbox {
         static let movement = "movement"
         static let category = "category"
         static let person = "person"
+        static let event = "event"
         static let rule = "rule"
         static let account = "account"
         static let balance = "balance"
@@ -162,6 +165,7 @@ enum Outbox {
         case .movement(let id): (TargetKind.movement, id)
         case .category(let id): (TargetKind.category, id)
         case .person(let id): (TargetKind.person, id)
+        case .event(let id): (TargetKind.event, id)
         case .rule(let id): (TargetKind.rule, id)
         case .account(let id): (TargetKind.account, id)
         case .balance(let id): (TargetKind.balance, id)
@@ -179,6 +183,7 @@ enum Outbox {
         var category: CategoryPayload?
         /// A person's name (the id is the target).
         var name: String?
+        var event: EventPayload?
         var rule: RulePayload?
         var account: AccountPayload?
         var movement: MovementPayload?
@@ -283,6 +288,8 @@ enum Outbox {
         var allocations: [AllocationPayload]?
         // Optional: rows queued before people decode without them.
         var personID: UUID?
+        // Optional: rows queued before events decode without them.
+        var eventID: UUID?
     }
 
     private struct AdvancePayload: Codable {
@@ -304,6 +311,13 @@ enum Outbox {
         var expenseSplitID: UUID
         var amount: String
         var currency: String
+    }
+
+    private struct EventPayload: Codable {
+        var name: String
+        var startDate: String?
+        var endDate: String?
+        var archivedAt: Date?
     }
 
     private struct CategoryPayload: Codable {
@@ -331,6 +345,10 @@ enum Outbox {
                 name: category.name, position: category.position, archivedAt: category.archivedAt)
         case .upsertPerson(_, let person):
             payload.name = person.name
+        case .upsertEvent(_, let event):
+            payload.event = EventPayload(
+                name: event.name, startDate: event.startDate?.iso, endDate: event.endDate?.iso,
+                archivedAt: event.archivedAt)
         case .upsertRule(_, let rule):
             payload.rule = RulePayload(
                 position: rule.position, text: rule.text, accountID: rule.accountID,
@@ -410,6 +428,21 @@ enum Outbox {
         case .upsertPerson:
             guard let name = payload.name else { throw StoreError.corrupt(column: "payload") }
             return .upsertPerson(id: id, person: Person(id: targetID, name: name))
+        case .upsertEvent:
+            guard let event = payload.event else { throw StoreError.corrupt(column: "payload") }
+            let days = try [event.startDate, event.endDate].map { iso in
+                try iso.map { iso in
+                    guard let day = try? CalendarDay(iso: iso) else {
+                        throw StoreError.corrupt(column: "payload")
+                    }
+                    return day
+                }
+            }
+            return .upsertEvent(
+                id: id,
+                event: Event(
+                    id: targetID, name: event.name, startDate: days[0], endDate: days[1],
+                    archivedAt: event.archivedAt))
         case .upsertRule:
             guard let rule = payload.rule,
                 let direction = RuleDirection(rawValue: rule.direction),
@@ -555,7 +588,7 @@ enum Outbox {
                     expenseSplitID: $0.expenseSplitID, amount: text($0.amount.amount),
                     currency: $0.amount.currency)
             },
-            personID: split.personID)
+            personID: split.personID, eventID: split.eventID)
     }
 
     private static func advancePayload(_ advance: Advance) -> AdvancePayload {
@@ -627,6 +660,6 @@ enum Outbox {
             id: payload.id, amount: amount, kind: kind, classifiedBy: classifiedBy,
             categoryID: payload.categoryID, transferAccountID: payload.transferAccountID,
             advance: try payload.advance.map(advance(from:)), allocations: allocations,
-            personID: payload.personID)
+            personID: payload.personID, eventID: payload.eventID)
     }
 }
