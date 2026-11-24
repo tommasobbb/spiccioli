@@ -75,7 +75,9 @@ knows nothing about HTTP.
 - `make app` — `xcodegen generate` + build for iOS simulator and macOS.
 - `make lint-swift` — swift-format on hand-written code (Generated/ is excluded).
 - To see the app: `make api` (fake bank works without .env except ENCRYPTION_KEY), `make app`, then launch
-  `Spiccioli.app` from DerivedData on a booted iPhone simulator. It talks to http://localhost:8000.
+  `Spiccioli.app` from DerivedData on a booted iPhone simulator. The Debug build talks to
+  http://localhost:8000; Release to the production URL (`SPICCIOLI_SERVER_URL` in project.yml,
+  still a `.invalid` placeholder).
   The first screen asks for a code: `make token DEVICE=Simulatore`, then paste it.
 - New source files under `App/` or a package are picked up automatically; rerun `xcodegen generate` after editing project.yml.
 - After resetting the server database, make a new token: the device sees another user id and empties

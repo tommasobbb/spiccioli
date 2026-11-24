@@ -49,4 +49,13 @@ targets:
         ENABLE_USER_SELECTED_FILES: readonly # macOS sandbox: read the Satispay export picked
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_IDENTITY[sdk=macosx*]": "-" # sign to run locally, no team needed yet
+      # The server the app talks to, written into Info.plist (SpiccioliServerURL) and read by
+      # ServerAddress. Debug talks to `make api` on this Mac; Release to the production server.
+      configs:
+        Debug:
+          SPICCIOLI_SERVER_URL: http://localhost:8000
+        Release:
+          # Placeholder until the production server exists: `.invalid` never resolves, so a
+          # Release build fails loudly instead of talking to the wrong place.
+          SPICCIOLI_SERVER_URL: https://production-server-url-not-set.invalid
     scheme: {}
