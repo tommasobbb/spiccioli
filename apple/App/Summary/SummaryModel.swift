@@ -9,24 +9,33 @@ final class SummaryModel {
     var month = CalendarMonth(containing: CalendarDay(Date()))
     private let movements: MovementsModel
     private let categories: CategoriesModel
-    private let baseCurrency: String
+    private let accounts: AccountsModel
 
-    init(movements: MovementsModel, categories: CategoriesModel, baseCurrency: String) {
+    init(movements: MovementsModel, categories: CategoriesModel, accounts: AccountsModel) {
         self.movements = movements
         self.categories = categories
-        self.baseCurrency = baseCurrency
+        self.accounts = accounts
     }
+
+    private var baseCurrency: String { accounts.baseCurrency }
 
     var summary: SpendingSummary {
         Summary.spending(
             of: movements.blocks, in: month, categories: categories.tree,
-            baseCurrency: baseCurrency)
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash)
     }
 
     /// The movements behind a category of the summary, with how much counts there.
     func lines(of categoryID: UUID?) -> [SummaryLine] {
         Summary.lines(
             of: movements.blocks, in: month, categoryID: categoryID, categories: categories.tree,
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash)
+    }
+
+    /// The withdrawals behind the "Contanti" line (cash I don't follow).
+    var cashLines: [SummaryLine] {
+        Summary.cashLines(
+            of: movements.blocks, in: month, untrackedCash: accounts.untrackedCash,
             baseCurrency: baseCurrency)
     }
 

@@ -72,7 +72,7 @@ struct AccountsView: View {
                         HStack {
                             Text(account.displayName)
                             Spacer()
-                            if let balance = model.balances[account.id] {
+                            if !account.isUntrackedCash, let balance = model.balances[account.id] {
                                 Text(balance.amount, format: .currency(code: balance.currency))
                                     .monospacedDigit()
                             }
@@ -133,7 +133,9 @@ struct AccountDetailView: View {
             }
             Section {
                 LabeledContent("Tipo", value: account.type.label)
-                if let balance = model.balances[account.id] {
+                if account.isUntrackedCash {
+                    // No balance: nobody writes down what is spent from it.
+                } else if let balance = model.balances[account.id] {
                     LabeledContent("Saldo") {
                         Text(balance.amount, format: .currency(code: balance.currency))
                             .monospacedDigit()
@@ -147,21 +149,24 @@ struct AccountDetailView: View {
                     TextField(account.displayName, text: $name)
                         .onSubmit { model.rename(account, to: name) }
                 }
-                Section {
-                    TextField("Quanto hai adesso?", text: $counted)
-                        #if os(iOS)
-                            .keyboardType(.decimalPad)
-                        #endif
-                    Button("Conta") {
-                        if model.countCash(account, counted: counted) { counted = "" }
+                if account.type == .cash {
+                    Section {
+                        Toggle(
+                            "Seguo i contanti",
+                            isOn: Binding(
+                                get: { account.isTracked },
+                                set: { model.setTracked(account, $0) }))
+                    } footer: {
+                        Text(
+                            account.isTracked
+                                ? "Segni le spese in contanti o li conti ogni tanto."
+                                : "Quello che prelevi conta come speso il giorno del prelievo. "
+                                    + "Le spese segnate qui non contano nel Riepilogo; "
+                                    + "rimborsi ed entrate sì.")
                     }
-                    .disabled(counted.isEmpty)
-                } header: {
-                    Text("Conta")
-                } footer: {
-                    Text(
-                        "Quello che conti diventa il saldo; la differenza da quanto si aspettava "
-                            + "l'app diventa un movimento (una spesa, se ne hai meno).")
+                }
+                if !account.isUntrackedCash {
+                    countSection(for: account)
                 }
                 Section {
                     Button(account.isArchived ? "Ripristina" : "Archivia") {
@@ -175,6 +180,25 @@ struct AccountDetailView: View {
         .navigationTitle(account.displayName)
         .onAppear { name = account.displayName }
         .onDisappear { if account.isManual { model.rename(account, to: name) } }
+    }
+
+    private func countSection(for account: Account) -> some View {
+        Section {
+            TextField("Quanto hai adesso?", text: $counted)
+                #if os(iOS)
+                    .keyboardType(.decimalPad)
+                #endif
+            Button("Conta") {
+                if model.countCash(account, counted: counted) { counted = "" }
+            }
+            .disabled(counted.isEmpty)
+        } header: {
+            Text("Conta")
+        } footer: {
+            Text(
+                "Quello che conti diventa il saldo; la differenza da quanto si aspettava "
+                    + "l'app diventa un movimento (una spesa, se ne hai meno).")
+        }
     }
 }
 

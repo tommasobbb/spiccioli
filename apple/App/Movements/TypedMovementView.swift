@@ -104,8 +104,14 @@ struct TypedMovementView: View {
         }
     }
 
+    /// An expense on cash I don't follow would count the withdrawal twice: the summary skips it.
+    private var isSkippedBySummary: Bool {
+        (draft.kind == .expense || draft.kind == nil)
+            && accounts.account(id: draft.accountID)?.isUntrackedCash == true
+    }
+
     private var whatItIs: some View {
-        Section("Cos'è") {
+        Section {
             Picker("Natura", selection: $draft.kind) {
                 ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
             }
@@ -119,6 +125,17 @@ struct TypedMovementView: View {
                         "Categoria",
                         value: categories.category(id: draft.categoryID)?.displayName ?? "Nessuna")
                 }
+            }
+        } header: {
+            Text("Cos'è")
+        } footer: {
+            if isSkippedBySummary {
+                Label(
+                    "Non segui i contanti: questa spesa non conta nel Riepilogo, "
+                        + "perché il prelievo conta già come speso.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .foregroundStyle(.orange)
             }
         }
     }

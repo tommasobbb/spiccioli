@@ -7,6 +7,9 @@ struct SummaryCategory: Hashable {
     let categoryID: UUID?
 }
 
+/// The "Contanti" line to open: withdrawals into cash I don't follow.
+struct SummaryCash: Hashable {}
+
 /// The month's spending counts my share of each expense: a 100 € dinner for four is 25 €, and
 /// the 75 € that come back for it are not negative spending in their month (Core `Summary`).
 struct SummaryView: View {
@@ -59,9 +62,16 @@ struct SummaryView: View {
                         }
                     }
                 }
-                if !summary.expenses.isEmpty {
+                if !summary.expenses.isEmpty || summary.cash.amount != 0 {
                     Section("Per categoria") {
-                        SpendingChart(totals: summary.expenses, name: model.name(of:))
+                        if !summary.expenses.isEmpty {
+                            SpendingChart(totals: summary.expenses, name: model.name(of:))
+                        }
+                        if summary.cash.amount != 0 {
+                            NavigationLink(value: SummaryCash()) {
+                                LabeledContent("Contanti") { MoneyText(money: summary.cash) }
+                            }
+                        }
                         ForEach(summary.expenses) { total in
                             NavigationLink(value: SummaryCategory(categoryID: total.categoryID)) {
                                 LabeledContent(model.name(of: total.categoryID)) {
@@ -73,7 +83,7 @@ struct SummaryView: View {
                 }
             }
             .overlay {
-                if movements.hasLoaded && summary.expenses.isEmpty
+                if movements.hasLoaded && summary.expenses.isEmpty && summary.cash.amount == 0
                     && summary.totalIncome.amount == 0
                     && summary.unclassifiedMovements == 0
                 {
@@ -92,6 +102,7 @@ struct SummaryView: View {
                 CategorySpendingView(
                     model: model, categories: categories, categoryID: line.categoryID)
             }
+            .navigationDestination(for: SummaryCash.self) { _ in CashSpendingView(model: model) }
             .navigationDestination(for: UUID.self) { id in
                 MovementDetailView(
                     model: movements, categories: categories, rules: rules, accounts: accounts,

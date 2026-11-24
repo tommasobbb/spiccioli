@@ -74,6 +74,16 @@ final class AccountsModel {
         edit { try store.saveAccount(changed) }
     }
 
+    /// Off: what I withdraw into this cash counts as spent at once (only for cash).
+    func setTracked(_ account: Account, _ tracked: Bool) {
+        var changed = account
+        changed.isTracked = tracked
+        edit { try store.saveAccount(changed) }
+    }
+
+    /// The cash accounts whose withdrawals the summary counts as spending.
+    var untrackedCash: Set<UUID> { Set(accounts.filter(\.isUntrackedCash).map(\.id)) }
+
     /// Accepts "42,50" or "42.50". False when the amount cannot be read.
     func countCash(_ account: Account, counted text: String) -> Bool {
         guard let amount = Self.parseAmount(text),

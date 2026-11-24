@@ -46,6 +46,40 @@ struct CategorySpendingView: View {
     }
 }
 
+/// The withdrawals behind the "Contanti" line: cash I don't follow counts as spent the day I
+/// withdraw it; a deposit back to the bank lowers it.
+struct CashSpendingView: View {
+    let model: SummaryModel
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Prelevato in \(model.monthName)") {
+                    MoneyText(money: model.summary.cash)
+                }
+                .fontWeight(.semibold)
+            } footer: {
+                Text("Non segui i contanti: quello che prelevi conta come speso.")
+            }
+            Section("Prelievi") {
+                ForEach(model.cashLines) { line in
+                    NavigationLink(value: line.block.id) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            SummaryLineRow(line: line)
+                            Text(
+                                line.block.movement.date.startOfDay().formatted(
+                                    date: .abbreviated, time: .omitted)
+                            )
+                            .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Contanti")
+    }
+}
+
 struct SummaryLineRow: View {
     let line: SummaryLine
 
