@@ -625,6 +625,48 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// The expenses that may belong to an event, paid in its days (`EventSuggestions`), newest
+    /// first. Asked only in the event's detail, not in the Inbox. A "no" goes through `dismiss`.
+    public func eventSuggestions(
+        for eventID: UUID, today: CalendarDay = CalendarDay(Date())
+    ) throws -> [Suggestion] {
+        try writer.read { db in try Self.visibleEventSuggestions(for: eventID, today: today, db) }
+    }
+
+    /// The event's suggestions now, then again after every change. For SwiftUI.
+    public func eventSuggestionUpdates(
+        for eventID: UUID, today: CalendarDay = CalendarDay(Date())
+    ) -> some AsyncSequence<[Suggestion], any Error> {
+        ValueObservation.tracking { db in
+            try Self.visibleEventSuggestions(for: eventID, today: today, db)
+        }
+        .values(in: writer)
+    }
+
+    static func visibleEventSuggestions(
+        for eventID: UUID, today: CalendarDay, _ db: Database
+    ) throws -> [Suggestion] {
+        guard let event = try visibleEvents(db).first(where: { $0.id == eventID }) else {
+            return []
+        }
+        return EventSuggestions.candidates(
+            for: event, in: try visibleBlocks(db), dismissed: try visibleDismissals(db),
+            today: today)
+    }
+
+    /// Yes to an event suggestion: the event goes on the movement's free expense splits, saved
+    /// like any edit of splits (`replaceSplits`), so a typed movement travels with its facts.
+    public func acceptEventSuggestion(_ suggestion: Suggestion) throws {
+        let (blocks, categories) = try writer.read { db in
+            (try Self.visibleBlocks(db), CategoryTree(try Self.visibleCategories(db)))
+        }
+        guard
+            case .replaceSplits(_, let movementID, _, let splits) = EventSuggestions.accept(
+                suggestion, in: blocks, categories: categories, newID: { UUID.v7() })
+        else { throw StoreError.movementNotFound }
+        try replaceSplits(splits, movementID: movementID)
+    }
+
     /// Runs the automatisms over the movements as this device sees them and queues what they
     /// change: first merging typed movements with the bank's rows (Level 2), then the rules,
     /// then the generated halves of transfers.

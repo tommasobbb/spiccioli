@@ -81,6 +81,49 @@ struct EventStoreTests {
         }
     }
 
+    // MARK: Suggestions by date
+
+    let november20 = try! CalendarDay(year: 2026, month: 11, day: 20)
+
+    /// A trip over the coffee's day, and the coffee classified as an expense, both stored.
+    func tripWithACoffee() throws -> (LocalStore, Event, MovementBlock) {
+        let store = try LocalStore.inMemory()
+        let trip = Event(id: UUID(), name: "Torino", startDate: november20, endDate: november20)
+        let block = coffee(splits: [split("-1.20")])
+        try store.apply(withEvents(page(1, [block]), [trip]))
+        return (store, trip, block)
+    }
+
+    @Test func anExpenseInTheEventsDaysIsProposedOnlyThere() throws {
+        let (store, trip, block) = try tripWithACoffee()
+
+        #expect(try store.eventSuggestions(for: trip.id) == [Suggestion(.event, block.id, trip.id)])
+        #expect(try store.suggestions().isEmpty)
+    }
+
+    @Test func aYesPutsTheExpenseInTheEventOfflineAndWaitsToGoUp() throws {
+        let (store, trip, block) = try tripWithACoffee()
+        let suggestion = try #require(try store.eventSuggestions(for: trip.id).first)
+
+        try store.acceptEventSuggestion(suggestion)
+
+        let saved = try #require(try store.movementBlocks().first { $0.id == block.id })
+        #expect(saved.splits.map(\.eventID) == [trip.id])
+        #expect(saved.splits.map(\.classifiedBy) == [.user])
+        #expect(try store.eventSuggestions(for: trip.id).isEmpty)
+        #expect(try store.pendingMutations().map(\.target) == [.movement(block.id)])
+    }
+
+    @Test func aNoHidesTheSuggestionOfflineAndWaitsToGoUp() throws {
+        let (store, trip, _) = try tripWithACoffee()
+        let suggestion = try #require(try store.eventSuggestions(for: trip.id).first)
+
+        try store.dismiss(suggestion)
+
+        #expect(try store.eventSuggestions(for: trip.id).isEmpty)
+        #expect(try store.pendingMutations().map(\.target) == [.suggestion(suggestion.id)])
+    }
+
     @Test func aSplitInAnEventComesBackFromTheServer() throws {
         let store = try LocalStore.inMemory()
         let trip = Event(id: UUID(), name: "Amsterdam")
