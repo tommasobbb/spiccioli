@@ -1,0 +1,38 @@
+# Production on Fly.io (region arn, next to the Supabase database in Stockholm).
+# `fly deploy` from backend/ (CI does it on main: .github/workflows/deploy.yml).
+# Secrets (DATABASE_URL, ENCRYPTION_KEY, ENABLE_BANKING_*) are set with `fly secrets set`.
+# The hourly `spiccioli sync-due` runs on its own scheduled Machine: scripts/fly-sync-machine.sh.
+
+app = "spiccioli"
+primary_region = "arn"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs in a temporary Machine with the new image before any Machine is updated:
+  # a failed migration stops the deploy and the old version keeps serving.
+  release_command = "alembic upgrade head"
+
+[env]
+  BANK_PROVIDER = "enable_banking"
+  ENABLE_BANKING_REDIRECT_URL = "https://spiccioli.fly.dev/connections/callback"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # One user: stop when idle, start on the next request (a cold start of ~1-2 s).
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "60s"
+    method = "GET"
+    timeout = "5s"
+    path = "/v1/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

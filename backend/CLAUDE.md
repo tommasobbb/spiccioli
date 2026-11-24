@@ -75,8 +75,22 @@ an account with a row that has no rate is skipped for that run (better late than
 - `uv add <pkg>` / `uv add --dev <pkg>` — never pip. Commit `uv.lock`.
 - `uv run alembic revision --autogenerate -m "..."` then **read the generated migration** before applying; `uv run alembic upgrade head`.
 - After changing routes or schemas: `make openapi` at the root (a test fails until you do).
-- `uv run spiccioli sync-due` — the background job (cron / Cloud Scheduler, hourly).
+- `uv run spiccioli sync-due` — the background job (hourly; in production a scheduled Fly Machine).
 - Real bank locally: `BANK_PROVIDER=enable_banking` in .env, then `make api-https` at the root and open https://localhost:8000/docs.
+
+## Production (Fly.io + Supabase)
+
+- API: the Fly app in `fly.toml` (region `arn`, one Machine that stops when idle), https://spiccioli.fly.dev.
+  Database: Supabase in Stockholm (eu-north-1) through the **session pooler** (IPv4, port 5432, user `postgres.<ref>`);
+  the direct connection is IPv6-only and transaction mode (6543) breaks prepared statements.
+- Deploy: `.github/workflows/deploy.yml` after the backend checks pass on main (or `workflow_dispatch`).
+  `release_command` runs `alembic upgrade head` first; a failed migration stops the deploy.
+- Hourly sync: a scheduled Machine (metadata `role=sync-due`, `--restart no`) that
+  `scripts/fly-sync-machine.sh IMAGE` recreates on every deploy. An exit 1 shows only in `fly logs`.
+- Secrets (`fly secrets set`, never in fly.toml): `DATABASE_URL` (`postgresql+psycopg://…`),
+  `ENCRYPTION_KEY`, `ENABLE_BANKING_APPLICATION_ID`, `ENABLE_BANKING_PRIVATE_KEY_PEM`.
+  GitHub secret `FLY_API_TOKEN` = `fly tokens create deploy`.
+- Useful: `fly logs`, `fly status`, `fly machines list`, `fly ssh console -C "spiccioli token create iPhone"`.
 
 ## Conventions
 
