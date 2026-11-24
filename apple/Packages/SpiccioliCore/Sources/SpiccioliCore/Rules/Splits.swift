@@ -212,7 +212,8 @@ extension MovementBlock {
             block.splits = whole.splits
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
-        case .upsertCategory, .upsertPerson, .upsertRule, .deleteRule, .upsertAccount,
+        case .upsertCategory, .upsertPerson, .upsertEvent, .upsertRule, .deleteRule,
+            .upsertAccount,
             .deleteMovement,
             .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unlinkTransfer,
             .unmergeMovements:

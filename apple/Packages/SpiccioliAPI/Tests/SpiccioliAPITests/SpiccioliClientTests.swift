@@ -131,7 +131,7 @@ private let changesJSON = """
         "amount": "1234.56", "currency": "EUR", "balance_type": "booked",
         "observed_at": "2026-11-21T12:00:00Z", "version": 3, "deleted_at": null
       }],
-      "people": [],
+      "people": [], "events": [],
       "categories": [{
         "id": "019aa1c2-0000-7000-8000-0000000000e1", "parent_id": null, "kind": "expense",
         "key": "eating_out", "name": null, "position": 2, "archived_at": null,
@@ -594,6 +594,9 @@ private let advancesJSON = """
       "categories": [], "rules": [], "dismissed_suggestions": [],
       "people": [{"id": "019aa1c2-0000-7000-8000-0000000000e1", "name": "Marco", "version": 3,
                   "deleted_at": null}],
+      "events": [{"id": "019aa1c2-0000-7000-8000-0000000000f1", "name": "Amsterdam",
+                  "start_date": "2026-10-29", "end_date": null, "archived_at": null,
+                  "version": 3, "deleted_at": null}],
       "movements": [{
         "id": "019aa1c2-0000-7000-8000-000000000001",
         "account_id": "019aa1c2-0000-7000-8000-0000000000aa",
@@ -625,6 +628,7 @@ private let advancesJSON = """
                        "closed_on": "2026-11-21",
                        "debtors": [{"person_id": "019aa1c2-0000-7000-8000-0000000000e1",
                                     "expected_share": null}]},
+           "event_id": "019aa1c2-0000-7000-8000-0000000000f1",
            "allocations": []}
         ], "splits_version": 2, "version": 3, "deleted_at": null
       }]
@@ -655,6 +659,14 @@ struct SpiccioliClientAdvanceTests {
                     debtors: [Debtor(personID: marco)])
         )
         #expect(dinner.allocations.isEmpty)
+        let amsterdam = UUID(uuidString: "019aa1c2-0000-7000-8000-0000000000f1")!
+        #expect(dinner.eventID == amsterdam)
+        #expect(refund.eventID == nil)
+        #expect(
+            page.events.map(\.value) == [
+                Event(
+                    id: amsterdam, name: "Amsterdam", startDate: try CalendarDay(iso: "2026-10-29"))
+            ])
     }
 
     @Test func anAdvanceAndAllocationsGoUpInsideTheirSplits() async throws {
@@ -739,5 +751,36 @@ struct SpiccioliClientAdvanceTests {
         #expect(debtors.first?["expected_share"] as? String == "30")
         let paidBack = try #require((sent[2]["splits"] as? [[String: Any]])?.first)
         #expect(paidBack["person_id"] as? String == markedID)
+    }
+
+    @Test func anEventAndTheSplitInItGoUp() async throws {
+        let recorder = BodyRecorder()
+        let amsterdam = Event(
+            id: UUID(), name: "Amsterdam", startDate: try CalendarDay(iso: "2026-10-29"),
+            archivedAt: Date())
+        let dinner = Split(
+            id: UUID(), amount: try Money(parsing: "-100", currency: "EUR"), kind: .expense,
+            classifiedBy: .user, eventID: amsterdam.id)
+        let mutations: [Mutation] = [
+            .upsertEvent(id: UUID(), event: amsterdam),
+            .replaceSplits(id: UUID(), movementID: UUID(), baseSplitsVersion: 1, splits: [dinner]),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let markedID = amsterdam.id.uuidString.lowercased()
+        #expect(sent[0]["type"] as? String == "upsert_event")
+        #expect(sent[0]["event_id"] as? String == markedID)
+        #expect(sent[0]["start_date"] as? String == "2026-10-29")
+        #expect(sent[0]["end_date"] == nil)
+        #expect(sent[0]["archived"] as? Bool == true)
+        let expense = try #require((sent[1]["splits"] as? [[String: Any]])?.first)
+        #expect(expense["event_id"] as? String == markedID)
     }
 }

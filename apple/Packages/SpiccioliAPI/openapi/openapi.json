@@ -839,6 +839,13 @@
             "type": "array",
             "title": "People"
           },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/SyncedEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
           "rules": {
             "items": {
               "$ref": "#/components/schemas/SyncedRule"
@@ -870,6 +877,7 @@
           "balances",
           "categories",
           "people",
+          "events",
           "rules",
           "dismissed_suggestions",
           "movements"
@@ -1345,6 +1353,9 @@
                   "$ref": "#/components/schemas/UpsertPersonIn"
                 },
                 {
+                  "$ref": "#/components/schemas/UpsertEventIn"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertRuleIn"
                 },
                 {
@@ -1397,6 +1408,7 @@
                   "unmerge_movements": "#/components/schemas/UnmergeMovementsIn",
                   "upsert_account": "#/components/schemas/UpsertAccountIn",
                   "upsert_category": "#/components/schemas/UpsertCategoryIn",
+                  "upsert_event": "#/components/schemas/UpsertEventIn",
                   "upsert_generated_movement": "#/components/schemas/UpsertGeneratedMovementIn",
                   "upsert_manual_movement": "#/components/schemas/UpsertManualMovementIn",
                   "upsert_person": "#/components/schemas/UpsertPersonIn",
@@ -1464,6 +1476,9 @@
           "allocations_exceed_refund",
           "person_not_on_refund",
           "person_not_found",
+          "event_not_found",
+          "event_not_on_this_kind",
+          "invalid_dates",
           "allocation_target_not_expense",
           "too_deep",
           "kind_changed",
@@ -1642,6 +1657,11 @@
             "type": "string",
             "format": "uuid",
             "title": "Person Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
           }
         },
         "type": "object",
@@ -2066,6 +2086,51 @@
         "title": "SyncedDismissedSuggestion",
         "description": "A suggestion I said no to: devices must not suggest it again."
       },
+      "SyncedEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "archived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Archived At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "title": "SyncedEvent",
+        "description": "A trip or a project that expenses and refunds belong to. Archived, never deleted."
+      },
       "SyncedMerge": {
         "properties": {
           "merged_id": {
@@ -2383,6 +2448,12 @@
             "title": "Person Id",
             "description": "Only on a refund: who sent it."
           },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id",
+            "description": "Only on an expense or a refund: its event."
+          },
           "allocations": {
             "items": {
               "$ref": "#/components/schemas/SyncedAllocation"
@@ -2590,6 +2661,54 @@
         ],
         "title": "UpsertCategoryIn",
         "description": "The whole category, new or changed. Last writer wins."
+      },
+      "UpsertEventIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "upsert_event",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "event_id",
+          "name",
+          "archived"
+        ],
+        "title": "UpsertEventIn",
+        "description": "The whole event, new or changed. Last writer wins. Archived, never deleted."
       },
       "UpsertGeneratedMovementIn": {
         "properties": {
