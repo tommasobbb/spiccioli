@@ -125,7 +125,7 @@ extension Movement {
 extension MovementBlock {
     /// The splits the split editor saves: `pieces` checked (rule 1, signs, categories,
     /// transfer accounts) and made mine where I changed them (rule 3). An advance stays only on
-    /// an expense, allocations only on a refund. A piece that keeps the
+    /// an expense, allocations only on a refund, an event only on an expense or a refund. A piece that keeps the
     /// id of an existing split is that split: unchanged, it stays as it was (an automatic one
     /// stays automatic); changed, it becomes mine. Keeping the id also keeps the generated
     /// half of a transfer, whose id comes from the split's.
@@ -142,6 +142,7 @@ extension MovementBlock {
             if piece.kind != .transfer { piece.transferAccountID = nil }
             if piece.kind != .expense { piece.advance = nil }
             if piece.kind != .refund { piece.allocations = [] }
+            if piece.kind != .expense && piece.kind != .refund { piece.eventID = nil }
             do throws(ClassificationError) {
                 try piece.checkCategory(piece.categoryID.flatMap { categories[$0] })
             } catch {
