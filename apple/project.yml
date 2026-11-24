@@ -55,7 +55,5 @@ targets:
         Debug:
           SPICCIOLI_SERVER_URL: http://localhost:8000
         Release:
-          # Placeholder until the production server exists: `.invalid` never resolves, so a
-          # Release build fails loudly instead of talking to the wrong place.
-          SPICCIOLI_SERVER_URL: https://production-server-url-not-set.invalid
+          SPICCIOLI_SERVER_URL: https://spiccioli.fly.dev
     scheme: {}
