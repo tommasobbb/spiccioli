@@ -10,9 +10,10 @@ extension Movement {
         return original
     }
 
-    /// The value in the base currency, when the account is in another currency.
+    /// The value in the base currency, when the account is in another currency and the
+    /// server has sent it (a foreign amount I typed waits for its rate).
     var shownBaseAmount: Money? {
-        baseAmount.currency == amount.currency ? nil : baseAmount
+        baseAmount.currency == amount.currency || isAwaitingRate ? nil : baseAmount
     }
 
     /// The amounts shown in small under the account's amount: the shop's first, then the base

@@ -47,6 +47,9 @@ struct MovementRow: View {
                 ForEach(movement.otherAmounts, id: \.currency) { other in
                     MoneyText(money: other).font(.caption).foregroundStyle(.secondary)
                 }
+                if movement.isAwaitingRate {
+                    Text("controvalore in arrivo").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

@@ -42,13 +42,19 @@ public enum Transfers {
         let id = UUID.derived(from: split.id, purpose: "transfer-half")
         let source = block.movement
         let amount = -split.amount
+        // The opposite of the split's share of the source's value, rounded as the server does:
+        // the transfer adds up to zero in the base currency too.
+        let share = -Advances.baseAmount(of: split, in: source)
+        let base = source.baseAmount.amount == source.amount.amount ? share : share.roundedToCents
+        let baseAmount = (try? Money(base, currency: source.baseAmount.currency)) ?? amount
         let back = Split(
             id: UUID.derived(from: id, purpose: "transfer-half-split"), amount: amount,
             kind: .transfer, classifiedBy: .auto, transferAccountID: source.accountID)
         return MovementBlock(
             movement: Movement(
                 id: id, accountID: account.id, sourceRecordID: nil, date: source.date,
-                bookingDate: source.date, amount: amount, originalAmount: nil, baseAmount: amount,
+                bookingDate: source.date, amount: amount, originalAmount: nil,
+                baseAmount: baseAmount,
                 counterparty: source.counterparty, description: source.description, title: nil,
                 status: .booked, origin: .generated, review: .seen, mergedInto: nil,
                 transferWith: source.id, createdAt: source.createdAt),

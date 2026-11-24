@@ -85,10 +85,22 @@ struct AccountsView: View {
 }
 
 private struct NewAccountView: View {
+    /// "USD · dollaro statunitense": the code, then its name in the device's language.
+    static func currencyLabel(_ code: String) -> String {
+        guard let name = Locale.current.localizedString(forCurrencyCode: code) else { return code }
+        return "\(code) · \(name)"
+    }
+
     let model: AccountsModel
     @State private var name = ""
     @State private var type = AccountType.mealVouchers
+    @State private var currency: String
     @Environment(\.dismiss) private var dismiss
+
+    init(model: AccountsModel) {
+        self.model = model
+        _currency = State(initialValue: model.baseCurrency)
+    }
 
     var body: some View {
         Form {
@@ -96,13 +108,18 @@ private struct NewAccountView: View {
             Picker("Tipo", selection: $type) {
                 ForEach(AccountType.manualChoices, id: \.self) { Text($0.label).tag($0) }
             }
+            Picker("Valuta", selection: $currency) {
+                ForEach(model.currencyChoices, id: \.self) { code in
+                    Text(Self.currencyLabel(code)).tag(code)
+                }
+            }
         }
         .navigationTitle("Nuovo conto")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Aggiungi") {
-                    model.create(name: name, type: type)
+                    model.create(name: name, type: type, currency: currency)
                     dismiss()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)

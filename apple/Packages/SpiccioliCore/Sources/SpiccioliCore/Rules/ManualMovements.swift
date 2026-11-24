@@ -6,7 +6,7 @@ import Foundation
 /// Why a typed movement cannot be saved as it is.
 public enum ManualMovementError: Error, Equatable, Sendable {
     case zeroAmount
-    /// Until foreign currencies: typed movements are in the base currency.
+    /// The amount is not in the account's currency (or the base currency is not a currency).
     case wrongCurrency
     /// The bank's facts are not mine to change (rule 2): only typed, unreconciled movements.
     case notEditable
@@ -14,14 +14,16 @@ public enum ManualMovementError: Error, Equatable, Sendable {
 }
 
 extension MovementBlock {
-    /// A movement I just typed: booked the day I paid, seen, with one split of mine.
+    /// A movement I just typed: booked the day I paid, seen, with one split of mine. In a
+    /// foreign currency it waits for its value in `baseCurrency` from the server.
     public static func typed(
         id: UUID = UUID.v7(), account: Account, date: CalendarDay, amount: Money,
-        counterparty: String?, description: String = "", title: String? = nil,
-        kind: SplitKind?, category: Category?, now: Date = Date()
+        baseCurrency: String, counterparty: String?, description: String = "",
+        title: String? = nil, kind: SplitKind?, category: Category?, now: Date = Date()
     ) throws(ManualMovementError) -> MovementBlock {
         guard amount.amount != 0 else { throw .zeroAmount }
         guard amount.currency == account.currency else { throw .wrongCurrency }
+        let baseAmount = try Movement.provisionalBase(of: amount, in: baseCurrency)
         let split = Split(
             id: UUID.v7(now: now), amount: amount, kind: kind, classifiedBy: .user,
             categoryID: category?.id)
@@ -33,7 +35,7 @@ extension MovementBlock {
         return MovementBlock(
             movement: Movement(
                 id: id, accountID: account.id, sourceRecordID: nil, date: date, bookingDate: date,
-                amount: amount, originalAmount: nil, baseAmount: amount,
+                amount: amount, originalAmount: nil, baseAmount: baseAmount,
                 counterparty: Self.clean(counterparty), description: description, title: title,
                 status: .booked, origin: .manual, review: .seen, mergedInto: nil,
                 transferWith: nil, createdAt: now),
@@ -46,7 +48,9 @@ extension MovementBlock {
             && movement.mergedInto == nil
     }
 
-    /// The same typed movement with new facts. The splits follow the new amount (rule 1).
+    /// The same typed movement with new facts. The splits follow the new amount (rule 1). The
+    /// value in the base currency stays while amount, date and account do, as on the server;
+    /// otherwise it waits for the server again.
     public func editedByHand(
         account: Account, date: CalendarDay, amount: Money, counterparty: String?,
         description: String
@@ -55,10 +59,14 @@ extension MovementBlock {
         guard amount.amount != 0 else { throw .zeroAmount }
         guard amount.currency == account.currency else { throw .wrongCurrency }
         let old = movement
+        let baseAmount =
+            (old.accountID, old.date, old.amount) == (account.id, date, amount)
+            ? old.baseAmount
+            : try Movement.provisionalBase(of: amount, in: old.baseAmount.currency)
         var block = self
         block.movement = Movement(
             id: old.id, accountID: account.id, sourceRecordID: nil, date: date, bookingDate: date,
-            amount: amount, originalAmount: nil, baseAmount: amount,
+            amount: amount, originalAmount: nil, baseAmount: baseAmount,
             counterparty: Self.clean(counterparty), description: description, title: old.title,
             status: .booked, origin: .manual, review: old.review, mergedInto: nil,
             transferWith: old.transferWith, createdAt: old.createdAt)
@@ -103,6 +111,25 @@ extension MovementBlock {
     }
 }
 
+extension Movement {
+    /// What a typed amount is worth in `baseCurrency` until the server says otherwise: the
+    /// amount itself in the base currency; in another one zero, "awaiting its rate", because
+    /// only the server has the exchange rates (facts). Counting zero leaves it out of the
+    /// summary for a while, instead of counting 1000 yen as 1000 euros.
+    static func provisionalBase(of amount: Money, in baseCurrency: String)
+        throws(ManualMovementError) -> Money
+    {
+        if amount.currency == baseCurrency { return amount }
+        guard let zero = try? Money(0, currency: baseCurrency) else { throw .wrongCurrency }
+        return zero
+    }
+
+    /// A foreign amount whose value in the base currency the server has not sent yet.
+    public var isAwaitingRate: Bool {
+        amount.currency != baseAmount.currency && baseAmount.amount == 0 && amount.amount != 0
+    }
+}
+
 /// Balances (rule 4): the last known balance plus the booked movements after it.
 public enum Balances {
     /// The balance of `account` now. Movements count by booking day: a movement booked the
@@ -136,8 +163,8 @@ public struct CashCount: Sendable {
     public let difference: MovementBlock?
 
     public init(
-        account: Account, counted: Money, expected: Money?, now: Date = Date(),
-        today: CalendarDay
+        account: Account, counted: Money, expected: Money?, baseCurrency: String,
+        now: Date = Date(), today: CalendarDay
     ) throws(ManualMovementError) {
         guard account.isManual else { throw .notEditable }
         guard counted.currency == account.currency else { throw .wrongCurrency }
@@ -150,8 +177,9 @@ public struct CashCount: Sendable {
             return
         }
         difference = try MovementBlock.typed(
-            account: account, date: today, amount: amount, counterparty: nil,
-            description: "Conta dei contanti", kind: gap < 0 ? .expense : nil, category: nil,
+            account: account, date: today, amount: amount, baseCurrency: baseCurrency,
+            counterparty: nil, description: "Conta dei contanti", kind: gap < 0 ? .expense : nil,
+            category: nil,
             now: now)
     }
 }

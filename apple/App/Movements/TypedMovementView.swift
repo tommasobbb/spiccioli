@@ -95,7 +95,8 @@ struct TypedMovementView: View {
                 Button("Salva") {
                     if model.saveTyped(
                         draft, account: accounts.account(id: draft.accountID),
-                        category: categories.category(id: draft.categoryID))
+                        category: categories.category(id: draft.categoryID),
+                        baseCurrency: accounts.baseCurrency)
                     {
                         dismiss()
                     }

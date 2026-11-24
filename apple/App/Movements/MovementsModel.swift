@@ -235,7 +235,9 @@ final class MovementsModel {
     }
 
     /// A typed movement, new or edited. True when saved; otherwise `message` says why.
-    func saveTyped(_ draft: TypedDraft, account: Account?, category: Category?) -> Bool {
+    func saveTyped(
+        _ draft: TypedDraft, account: Account?, category: Category?, baseCurrency: String
+    ) -> Bool {
         guard let account else {
             message = "Scegli un conto."
             return false
@@ -259,8 +261,8 @@ final class MovementsModel {
                 block = edited
             } else {
                 block = try MovementBlock.typed(
-                    account: account, date: day, amount: amount, counterparty: draft.counterparty,
-                    kind: draft.kind, category: category)
+                    account: account, date: day, amount: amount, baseCurrency: baseCurrency,
+                    counterparty: draft.counterparty, kind: draft.kind, category: category)
             }
             return edit { try store.saveTypedMovement(block) }
         } catch let error as ManualMovementError {

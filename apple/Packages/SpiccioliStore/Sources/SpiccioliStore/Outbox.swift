@@ -424,6 +424,9 @@ enum Outbox {
         var date: String
         var amount: String
         var currency: String
+        /// Missing in rows written before foreign currencies: the amount was its own value.
+        var baseAmount: String?
+        var baseCurrency: String?
         var counterparty: String?
         var description: String
         var title: String?
@@ -437,6 +440,8 @@ enum Outbox {
             date = m.date.iso
             amount = text(m.amount.amount)
             currency = m.amount.currency
+            baseAmount = text(m.baseAmount.amount)
+            baseCurrency = m.baseAmount.currency
             counterparty = m.counterparty
             description = m.description
             title = m.title
@@ -450,10 +455,12 @@ enum Outbox {
         func movement(id: UUID, generated: Bool) throws -> Movement {
             let date = try day(date)
             let amount = try money(amount, currency)
+            let baseAmount =
+                try self.baseAmount.map { try money($0, baseCurrency ?? currency) } ?? amount
             guard !generated || transferWith != nil else { throw corrupt }
             return Movement(
                 id: id, accountID: accountID, sourceRecordID: nil, date: date, bookingDate: date,
-                amount: amount, originalAmount: nil, baseAmount: amount,
+                amount: amount, originalAmount: nil, baseAmount: baseAmount,
                 counterparty: counterparty, description: description, title: title,
                 status: .booked, origin: generated ? .generated : .manual,
                 review: try parse(review), mergedInto: nil,
