@@ -1,7 +1,8 @@
 import SpiccioliCore
 import SwiftUI
 
-/// One movement in a list: title, what it is, amount. In the Inbox it also says the day (the
+/// One movement in a list: title, what it is, amount (and under it, in small, the shop's amount
+/// or the value in euro when the money moved in another currency). In the Inbox it also says the day (the
 /// list is not grouped by day there) and "Da classificare" when nothing says what it is yet.
 struct MovementRow: View {
     let block: MovementBlock
@@ -39,9 +40,14 @@ struct MovementRow: View {
                 }
             }
             Spacer()
-            Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
-                .monospacedDigit()
-                .foregroundStyle(movement.amount.isNegative ? Color.primary : Color.green)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
+                    .monospacedDigit()
+                    .foregroundStyle(movement.amount.isNegative ? Color.primary : Color.green)
+                ForEach(movement.otherAmounts, id: \.currency) { other in
+                    MoneyText(money: other).font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

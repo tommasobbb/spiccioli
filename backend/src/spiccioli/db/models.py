@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -418,3 +419,17 @@ class SyncRun(OwnedMixin, Base):
     skipped_rows: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ExchangeRate(Base):
+    """An ECB reference rate: how many units of `currency` one euro bought on `date`.
+    A fact, the same for every user: no owner, never synced to the devices."""
+
+    __tablename__ = "exchange_rates"
+
+    date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    currency: Mapped[str] = mapped_column(CURRENCY, primary_key=True)
+    per_eur: Mapped[Decimal] = mapped_column(Numeric(19, 6))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

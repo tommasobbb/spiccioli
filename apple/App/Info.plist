@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The server the app talks to: SPICCIOLI_SERVER_URL in project.yml, one value per build
+	     configuration (Debug → localhost, Release → production). Read by ServerAddress. -->
+	<key>SpiccioliServerURL</key>
+	<string>$(SPICCIOLI_SERVER_URL)</string>
 	<!-- Plain http to the development server on localhost (make api). Remote hosts still need https. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

@@ -50,3 +50,8 @@ jobs:
         run: uv run pytest
       - name: Docker image builds
         run: docker build -t spiccioli-backend:ci .
+      # What production runs inside the image: the release_command and the hourly sync.
+      - name: Image runs the migrations and sync-due
+        run: |
+          docker run --rm --network host -e DATABASE_URL spiccioli-backend:ci alembic upgrade head
+          docker run --rm --network host -e DATABASE_URL spiccioli-backend:ci spiccioli sync-due

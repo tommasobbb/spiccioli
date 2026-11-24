@@ -140,3 +140,44 @@ def test_missing_required_field_is_refused() -> None:
 
     with pytest.raises(MalformedRowError):
         to_bank_row(raw)
+
+
+def test_a_payment_abroad_keeps_the_amount_in_the_shops_currency() -> None:
+    exchange = {
+        "unit_currency": "USD",
+        "exchange_rate": "1.0963",
+        "instructed_amount": {"currency": "USD", "amount": "12.50"},
+    }
+
+    row = to_bank_row(entry(exchange_rate=exchange))
+
+    assert row.amount == Money.parse("-32.10", "EUR")
+    assert row.original_amount == Money.parse("-12.50", "USD")
+
+
+def test_a_refund_from_abroad_has_a_positive_original_amount() -> None:
+    row = to_bank_row(
+        entry(
+            credit_debit_indicator="CRDT",
+            exchange_rate={"instructed_amount": {"currency": "CHF", "amount": "40.00"}},
+        )
+    )
+
+    assert row.original_amount == Money.parse("40.00", "CHF")
+
+
+@pytest.mark.parametrize(
+    "exchange",
+    [
+        None,
+        {"unit_currency": "EUR", "exchange_rate": "1"},
+        {"instructed_amount": {"currency": "EUR", "amount": "32.10"}},  # same currency
+        {"instructed_amount": {"currency": "usd", "amount": "12.50"}},
+        {"instructed_amount": {"currency": "USD", "amount": "twelve"}},
+        {"instructed_amount": "12.50 USD"},
+    ],
+)
+def test_no_usable_instructed_amount_means_no_original_amount(exchange: Any) -> None:
+    row = to_bank_row(entry(exchange_rate=exchange))
+
+    assert row.original_amount is None

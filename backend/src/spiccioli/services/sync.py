@@ -6,14 +6,17 @@ bank (`fetched`) count toward the daily limit.
 
 import datetime as dt
 import logging
+from dataclasses import dataclass, field
+from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from spiccioli.crypto import Cipher
-from spiccioli.db.models import BalanceSnapshot, Connection, SyncRun, User
+from spiccioli.crypto import Cipher, MissingEncryptionKeyError, UnreadableSecretError
+from spiccioli.db.models import Account, BalanceSnapshot, Connection, SourceRecord, SyncRun
 from spiccioli.domain.account import ConnectionStatus
 from spiccioli.domain.consent import consent_status
+from spiccioli.domain.rates import MissingRateError
 from spiccioli.domain.sync_policy import (
     SyncOutcome,
     SyncTrigger,
@@ -22,7 +25,7 @@ from spiccioli.domain.sync_policy import (
 )
 from spiccioli.providers.base import BankProvider, ProviderError, SessionExpiredError
 from spiccioli.services.errors import ConnectionNotActiveError
-from spiccioli.services.ingest import ingest_rows
+from spiccioli.services.ingest import IngestResult, ingest_rows
 
 logger = logging.getLogger(__name__)
 
@@ -61,38 +64,43 @@ def sync_connection(
         run.outcome, run.block, run.finished_at = SyncOutcome.BLOCKED, block, now
         return run
 
+    try:
+        session_id = cipher.decrypt(connection.encrypted_session or "")
+    except UnreadableSecretError:
+        # Encrypted with another key: the session is lost, only a new consent brings it back.
+        logger.warning("connection %s: stored session cannot be decrypted", connection.id)
+        connection.status = ConnectionStatus.REVOKED
+        run.outcome, run.error = SyncOutcome.FAILED, "stored session cannot be decrypted"
+        run.finished_at = now
+        return run
+
     last_synced_on = connection.last_synced_at.date() if connection.last_synced_at else None
     run.date_from = fetch_from(now.date(), last_synced_on, initial_history_days)
     if connection.cutoff_date is not None:
         run.date_from = max(run.date_from, connection.cutoff_date)
     run.fetched = True
-    base_currency = session.get_one(User, connection.user_id).base_currency
-    session_id = cipher.decrypt(connection.encrypted_session or "")
 
     try:
         for account in connection.accounts:
             if account.deleted_at is not None or account.provider_uid is None:
                 continue
-            if account.currency != base_currency:
-                logger.info("skipping account in a foreign currency (not supported yet)")
-                continue
-            for balance in provider.fetch_balances(session_id, account.provider_uid):
-                session.add(
-                    BalanceSnapshot(
-                        user_id=account.user_id,
-                        account_id=account.id,
-                        amount=balance.amount.amount,
-                        currency=balance.amount.currency,
-                        balance_type=balance.balance_type,
-                        observed_at=balance.observed_at or now,
-                    )
+            try:
+                result, skipped = _sync_account(
+                    session,
+                    provider,
+                    session_id,
+                    account,
+                    _account_from(session, account, run.date_from, now, initial_history_days),
+                    now=now,
                 )
-            page = provider.fetch_transactions(session_id, account.provider_uid, run.date_from)
-            result = ingest_rows(session, account, page.rows, date_from=run.date_from, now=now)
+            except MissingRateError as error:
+                # Better late than at a wrong rate: the account waits for the next run.
+                logger.warning("account skipped: no %s rate for %s", error.currency, error.on)
+                continue
             run.new_movements += result.new
             run.updated_movements += result.updated
             run.removed_movements += result.removed
-            run.skipped_rows += page.skipped
+            run.skipped_rows += skipped
     except SessionExpiredError:
         connection.status = ConnectionStatus.REVOKED
         run.outcome, run.error = SyncOutcome.FAILED, "session expired or revoked"
@@ -104,6 +112,58 @@ def sync_connection(
     return run
 
 
+def _sync_account(
+    session: Session,
+    provider: BankProvider,
+    session_id: str,
+    account: Account,
+    date_from: dt.date,
+    *,
+    now: dt.datetime,
+) -> tuple[IngestResult, int]:
+    """Transactions first: ingest raises MissingRateError before writing anything, and then the
+    account's balances are not saved either."""
+    page = provider.fetch_transactions(session_id, account.provider_uid or "", date_from)
+    result = ingest_rows(session, account, page.rows, date_from=date_from, now=now)
+    for balance in provider.fetch_balances(session_id, account.provider_uid or ""):
+        session.add(
+            BalanceSnapshot(
+                user_id=account.user_id,
+                account_id=account.id,
+                amount=balance.amount.amount,
+                currency=balance.amount.currency,
+                balance_type=balance.balance_type,
+                observed_at=balance.observed_at or now,
+            )
+        )
+    return result, page.skipped
+
+
+def _account_from(
+    session: Session,
+    account: Account,
+    connection_from: dt.date,
+    now: dt.datetime,
+    initial_history_days: int,
+) -> dt.date:
+    """The connection's first day, or the initial history for an account that never imported a
+    row (new at the bank, or skipped until now for a missing rate)."""
+    if session.scalar(select(exists().where(SourceRecord.account_id == account.id))):
+        return connection_from
+    date_from = fetch_from(now.date(), None, initial_history_days)
+    cutoff = account.connection.cutoff_date if account.connection else None
+    return max(date_from, cutoff) if cutoff is not None else date_from
+
+
+@dataclass(frozen=True, slots=True)
+class SyncDueReport:
+    """What the background job did: a run per connection it tried, and the ones that crashed
+    (rolled back, so they left no run)."""
+
+    runs: list[SyncRun] = field(default_factory=list)
+    crashed: list[UUID] = field(default_factory=list)
+
+
 def sync_due_connections(
     session_factory: sessionmaker[Session],
     provider: BankProvider,
@@ -111,9 +171,12 @@ def sync_due_connections(
     *,
     now: dt.datetime,
     initial_history_days: int,
-) -> list[SyncRun]:
+) -> SyncDueReport:
     """The background job: try every active connection, each in its own transaction,
-    so one failing bank does not undo the others. The policy decides who actually runs."""
+    so one failing bank does not undo or stop the others. The policy decides who actually runs.
+
+    A connection that crashes is rolled back and logged by id and error type only (messages
+    may carry bank data); a missing encryption key stops the job, since every one would fail."""
     with session_factory() as session:
         ids = list(
             session.scalars(
@@ -122,21 +185,27 @@ def sync_due_connections(
                 )
             )
         )
-    runs = []
+    report = SyncDueReport()
     for connection_id in ids:
-        with session_factory.begin() as session:
-            runs.append(
-                sync_connection(
-                    session,
-                    provider,
-                    cipher,
-                    session.get_one(Connection, connection_id),
-                    SyncTrigger.SCHEDULED,
-                    now=now,
-                    initial_history_days=initial_history_days,
+        try:
+            with session_factory.begin() as session:
+                report.runs.append(
+                    sync_connection(
+                        session,
+                        provider,
+                        cipher,
+                        session.get_one(Connection, connection_id),
+                        SyncTrigger.SCHEDULED,
+                        now=now,
+                        initial_history_days=initial_history_days,
+                    )
                 )
-            )
-    return runs
+        except MissingEncryptionKeyError:
+            raise
+        except Exception as error:
+            logger.error("connection %s: sync crashed (%s)", connection_id, type(error).__name__)
+            report.crashed.append(connection_id)
+    return report
 
 
 def _recent_fetches(

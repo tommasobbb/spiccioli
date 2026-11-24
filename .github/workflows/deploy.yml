@@ -1,0 +1,48 @@
+name: deploy
+
+# Deploys the backend to Fly.io after the backend checks pass on main (or by hand).
+# Needs the FLY_API_TOKEN repository secret: `fly tokens create deploy` (see backend/CLAUDE.md).
+on:
+  workflow_run:
+    workflows: [backend]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # The commit the checks passed on, not whatever main points at now.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1.6
+
+      - name: App name
+        run: echo "APP=$(sed -n 's/^app = "\(.*\)"$/\1/p' fly.toml)" >> "$GITHUB_ENV"
+
+      # Builds the image, runs the migrations (release_command), then updates the API.
+      - name: Deploy the API
+        # --ha=false: one Machine (Fly makes two by default); enough for one user.
+        run: flyctl deploy --remote-only --ha=false --image-label "git-${SHA::12}"
+
+      - name: Point the hourly sync at the new image
+        run: scripts/fly-sync-machine.sh "registry.fly.io/${APP}:git-${SHA::12}"
+
+      - name: Health check on the public URL
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 \
+            "https://${APP}.fly.dev/v1/health" | tee /dev/stderr | grep -q '"status":"ok"'
