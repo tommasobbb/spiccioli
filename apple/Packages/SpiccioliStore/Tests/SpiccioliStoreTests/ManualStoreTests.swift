@@ -143,6 +143,14 @@ struct ManualAccountStoreTests {
         #expect(throws: StoreError.invalidAccount) { try store.saveAccount(changed) }
     }
 
+    @Test func onlyCashCanBeLeftUntracked() throws {
+        let store = try storeWithAccounts()
+        var vouchers = try store.createAccount(name: "Buoni", type: .mealVouchers, currency: "EUR")
+        vouchers.isTracked = false
+
+        #expect(throws: StoreError.invalidAccount) { try store.saveAccount(vouchers) }
+    }
+
     @Test func countingTheCashStoresTheBalanceAndTheGap() throws {
         let store = try storeWithAccounts()
         try store.saveTypedMovement(typedCoffee("50", day: 18))

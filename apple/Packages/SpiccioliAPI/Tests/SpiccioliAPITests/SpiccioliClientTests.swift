@@ -122,7 +122,7 @@ private let changesJSON = """
       "accounts": [{
         "id": "019aa1c2-0000-7000-8000-0000000000aa",
         "connection_id": "019aa1c2-0000-7000-8000-000000000002",
-        "name": "Conto", "type": "current", "feed": "bank", "currency": "EUR",
+        "name": "Conto", "type": "current", "feed": "bank", "currency": "EUR", "tracked": true,
         "version": 3, "deleted_at": null
       }],
       "balances": [{
@@ -204,6 +204,7 @@ struct SpiccioliClientSyncTests {
         #expect(page.hasMore)
         #expect(page.connections.first?.value.institution == "Fake Bank")
         #expect(page.accounts.first?.value.feed == .bank)
+        #expect(page.accounts.first?.value.isTracked == true)
         #expect(
             page.balances.first?.value.amount == (try Money(parsing: "1234.56", currency: "EUR")))
         let block = try #require(page.movements.first)
@@ -319,7 +320,7 @@ struct SpiccioliClientSyncTests {
         let recorder = BodyRecorder()
         let cash = Account(
             id: UUID(), connectionID: nil, key: "cash", name: nil, type: .cash, feed: .manual,
-            currency: "EUR")
+            currency: "EUR", isTracked: false)
         let block = try MovementBlock.typed(
             account: cash, date: try CalendarDay(iso: "2026-11-20"),
             amount: try Money(parsing: "-2.40", currency: "EUR"), counterparty: "Edicola",
@@ -352,6 +353,7 @@ struct SpiccioliClientSyncTests {
             ])
         #expect(sent[0]["account_type"] as? String == "cash")
         #expect(sent[0]["name"] == nil)
+        #expect(sent[0]["tracked"] as? Bool == false)
         #expect(sent[1]["date"] as? String == "2026-11-20")
         #expect(sent[1]["amount"] as? String == "-2.4")
         #expect(sent[1]["account_id"] as? String == cash.id.uuidString.lowercased())

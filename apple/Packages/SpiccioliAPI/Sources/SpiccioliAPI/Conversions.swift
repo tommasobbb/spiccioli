@@ -130,7 +130,7 @@ extension Components.Schemas.SyncedAccount {
                 connectionID: try connectionId.map { (value) throws(APIError) in try parseID(value)
                 },
                 key: key, name: name, type: try mirror(_type), feed: try mirror(feed),
-                currency: currency, archivedAt: archivedAt),
+                currency: currency, archivedAt: archivedAt, isTracked: tracked),
             version: Int64(version), deletedAt: deletedAt)
     }
 }
@@ -342,7 +342,7 @@ extension Mutation {
                 .init(
                     _type: .upsertAccount, id: apiID(id), accountId: apiID(account.id),
                     name: account.name, accountType: mirrorKnown(account.type),
-                    archived: account.isArchived))
+                    archived: account.isArchived, tracked: account.isTracked))
         case .upsertManualMovement(let id, let block, let base):
             .upsertManualMovement(
                 .init(

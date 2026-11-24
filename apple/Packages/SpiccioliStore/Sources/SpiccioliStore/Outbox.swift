@@ -232,6 +232,7 @@ enum Outbox {
         var currency: String
         var connectionID: UUID?
         var archivedAt: Date?
+        var isTracked: Bool?  // missing in rows written before it existed: tracked
     }
 
     /// A typed or generated movement's facts. Splits travel in `Payload.splits`.
@@ -343,7 +344,8 @@ enum Outbox {
             payload.account = AccountPayload(
                 key: account.key, name: account.name, type: account.type.rawValue,
                 feed: account.feed.rawValue, currency: account.currency,
-                connectionID: account.connectionID, archivedAt: account.archivedAt)
+                connectionID: account.connectionID, archivedAt: account.archivedAt,
+                isTracked: account.isTracked)
         case .upsertManualMovement(_, let block, let base),
             .upsertGeneratedMovement(_, let block, let base):
             let m = block.movement
@@ -435,7 +437,7 @@ enum Outbox {
                 account: Account(
                     id: targetID, connectionID: account.connectionID, key: account.key,
                     name: account.name, type: type, feed: feed, currency: account.currency,
-                    archivedAt: account.archivedAt))
+                    archivedAt: account.archivedAt, isTracked: account.isTracked ?? true))
         case .upsertManualMovement, .upsertGeneratedMovement:
             let generated = kind == .upsertGeneratedMovement
             guard let m = payload.movement, let base = payload.baseSplitsVersion,

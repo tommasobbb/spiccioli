@@ -453,4 +453,21 @@ struct CategorySyncTests {
         #expect(try mac.categories().map(\.name) == ["Supermercato"])
         #expect(try mac.categories().map(\.key) == ["groceries"])
     }
+    @Test func cashLeftUntrackedOnOneDeviceIsUntrackedOnTheOther() async throws {
+        let server = FakeServer()
+        let (phone, phoneEngine) = try device(server)
+        let (mac, macEngine) = try device(server)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        var cash = try #require(try phone.accounts().first { $0.type == .cash })
+        cash.isTracked = false
+        try phone.saveAccount(cash)
+        #expect(try phone.accounts().first { $0.id == cash.id }?.isTracked == false)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        #expect(try mac.accounts().first { $0.id == cash.id }?.isTracked == false)
+        #expect(try phone.pendingEditCount() == 0)
+    }
 }
