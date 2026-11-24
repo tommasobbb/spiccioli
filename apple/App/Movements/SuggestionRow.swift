@@ -52,6 +52,8 @@ struct SuggestionRow: View {
                 ? "Giroconto tra \(names[0]) e \(names[1])?" : "Giroconto tra i tuoi conti?"
         case .refund:
             return "Rimborso di questa spesa?"
+        case .event:
+            return "Fa parte dell'evento?"  // asked in the event's detail, not here
         }
     }
 
