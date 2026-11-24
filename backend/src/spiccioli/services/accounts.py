@@ -22,6 +22,7 @@ from spiccioli.services.mutations import (
     Rejection,
     UpsertAccount,
 )
+from spiccioli.services.rates import has_rates
 
 
 def seed_default_accounts(session: Session, user: User) -> int:
@@ -68,6 +69,11 @@ def upsert_account(
         return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
     if account is not None and account.type is not mutation.type:
         return MutationResult.rejected(mutation.id, Rejection.TYPE_CHANGED)
+    currency = mutation.currency or (account.currency if account else user.base_currency)
+    if account is not None and account.currency != currency:
+        return MutationResult.rejected(mutation.id, Rejection.CURRENCY_CHANGED)
+    if account is None and currency != user.base_currency and not has_rates(session, currency):
+        return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
     if mutation.type not in MANUAL_ACCOUNT_TYPES:
         return MutationResult.rejected(mutation.id, Rejection.TYPE_NOT_MANUAL)
     if not mutation.tracked and mutation.type is not AccountType.CASH:
@@ -82,7 +88,7 @@ def upsert_account(
             user_id=user.id,
             type=mutation.type,
             feed=Feed.MANUAL,
-            currency=user.base_currency,
+            currency=currency,
         )
         session.add(account)
     account.name = name

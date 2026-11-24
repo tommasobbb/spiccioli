@@ -115,7 +115,8 @@ class DeleteRule:
 
 @dataclass(frozen=True, slots=True)
 class UpsertAccount:
-    """A manual account, new or changed (last writer wins). Its type is fixed once created."""
+    """A manual account, new or changed (last writer wins). Its type and currency are fixed once
+    created."""
 
     id: UUID
     account_id: UUID
@@ -123,6 +124,7 @@ class UpsertAccount:
     type: AccountType
     archived: bool
     tracked: bool = True  # False only for cash: withdrawals count as spent
+    currency: str | None = None  # None: the base currency when created, unchanged afterwards
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,7 +283,10 @@ class Rejection(StrEnum):
     TYPE_CHANGED = "type_changed"
     TYPE_NOT_MANUAL = "type_not_manual"  # e.g. a manual "current account"
     UNTRACKED_NOT_CASH = "untracked_not_cash"  # only cash can be left untracked
-    UNSUPPORTED_CURRENCY = "unsupported_currency"  # until foreign currencies
+    UNSUPPORTED_CURRENCY = "unsupported_currency"  # no ECB rates for it
+    CURRENCY_CHANGED = "currency_changed"
+    # No rate on the day of a movement in a foreign currency (or in the few days before).
+    MISSING_RATE = "missing_rate"
     NOT_MERGEABLE = "not_mergeable"
     NOT_MERGED = "not_merged"  # unmerge: the two are not merged with each other
     BAD_PAIR = "bad_pair"  # a suggestion's two ids: different, smaller first

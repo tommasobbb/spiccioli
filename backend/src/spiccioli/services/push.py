@@ -10,7 +10,7 @@ for movements nobody else knows about (typed by me, or the generated half of a t
 
 import datetime as dt
 from collections.abc import Iterable, Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -44,6 +44,7 @@ from spiccioli.domain.movement import (
     check_splits_add_up,
     check_transfer_accounts,
 )
+from spiccioli.domain.rates import CENT, MissingRateError, to_base
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
 from spiccioli.services.events import live_event_ids, upsert_event
@@ -75,6 +76,7 @@ from spiccioli.services.mutations import (
     UpsertRule,
 )
 from spiccioli.services.people import live_person_ids, upsert_person
+from spiccioli.services.rates import rates_for
 from spiccioli.services.rules import delete_rule, upsert_rule
 from spiccioli.services.suggestions import dismiss_suggestion, link_transfer, unlink_transfer
 
@@ -311,8 +313,6 @@ class _Batch:
         account = self.session.get(Account, facts.account_id)
         if account is None or account.user_id != self.user.id or account.deleted_at is not None:
             return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
-        if account.currency != self.user.base_currency:
-            return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
         movement = self.session.get(Movement, mutation.movement_id)
         if movement is not None:
             if movement.user_id != self.user.id or movement.deleted_at is not None:
@@ -326,6 +326,10 @@ class _Batch:
             and _same_block(current.values(), mutation.splits)
         ):
             return self._applied(mutation.id, movement.id)  # e.g. a batch sent twice
+        try:
+            base_amount = self._typed_base_amount(movement, account, facts)
+        except MissingRateError:
+            return MutationResult.rejected(mutation.id, Rejection.MISSING_RATE)
         problem = self._check_block(
             mutation.movement_id,
             account.id,
@@ -333,15 +337,32 @@ class _Batch:
             mutation.base_splits_version,
             mutation.splits,
             current.keys(),
+            base_ratio=_ratio(facts.amount, base_amount),
         )
         if problem is not None:
             return MutationResult(mutation.id, problem[0], problem[1])
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.MANUAL)
-        _write_facts(movement, account, facts)
+        _write_facts(movement, account, facts, base_amount)
         self._write_splits(movement, mutation.splits, current)
         return self._applied(mutation.id, movement.id)
+
+    def _typed_base_amount(
+        self, movement: Movement | None, account: Account, facts: ManualFacts
+    ) -> Decimal:
+        """What a typed amount is worth in the base currency, with the rate of its payment date.
+        Kept while amount, date and account stay: a new description does not move it to a rate
+        published since. Raises MissingRateError."""
+        if movement is not None and (movement.account_id, movement.date, movement.amount) == (
+            facts.account_id,
+            facts.date,
+            facts.amount,
+        ):
+            return movement.base_amount
+        typed = Money(facts.amount, account.currency)
+        rates = rates_for(self.session, {account.currency}, facts.date, facts.date)
+        return to_base(typed, facts.date, self.user.base_currency, rates).amount
 
     # --- separating a merge -----------------------------------------------------------------
 
@@ -399,11 +420,11 @@ class _Batch:
             return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
         if account.feed is not Feed.MANUAL:
             return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
-        if account.currency != self.user.base_currency:
-            return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
         source = self._live_movement(mutation.transfer_with)
         if source is None:
             return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+        if account.currency != source.currency:  # between currencies: not yet
+            return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
         if not self._mirrors(source, account, facts.amount, mutation.splits):
             return MutationResult.rejected(mutation.id, Rejection.NO_TRANSFER_SPLIT)
         movement = self.session.get(Movement, mutation.movement_id)
@@ -434,7 +455,7 @@ class _Batch:
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.GENERATED)
-        _write_facts(movement, account, facts)
+        _write_facts(movement, account, facts, _mirrored_base_amount(source, facts.amount))
         movement.transfer_with = source.id
         self.session.flush()  # the half exists before the source points to it (foreign key)
         source.transfer_with = movement.id  # the two halves point to each other
@@ -626,9 +647,20 @@ def _allocations(split: Split) -> frozenset[Allocation]:
 
 def _base_ratio(movement: Movement) -> Decimal:
     """What one unit of the movement's currency is worth in the base currency, for it."""
-    if movement.amount == 0 or movement.base_amount == movement.amount:
+    return _ratio(movement.amount, movement.base_amount)
+
+
+def _ratio(amount: Decimal, base_amount: Decimal) -> Decimal:
+    if amount == 0 or base_amount == amount:
         return Decimal(1)
-    return movement.base_amount / movement.amount
+    return base_amount / amount
+
+
+def _mirrored_base_amount(source: Movement, amount: Decimal) -> Decimal:
+    """The base value of a generated half of `amount`: the opposite of the transfer split's share
+    of the source's, so the transfer adds up to zero in the base currency too."""
+    ratio = _base_ratio(source)
+    return amount if ratio == 1 else (amount * ratio).quantize(CENT, ROUND_HALF_UP)
 
 
 def _write_advance(split: Split, advance: Advance | None) -> None:
@@ -654,13 +686,15 @@ def _same_facts(movement: Movement, facts: ManualFacts) -> bool:
     )
 
 
-def _write_facts(movement: Movement, account: Account, facts: ManualFacts) -> None:
+def _write_facts(
+    movement: Movement, account: Account, facts: ManualFacts, base_amount: Decimal
+) -> None:
     movement.account_id = account.id
     movement.date = facts.date
     movement.booking_date = facts.date  # cash is "booked" the moment it leaves my hand
     movement.amount = facts.amount
     movement.currency = account.currency
-    movement.base_amount = facts.amount  # base currency only, until foreign currencies
+    movement.base_amount = base_amount
     movement.counterparty = (facts.counterparty or "").strip() or None
     movement.description = facts.description.strip()
 

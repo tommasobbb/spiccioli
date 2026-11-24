@@ -97,6 +97,7 @@ def _manual_facts(movement: Movement) -> dict[str, Any]:
         "booking_date": movement.booking_date.isoformat() if movement.booking_date else None,
         "amount": str(movement.amount),
         "currency": movement.currency,
+        "base_amount": str(movement.base_amount),
         "counterparty": movement.counterparty,
         "description": movement.description,
     }
@@ -143,7 +144,8 @@ def _restore_manual_facts(movement: Movement, facts: dict[str, Any]) -> None:
     movement.currency = facts["currency"]
     movement.original_amount = None
     movement.original_currency = None
-    movement.base_amount = amount  # typed movements are in the base currency
+    # Merges from before foreign currencies did not keep it: those were in the base currency.
+    movement.base_amount = Decimal(facts.get("base_amount", facts["amount"]))
     movement.counterparty = facts["counterparty"]
     movement.description = facts["description"]
     movement.status = MovementStatus.BOOKED

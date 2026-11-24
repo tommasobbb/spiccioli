@@ -178,7 +178,9 @@ def _mutation(m: MutationIn) -> Mutation:
         case DeleteRuleIn():
             return DeleteRule(m.id, m.rule_id)
         case UpsertAccountIn():
-            return UpsertAccount(m.id, m.account_id, m.name, m.account_type, m.archived, m.tracked)
+            return UpsertAccount(
+                m.id, m.account_id, m.name, m.account_type, m.archived, m.tracked, m.currency
+            )
         case UpsertManualMovementIn():
             return UpsertManualMovement(
                 m.id,

@@ -424,7 +424,8 @@ class DeleteRuleIn(BaseModel):
 
 
 class UpsertAccountIn(BaseModel):
-    """A manual account, new or changed. Last writer wins; the type is fixed once created."""
+    """A manual account, new or changed. Last writer wins; the type and the currency are fixed
+    once created."""
 
     type: Literal["upsert_account"]
     id: UUID
@@ -433,6 +434,9 @@ class UpsertAccountIn(BaseModel):
     account_type: AccountType
     archived: bool
     tracked: bool = True  # False only for cash (`untracked_not_cash` otherwise)
+    # Left out: the base currency for a new account. One without ECB rates is
+    # `unsupported_currency`; a different one on an existing account is `currency_changed`.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
 class UpsertManualMovementIn(BaseModel):
