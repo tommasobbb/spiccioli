@@ -12,37 +12,48 @@ import Foundation
 // - income: income;
 // - transfer: never, so the two halves of a transfer are not counted at all;
 // - not classified yet: on its own, so the totals never hide what is still to say.
+// Cash I don't follow (`Account.isUntrackedCash`) is the exception: what I withdraw into it is
+// spent on the day I withdraw it, on a line of its own (`cash`, "Contanti"), and a deposit back
+// to the bank lowers it. Expenses typed on that cash, and what is still to classify there, do not
+// count: they would count the withdrawal twice. Its refunds and income count as always. Turning
+// tracking on or off changes past months too, since nothing is rewritten.
 // A movement counts in the month of its payment day, pending ones too: a payment is spent even
 // before the bank books it. Accrual over several months (the yearly car tax) is not in the model
 // yet: when it comes, only `counted(_:during:)` here changes.
 
 public enum Summary {
     /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
+    /// `untrackedCash`: the ids of the cash accounts I don't follow.
     public static func spending(
         of blocks: [MovementBlock], in month: CalendarMonth, categories: CategoryTree,
-        baseCurrency: String
+        baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> SpendingSummary {
-        spending(of: blocks, during: month.days, categories: categories, baseCurrency: baseCurrency)
+        spending(
+            of: blocks, during: month.days, categories: categories, baseCurrency: baseCurrency,
+            untrackedCash: untrackedCash)
     }
 
     /// The same for any run of payment days, such as a week (`CalendarWeek.days`).
     public static func spending(
         of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
-        categories: CategoryTree, baseCurrency: String
+        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> SpendingSummary {
         var spent: [UUID?: [UUID?: Decimal]] = [:]  // root → leaf → spent
+        var cash: Decimal = 0
         var income: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
         var isProvisional = false
         let advances = Advances(blocks)
         for block in counted(blocks, during: days) {
+            let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
             var toClassify = false
             for split in block.splits {
                 let base = Advances.baseAmount(of: split, in: block.movement)
                 let leaf = split.categoryID
                 switch split.kind {
                 case .expense:
+                    guard !onUntrackedCash else { continue }
                     let share = advances.myShare(of: split, in: block.movement)
                     if share > 0 {
                         income += share
@@ -59,8 +70,9 @@ public enum Summary {
                 case .income:
                     income += base
                 case .transfer:
-                    continue
+                    if isWithdrawal(split, into: untrackedCash) { cash -= base }
                 case nil:
+                    guard !onUntrackedCash else { continue }
                     toClassify = true
                     if base < 0 { unclassified -= base }
                 }
@@ -76,9 +88,9 @@ public enum Summary {
                 categoryID: root, amount: money(leaves.values.reduce(0, +)),
                 children: sorted(children, in: categories))
         }
-        let totalExpenses = spent.values.flatMap(\.values).reduce(0, +)
+        let totalExpenses = spent.values.flatMap(\.values).reduce(0, +) + cash
         return SpendingSummary(
-            days: days, expenses: sorted(expenses, in: categories),
+            days: days, expenses: sorted(expenses, in: categories), cash: money(cash),
             totalExpenses: money(totalExpenses), totalIncome: money(income),
             net: money(income - totalExpenses), unclassified: money(unclassified),
             unclassifiedMovements: unclassifiedMovements, isProvisional: isProvisional)
@@ -87,14 +99,15 @@ public enum Summary {
     /// The movements behind one line of the summary: those with spending or refunds in
     /// `categoryID` (nil: "no category") or in its subcategories, each with how much it counts
     /// there (my share) and how much it was. A refund all matched to expenses counts in their
-    /// month, not here. Newest first.
+    /// month, not here. Expenses on cash I don't follow are not in any line. Newest first.
     public static func lines(
         of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
-        categories: CategoryTree, baseCurrency: String
+        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> [SummaryLine] {
         let advances = Advances(blocks)
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
-        return counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
+        let lines = counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
+            let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
             var spent: Decimal = 0
             var paid: Decimal = 0
             var isProvisional = false
@@ -106,6 +119,7 @@ public enum Summary {
                 let base = Advances.baseAmount(of: split, in: block.movement)
                 switch split.kind {
                 case .expense:
+                    guard !onUntrackedCash else { continue }
                     spent -= min(0, advances.myShare(of: split, in: block.movement))
                     isProvisional = isProvisional || Advances.isProvisional(split)
                 case .refund:
@@ -123,7 +137,36 @@ public enum Summary {
                 block: block, amount: money(spent), paid: money(paid),
                 isProvisional: isProvisional)
         }
-        .sorted {
+        return newestFirst(lines)
+    }
+
+    /// The movements behind the "Contanti" line: withdrawals into cash I don't follow (and
+    /// deposits back, negative), newest first.
+    public static func cashLines(
+        of blocks: [MovementBlock], in month: CalendarMonth, untrackedCash: Set<UUID>,
+        baseCurrency: String
+    ) -> [SummaryLine] {
+        let lines = counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
+            let withdrawals = block.splits.filter { isWithdrawal($0, into: untrackedCash) }
+            guard !withdrawals.isEmpty else { return nil }
+            let withdrawn = -withdrawals.map {
+                Advances.baseAmount(of: $0, in: block.movement)
+            }.reduce(0, +)
+            let amount = try! Money(withdrawn, currency: baseCurrency)
+            return SummaryLine(block: block, amount: amount, paid: amount, isProvisional: false)
+        }
+        return newestFirst(lines)
+    }
+
+    /// A transfer into (or, when positive, back from) cash I don't follow. Only the half that
+    /// points at the cash counts, so a transfer is never counted twice.
+    private static func isWithdrawal(_ split: Split, into untrackedCash: Set<UUID>) -> Bool {
+        guard split.kind == .transfer, let to = split.transferAccountID else { return false }
+        return untrackedCash.contains(to)
+    }
+
+    private static func newestFirst(_ lines: [SummaryLine]) -> [SummaryLine] {
+        lines.sorted {
             ($0.block.movement.date, $0.block.id.uuidString) > (
                 $1.block.movement.date, $1.block.id.uuidString
             )
@@ -166,6 +209,9 @@ public struct SpendingSummary: Hashable, Sendable {
     public let days: ClosedRange<CalendarDay>
     /// One per top-level category, largest first, each with its subcategories.
     public let expenses: [CategoryTotal]
+    /// Withdrawn into cash I don't follow, counted as spent ("Contanti"): already in
+    /// `totalExpenses`. Zero when I follow my cash.
+    public let cash: Money
     public let totalExpenses: Money
     public let totalIncome: Money
     /// Income minus spending: what is left of the month.

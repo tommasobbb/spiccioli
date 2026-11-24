@@ -1443,6 +1443,7 @@
           "not_manual",
           "type_changed",
           "type_not_manual",
+          "untracked_not_cash",
           "unsupported_currency",
           "not_mergeable",
           "not_merged",
@@ -1767,6 +1768,10 @@
             "format": "date-time",
             "title": "Archived At"
           },
+          "tracked": {
+            "type": "boolean",
+            "title": "Tracked"
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -1783,6 +1788,7 @@
           "type",
           "feed",
           "currency",
+          "tracked",
           "version"
         ],
         "title": "SyncedAccount",
@@ -2515,6 +2521,11 @@
           "archived": {
             "type": "boolean",
             "title": "Archived"
+          },
+          "tracked": {
+            "type": "boolean",
+            "title": "Tracked",
+            "default": true
           }
         },
         "type": "object",

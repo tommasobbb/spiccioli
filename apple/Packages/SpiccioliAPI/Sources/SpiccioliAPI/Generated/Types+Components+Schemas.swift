@@ -1047,6 +1047,7 @@ extension Components {
             case notManual = "not_manual"
             case typeChanged = "type_changed"
             case typeNotManual = "type_not_manual"
+            case untrackedNotCash = "untracked_not_cash"
             case unsupportedCurrency = "unsupported_currency"
             case notMergeable = "not_mergeable"
             case notMerged = "not_merged"
@@ -1384,6 +1385,8 @@ extension Components {
             internal var currency: Swift.String
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/archived_at`.
             internal var archivedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/SyncedAccount/tracked`.
+            internal var tracked: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/version`.
             internal var version: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedAccount/deleted_at`.
@@ -1399,6 +1402,7 @@ extension Components {
             ///   - feed:
             ///   - currency:
             ///   - archivedAt:
+            ///   - tracked:
             ///   - version:
             ///   - deletedAt:
             internal init(
@@ -1410,6 +1414,7 @@ extension Components {
                 feed: Components.Schemas.Feed,
                 currency: Swift.String,
                 archivedAt: Foundation.Date? = nil,
+                tracked: Swift.Bool,
                 version: Swift.Int,
                 deletedAt: Foundation.Date? = nil
             ) {
@@ -1421,6 +1426,7 @@ extension Components {
                 self.feed = feed
                 self.currency = currency
                 self.archivedAt = archivedAt
+                self.tracked = tracked
                 self.version = version
                 self.deletedAt = deletedAt
             }
@@ -1433,6 +1439,7 @@ extension Components {
                 case feed
                 case currency
                 case archivedAt = "archived_at"
+                case tracked
                 case version
                 case deletedAt = "deleted_at"
             }
@@ -2332,6 +2339,8 @@ extension Components {
             internal var accountType: Components.Schemas.AccountType
             /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/archived`.
             internal var archived: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/UpsertAccountIn/tracked`.
+            internal var tracked: Swift.Bool?
             /// Creates a new `UpsertAccountIn`.
             ///
             /// - Parameters:
@@ -2341,13 +2350,15 @@ extension Components {
             ///   - name:
             ///   - accountType:
             ///   - archived:
+            ///   - tracked:
             internal init(
                 _type: Components.Schemas.UpsertAccountIn._TypePayload,
                 id: Swift.String,
                 accountId: Swift.String,
                 name: Swift.String? = nil,
                 accountType: Components.Schemas.AccountType,
-                archived: Swift.Bool
+                archived: Swift.Bool,
+                tracked: Swift.Bool? = nil
             ) {
                 self._type = _type
                 self.id = id
@@ -2355,6 +2366,7 @@ extension Components {
                 self.name = name
                 self.accountType = accountType
                 self.archived = archived
+                self.tracked = tracked
             }
             internal enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -2363,6 +2375,7 @@ extension Components {
                 case name
                 case accountType = "account_type"
                 case archived
+                case tracked
             }
         }
         /// The whole category, new or changed. Last writer wins.

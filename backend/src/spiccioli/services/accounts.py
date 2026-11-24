@@ -10,6 +10,7 @@ from spiccioli.db.models import Account, BalanceSnapshot, User
 from spiccioli.domain.account import (
     DEFAULT_ACCOUNTS,
     MANUAL_ACCOUNT_TYPES,
+    AccountType,
     BalanceType,
     DefaultAccount,
     Feed,
@@ -69,6 +70,8 @@ def upsert_account(
         return MutationResult.rejected(mutation.id, Rejection.TYPE_CHANGED)
     if mutation.type not in MANUAL_ACCOUNT_TYPES:
         return MutationResult.rejected(mutation.id, Rejection.TYPE_NOT_MANUAL)
+    if not mutation.tracked and mutation.type is not AccountType.CASH:
+        return MutationResult.rejected(mutation.id, Rejection.UNTRACKED_NOT_CASH)
     name = clean_name(mutation.name)
     if name is None and (account is None or account.key is None):
         return MutationResult.rejected(mutation.id, Rejection.NAME_REQUIRED)
@@ -83,6 +86,7 @@ def upsert_account(
         )
         session.add(account)
     account.name = name
+    account.tracked = mutation.tracked
     if not mutation.archived:
         account.archived_at = None
     elif account.archived_at is None:

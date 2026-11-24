@@ -44,8 +44,7 @@ struct SpiccioliApp: App {
         _movements = State(initialValue: movements)
         _summary = State(
             initialValue: SummaryModel(
-                movements: movements, categories: categories,
-                baseCurrency: accounts.baseCurrency))
+                movements: movements, categories: categories, accounts: accounts))
         _weekReview = State(
             initialValue: WeekReviewModel(
                 movements: movements, categories: categories, accounts: accounts))

@@ -171,7 +171,7 @@ def _mutation(m: MutationIn) -> Mutation:
         case DeleteRuleIn():
             return DeleteRule(m.id, m.rule_id)
         case UpsertAccountIn():
-            return UpsertAccount(m.id, m.account_id, m.name, m.account_type, m.archived)
+            return UpsertAccount(m.id, m.account_id, m.name, m.account_type, m.archived, m.tracked)
         case UpsertManualMovementIn():
             return UpsertManualMovement(
                 m.id,
@@ -320,6 +320,7 @@ def _account(a: Account) -> SyncedAccount:
         feed=a.feed,
         currency=a.currency,
         archived_at=a.archived_at,
+        tracked=a.tracked,
         version=a.version,
         deleted_at=a.deleted_at,
     )

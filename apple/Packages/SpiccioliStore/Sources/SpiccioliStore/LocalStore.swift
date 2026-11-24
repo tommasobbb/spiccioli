@@ -387,14 +387,15 @@ public final class LocalStore: Sendable {
     }
 
     /// A manual account, new or changed: a name (or the key of one the server made) and a
-    /// type that never changes.
+    /// type that never changes. Only cash can be left untracked.
     public func saveAccount(_ account: Account) throws {
         try writer.write { db in
             var account = account
             account.name = Category.cleanName(account.name)
             let current = try Self.visibleAccounts(db).first { $0.id == account.id }
             guard account.isManual, account.name != nil || current?.key != nil,
-                current == nil || current?.type == account.type
+                current == nil || current?.type == account.type,
+                account.isTracked || account.type == .cash
             else { throw StoreError.invalidAccount }
             try Outbox.enqueue(.upsertAccount(id: UUID.v7(), account: account), db)
         }

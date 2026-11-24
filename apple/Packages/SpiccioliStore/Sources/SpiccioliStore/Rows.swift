@@ -113,18 +113,20 @@ extension Account {
         self.init(
             id: try row.value("id"), connectionID: row["connection_id"], key: row["key"],
             name: row["name"], type: try row.mirror("type"), feed: try row.mirror("feed"),
-            currency: try row.value("currency"), archivedAt: row["archived_at"])
+            currency: try row.value("currency"), archivedAt: row["archived_at"],
+            isTracked: try row.value("tracked"))
     }
 
     func save(_ db: Database) throws {
         try db.execute(
             sql: """
                 INSERT OR REPLACE INTO accounts
-                (id, connection_id, key, name, type, feed, currency, archived_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (id, connection_id, key, name, type, feed, currency, archived_at, tracked)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 id, connectionID, key, name, type.rawValue, feed.rawValue, currency, archivedAt,
+                isTracked,
             ])
     }
 

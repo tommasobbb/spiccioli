@@ -40,7 +40,8 @@ public enum WeekReview {
         let debts = Advances(blocks).openDebts(baseCurrency: baseCurrency)
         if !debts.isEmpty { steps.append(.openDebts(debts)) }
         let summary = Summary.spending(
-            of: blocks, during: week.days, categories: categories, baseCurrency: baseCurrency)
+            of: blocks, during: week.days, categories: categories, baseCurrency: baseCurrency,
+            untrackedCash: Set(accounts.filter(\.isUntrackedCash).map(\.id)))
         if !summary.isEmpty { steps.append(.summary(summary)) }
         steps.append(.done)
         return steps
@@ -100,6 +101,7 @@ public enum WeekReviewStep: Hashable, Sendable {
 extension SpendingSummary {
     /// Nothing went in or out (transfers aside).
     public var isEmpty: Bool {
-        expenses.isEmpty && totalIncome.amount == 0 && unclassifiedMovements == 0
+        expenses.isEmpty && cash.amount == 0 && totalIncome.amount == 0
+            && unclassifiedMovements == 0
     }
 }

@@ -215,6 +215,12 @@ enum Schema {
                 t.add(column: "person_id", .blob)
             }
         }
+        // Cash I don't follow: its withdrawals count as spent (Summary).
+        migrator.registerMigration("v11") { db in
+            try db.alter(table: "accounts") { t in
+                t.add(column: "tracked", .boolean).notNull().defaults(to: true)
+            }
+        }
         return migrator
     }
 }
