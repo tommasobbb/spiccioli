@@ -1687,7 +1687,8 @@
         "enum": [
           "merge",
           "refund",
-          "transfer"
+          "transfer",
+          "event"
         ],
         "title": "SuggestionKind"
       },
