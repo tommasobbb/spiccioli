@@ -193,3 +193,96 @@ struct TransferSuggestionTests {
         #expect(fromBank().applying(link).movement.transferWith == nil)
     }
 }
+
+/// PayPal through Enable Banking: a wallet with no currency of its own.
+let paypalAccount = Account(
+    id: UUID(), connectionID: UUID(), name: "PayPal", type: .wallet, feed: .bank, currency: "XXX")
+
+/// Case 3: a 30 € purchase on PayPal paid by card arrives as two outflows.
+func cardPayment(_ amount: String = "-30.00", day: CalendarDay = day(20)) -> MovementBlock {
+    fromBank(amount, on: bankAccount, day: day)
+}
+
+func shopOnPayPal(_ amount: String = "-30.00", day: CalendarDay = day(21)) -> MovementBlock {
+    fromBank(amount, on: paypalAccount, day: day)
+}
+
+let fundingAccounts = [cashAccount, bankAccount, paypalAccount]
+
+@Suite("Suggestions: PayPal paid by card")
+struct FundingSuggestionTests {
+    let card = cardPayment()
+    let shop = shopOnPayPal()
+
+    func found(_ blocks: [MovementBlock], accounts: [Account] = fundingAccounts) -> [Suggestion] {
+        Suggestions.suggestions(for: blocks, dismissed: [], accounts: accounts)
+    }
+
+    @Test func theCardAndTheShopOnPayPalAreAskedAbout() {
+        #expect(found([card, shop]) == [Suggestion(.funding, card.id, shop.id)])
+    }
+
+    @Test func notWithoutKnowingTheAccounts() {
+        #expect(found([card, shop], accounts: []).isEmpty)
+    }
+
+    @Test func notForADifferentAmountOrTooManyDaysApart() {
+        #expect(found([cardPayment("-30.01"), shop]).isEmpty)
+        #expect(found([cardPayment(day: day(25)), shop]).isEmpty)
+    }
+
+    @Test func notWhenISaidTheCardWasAnExpense() {
+        var said = card
+        said.splits[0].kind = .expense
+        said.splits[0].classifiedBy = .user
+
+        #expect(found([said, shop]).isEmpty)
+    }
+
+    @Test func notWhenTheCardAlreadyGoesToPayPal() {
+        // A rule said so: the half is generated without asking.
+        var ruled = card
+        ruled.splits[0].kind = .transfer
+        ruled.splits[0].transferAccountID = paypalAccount.id
+
+        #expect(found([ruled, shop]).isEmpty)
+    }
+
+    @Test func notBetweenTwoWalletsOrTwoAccountsThatAreNot() {
+        let other = Account(
+            id: UUID(), connectionID: UUID(), name: "Satispay", type: .wallet, feed: .bank,
+            currency: "EUR")
+        let onOther = fromBank("-30.00", on: other, day: day(20))
+
+        #expect(found([onOther, shop], accounts: fundingAccounts + [other]).isEmpty)
+        #expect(found([card, fromBank("-30.00", on: revolutAccount, day: day(21))]).isEmpty)
+    }
+
+    @Test func aNoHidesIt() {
+        let no = Suggestion(.funding, shop.id, card.id).dismissed
+
+        #expect(
+            Suggestions.suggestions(for: [card, shop], dismissed: [no], accounts: fundingAccounts)
+                .isEmpty)
+    }
+
+    @Test func yesMakesTheCardATransferToPayPal() throws {
+        let mutations = try #require(
+            Suggestions.accept(
+                Suggestion(.funding, shop.id, card.id), in: [card, shop],
+                accounts: fundingAccounts, newID: { UUID.v7() }))
+
+        guard case .replaceSplits(_, let movementID, let base, let splits) = mutations.first,
+            mutations.count == 1
+        else {
+            Issue.record("expected one replaceSplits")
+            return
+        }
+        #expect(movementID == card.id)
+        #expect(base == card.splitsVersion)
+        #expect(splits.map(\.id) == card.splits.map(\.id))
+        #expect(splits.map(\.kind) == [.transfer])
+        #expect(splits.map(\.transferAccountID) == [paypalAccount.id])
+        #expect(splits.map(\.classifiedBy) == [.user])
+    }
+}

@@ -44,6 +44,33 @@ func dinnerForFour() -> (dinner: MovementBlock, back: MovementBlock) {
     return (dinner, bankCoffee("25.00", day: 15))
 }
 
+let paypalID = UUID()
+
+/// PayPal through Enable Banking: a wallet with no currency of its own.
+func paypal() -> Account {
+    Account(
+        id: paypalID, connectionID: UUID(), name: "PayPal", type: .wallet, feed: .bank,
+        currency: "XXX")
+}
+
+/// Case 3: 30 € paid on PayPal with the card, −30 € on each.
+func storeWithPayPalPurchase() throws -> (LocalStore, card: MovementBlock, shop: MovementBlock) {
+    let store = try storeWithAccounts()
+    try store.apply(
+        ChangePage(
+            until: 2, hasMore: false, accounts: [Synced(paypal(), version: 2, deletedAt: nil)]))
+    let card = bankCoffee("-30.00", day: 20)
+    var shop = bankCoffee("-30.00", day: 21)
+    shop.movement = Movement(
+        id: shop.id, accountID: paypalID, sourceRecordID: UUID(), date: shop.movement.date,
+        bookingDate: shop.movement.bookingDate, amount: shop.movement.amount,
+        originalAmount: nil, baseAmount: shop.movement.amount, counterparty: "Negozio",
+        description: "", title: nil, status: .booked, origin: .source, review: .new,
+        mergedInto: nil, transferWith: nil, createdAt: shop.movement.createdAt)
+    try store.apply(page(3, [card, shop]))
+    return (store, card, shop)
+}
+
 @Suite("Suggestions in the store")
 struct SuggestionStoreTests {
     @Test func aDinnerWithTheTipIsAskedAboutAndYesMergesIt() throws {
@@ -89,6 +116,35 @@ struct SuggestionStoreTests {
         #expect(blocks[out.id]?.splits.map(\.transferAccountID) == [revolutID])
         #expect(blocks[into.id]?.splits.map(\.transferAccountID) == [bankID])
         #expect(try store.suggestions().isEmpty)
+    }
+
+    @Test func yesToPayingWithPayPalPutsTheHalfOnPayPalAtOnceEvenOffline() throws {
+        let (store, card, shop) = try storeWithPayPalPurchase()
+        let suggestion = Suggestion(.funding, card.id, shop.id)
+        #expect(try store.suggestions() == [suggestion])
+
+        try store.accept(suggestion)
+
+        let blocks = Dictionary(
+            uniqueKeysWithValues: try store.movementBlocks().map { ($0.id, $0) })
+        #expect(blocks[card.id]?.splits.map(\.transferAccountID) == [paypalID])
+        #expect(blocks[card.id]?.splits.map(\.kind) == [.transfer])
+        let half = try #require(try halves(store).first)
+        #expect(half.movement.accountID == paypalID)
+        #expect(half.movement.amount == eur("30.00"))
+        #expect(half.movement.transferWith == card.id)
+        #expect(try store.pendingEditCount() == 2)  // the card's split, then the half
+        #expect(try store.suggestions().isEmpty)
+    }
+
+    @Test func noToPayingWithPayPalHidesIt() throws {
+        let (store, card, shop) = try storeWithPayPalPurchase()
+
+        try store.dismiss(Suggestion(.funding, shop.id, card.id))
+
+        #expect(try store.suggestions().isEmpty)
+        #expect(try halves(store).isEmpty)
+        #expect(try store.pendingEditCount() == 1)
     }
 
     @Test func yesToARefundMatchesItAtOnce() throws {

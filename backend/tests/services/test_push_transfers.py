@@ -8,6 +8,7 @@ from uuid import UUID, uuid7
 from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Account, Movement, User
+from spiccioli.domain.account import AccountType, Feed
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review, SplitKind
 from spiccioli.services.changes import pull_changes, splits_versions
 from spiccioli.services.mutations import (
@@ -143,6 +144,66 @@ def test_only_a_manual_account_gets_a_generated_half(db: Session, user: User) ->
     [result] = push(db, user, half(atm, savings))
 
     assert result.rejection is Rejection.NOT_MANUAL
+
+
+def test_a_card_top_up_puts_the_money_on_paypal(db: Session, user: User) -> None:
+    # Case 3: PayPal never reports the top-up, so the device generates it, in euro (the
+    # account's currency is `XXX`, none).
+    wallet = paypal(db, user)
+    card = from_bank(db, user, bank_account(db, user), "-30.00")
+    to_paypal = top_up(card, wallet)
+    generated = half(card, wallet, "30.00")
+
+    results = push(db, user, to_paypal, generated)
+
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    other = db.get_one(Movement, generated.movement_id)
+    assert (other.account_id, other.amount, other.currency, other.base_amount) == (
+        wallet.id,
+        Decimal("30.00"),
+        "EUR",
+        Decimal("30.00"),
+    )
+    assert (card.transfer_with, other.transfer_with) == (other.id, card.id)
+
+
+def test_a_bank_account_that_is_not_a_wallet_gets_no_half(db: Session, user: User) -> None:
+    card = from_bank(db, user, bank_account(db, user), "-30.00")
+    current = bank_account(db, user)
+    push(db, user, top_up(card, current))
+
+    [result] = push(db, user, half(card, current, "30.00"))
+
+    assert result.rejection is Rejection.NOT_MANUAL
+
+
+def test_a_half_on_paypal_is_only_in_the_base_currency(db: Session, user: User) -> None:
+    wallet = paypal(db, user)
+    card = from_bank(db, user, bank_account(db, user), "-30.00")
+    card.currency = "USD"
+    push(db, user, top_up(card, wallet))
+
+    [result] = push(db, user, half(card, wallet, "30.00"))
+
+    assert result.rejection is Rejection.UNSUPPORTED_CURRENCY
+    assert card.transfer_with is None
+
+
+def paypal(db: Session, user: User) -> Account:
+    account = Account(
+        user_id=user.id, name="PayPal", type=AccountType.WALLET, feed=Feed.BANK, currency="XXX"
+    )
+    db.add(account)
+    db.flush()
+    return account
+
+
+def top_up(card: Movement, to: Account) -> ReplaceSplits:
+    """The card's row is all a transfer to `to`."""
+    moved = SplitDraft(
+        uuid7(), card.amount, SplitKind.TRANSFER, ClassifiedBy.USER, transfer_account_id=to.id
+    )
+    return ReplaceSplits(uuid7(), card.id, 1, (moved,))
 
 
 def test_a_generated_half_does_not_take_another_movements_id(db: Session, user: User) -> None:

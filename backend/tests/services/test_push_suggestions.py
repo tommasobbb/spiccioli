@@ -20,6 +20,7 @@ from spiccioli.services.mutations import (
 )
 from tests.services.test_push import push
 from tests.services.test_push_manual import bank_account, from_bank
+from tests.services.test_push_transfers import paypal
 
 
 def revolut(db: Session, user: User) -> Account:
@@ -138,6 +139,29 @@ def test_a_no_to_someone_elses_event_is_refused(db: Session, user: User) -> None
     [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.EVENT))
 
     assert result.rejection is Rejection.NOT_FOUND
+    assert dismissed(db, user) == []
+
+
+def test_a_no_to_paying_with_paypal_names_the_two_movements(db: Session, user: User) -> None:
+    card = from_bank(db, user, bank_account(db, user), "-30.00")
+    shop = from_bank(db, user, paypal(db, user), "-30.00")
+    a, b = pair(card, shop)
+
+    [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.FUNDING))
+
+    assert result.outcome is Outcome.APPLIED
+    [no] = dismissed(db, user)
+    assert (no.kind, no.a, no.b) == (SuggestionKind.FUNDING, a, b)
+
+
+def test_a_no_to_paying_with_paypal_out_of_order_is_refused(db: Session, user: User) -> None:
+    card = from_bank(db, user, bank_account(db, user), "-30.00")
+    shop = from_bank(db, user, paypal(db, user), "-30.00")
+    a, b = pair(card, shop)
+
+    [result] = push(db, user, dismiss(b, a, kind=SuggestionKind.FUNDING))
+
+    assert result.rejection is Rejection.BAD_PAIR
     assert dismissed(db, user) == []
 
 

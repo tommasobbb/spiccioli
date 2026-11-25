@@ -187,6 +187,130 @@ struct TransferAccountTests {
     }
 }
 
+@Suite("Transfers to a wallet the bank feeds")
+struct WalletTransfersTests {
+    /// The card's −30 € as a transfer to PayPal, what "yes" to the funding makes.
+    func topUp(_ amount: String = "-30.00") -> MovementBlock {
+        var card = cardPayment(amount)
+        card.splits[0].kind = .transfer
+        card.splits[0].classifiedBy = .user
+        card.splits[0].transferAccountID = paypalAccount.id
+        return card
+    }
+
+    @Test func aCardTopUpPutsTheMoneyOnPayPal() throws {
+        let card = topUp()
+
+        let half = try #require(
+            Transfers.halves(for: [card], accounts: fundingAccounts).values.first)
+
+        #expect(half.movement.accountID == paypalAccount.id)
+        #expect(half.movement.amount == eur("30.00"))  // in euro: PayPal's currency is XXX
+        #expect(half.movement.baseAmount == eur("30.00"))
+        #expect(half.movement.transferWith == card.id)
+        #expect(half.splits.map(\.transferAccountID) == [bankAccount.id])
+    }
+
+    @Test func moneyComingFromPayPalGetsNoHalf() {
+        // A withdrawal from PayPal to the bank: PayPal reports its side.
+        var into = fromBank("30.00")
+        into.splits[0].kind = .transfer
+        into.splits[0].transferAccountID = paypalAccount.id
+
+        #expect(Transfers.halves(for: [into], accounts: fundingAccounts).isEmpty)
+    }
+
+    @Test func noHalfWhenPayPalAlreadyReportedIt() {
+        var linked = topUp()
+        linked.movement.transferWith = UUID()
+
+        #expect(Transfers.halves(for: [linked], accounts: fundingAccounts).isEmpty)
+    }
+
+    @Test func theHalfStaysOnceLinkedToIt() {
+        let card = topUp()
+        let half = Transfers.halves(for: [card], accounts: fundingAccounts).values.first!
+        var linked = card
+        linked.movement.transferWith = half.id
+
+        let mutations = Transfers.mutations(
+            for: [linked, half], accounts: fundingAccounts, newID: UUID.init)
+
+        #expect(mutations.isEmpty)
+    }
+
+    @Test func theHalfGoesWhenIChangeMyMind() {
+        let card = topUp()
+        let half = Transfers.halves(for: [card], accounts: fundingAccounts).values.first!
+        var expense = card
+        expense.splits[0].kind = .expense
+        expense.splits[0].transferAccountID = nil
+
+        let mutations = Transfers.mutations(
+            for: [expense, half], accounts: fundingAccounts, newID: UUID.init)
+
+        guard case .deleteMovement(_, let id) = mutations.first, mutations.count == 1 else {
+            Issue.record("expected the half deleted")
+            return
+        }
+        #expect(id == half.id)
+    }
+
+    @Test func noHalfOnPayPalInAnotherCurrency() {
+        // A card in dollars (its value in euro is 27 €): PayPal would get dollars.
+        let dollars = topUp()
+        let m = dollars.movement
+        var card = dollars
+        card.movement = Movement(
+            id: m.id, accountID: m.accountID, sourceRecordID: m.sourceRecordID, date: m.date,
+            bookingDate: m.bookingDate, amount: usd("-30.00"), originalAmount: nil,
+            baseAmount: eur("-27.00"), counterparty: m.counterparty, description: m.description,
+            title: nil, status: .booked, origin: .source, review: .new, mergedInto: nil,
+            transferWith: nil, createdAt: m.createdAt)
+        card.splits[0].amount = usd("-30.00")
+
+        #expect(Transfers.halves(for: [card], accounts: fundingAccounts).isEmpty)
+    }
+
+    @Test func case3PayPalPaidByCardCountsTheExpenseOnce() throws {
+        // −30 € on the card, −30 € to the shop on PayPal. Yes to "Pagato con PayPal?", then the
+        // half: the summary counts 30 €, PayPal's balance does not move.
+        let food = category(nil, key: "food")
+        let card = cardPayment()
+        var shop = shopOnPayPal()
+        shop.splits[0].kind = .expense
+        shop.splits[0].classifiedBy = .user
+        shop.splits[0].categoryID = food.id
+        let suggestion = try #require(
+            Suggestions.suggestions(for: [card, shop], dismissed: [], accounts: fundingAccounts)
+                .first)
+
+        let yes = try #require(
+            Suggestions.accept(
+                suggestion, in: [card, shop], accounts: fundingAccounts, newID: UUID.init))
+        let answered = yes.reduce(card) { $0.applying($1) }
+        let halves = upserts(
+            Transfers.mutations(for: [answered, shop], accounts: fundingAccounts, newID: UUID.init))
+        let blocks = [answered, shop] + halves
+
+        #expect(halves.count == 1)
+        let november = CalendarMonth(containing: day(1))
+        let summary = Summary.spending(
+            of: blocks, in: november, categories: CategoryTree([food]), baseCurrency: "EUR")
+        #expect(summary.totalExpenses == eur("30.00"))
+        #expect(summary.unclassified == eur("0"))
+        // PayPal said 50 € before both (in euro: its own currency is XXX).
+        let before = BalanceSnapshot(
+            id: UUID(), accountID: paypalAccount.id, amount: eur("50.00"), type: .booked,
+            observedAt: Date(timeIntervalSince1970: 0))
+        let paypal = Balances.balance(
+            of: paypalAccount, snapshots: [before], movements: blocks.map(\.movement))
+        #expect(paypal?.amount == 50)
+        #expect(
+            Suggestions.suggestions(for: blocks, dismissed: [], accounts: fundingAccounts).isEmpty)
+    }
+}
+
 @Suite("Derived ids")
 struct DerivedIDTests {
     @Test func theSameInputGivesTheSameID() {

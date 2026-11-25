@@ -25,7 +25,7 @@ from spiccioli.db.models import (
     Split,
     User,
 )
-from spiccioli.domain.account import Feed
+from spiccioli.domain.account import AccountType, Feed
 from spiccioli.domain.advances import (
     Advance,
     Allocation,
@@ -344,7 +344,7 @@ class _Batch:
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.MANUAL)
-        _write_facts(movement, account, facts, base_amount)
+        _write_facts(movement, account, facts, base_amount, currency=account.currency)
         self._write_splits(movement, mutation.splits, current)
         return self._applied(mutation.id, movement.id)
 
@@ -411,19 +411,24 @@ class _Batch:
         self._write_splits(merged, mutation.merged_splits, {})
         return self._applied(mutation.id, survivor.id)
 
-    # --- the generated half of a transfer to a manual account -------------------------------
+    # --- the generated half of a transfer to a manual account or a wallet --------------------
 
     def _upsert_generated_movement(self, mutation: UpsertGeneratedMovement) -> MutationResult:
         facts = mutation.facts
         account = self._live_account(facts.account_id)
         if account is None:
             return MutationResult.rejected(mutation.id, Rejection.ACCOUNT_NOT_FOUND)
-        if account.feed is not Feed.MANUAL:
+        if not _takes_generated_halves(account):
             return MutationResult.rejected(mutation.id, Rejection.NOT_MANUAL)
         source = self._live_movement(mutation.transfer_with)
         if source is None:
             return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
-        if account.currency != source.currency:  # between currencies: not yet
+        # The half is in the source's currency. A manual account must have that currency
+        # (between currencies: not yet); a wallet has none of its own (PayPal's is `XXX`), so
+        # the half must be in the base currency, like the wallet's own movements.
+        currency = source.currency
+        wanted = account.currency if account.feed is Feed.MANUAL else self.user.base_currency
+        if currency != wanted:
             return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
         if not self._mirrors(source, account, facts.amount, mutation.splits):
             return MutationResult.rejected(mutation.id, Rejection.NO_TRANSFER_SPLIT)
@@ -445,7 +450,7 @@ class _Batch:
         problem = self._check_block(
             mutation.movement_id,
             account.id,
-            Money(facts.amount, account.currency),
+            Money(facts.amount, currency),
             mutation.base_splits_version,
             mutation.splits,
             current.keys(),
@@ -455,7 +460,8 @@ class _Batch:
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.GENERATED)
-        _write_facts(movement, account, facts, _mirrored_base_amount(source, facts.amount))
+        base_amount = _mirrored_base_amount(source, facts.amount)
+        _write_facts(movement, account, facts, base_amount, currency=currency)
         movement.transfer_with = source.id
         self.session.flush()  # the half exists before the source points to it (foreign key)
         source.transfer_with = movement.id  # the two halves point to each other
@@ -686,14 +692,27 @@ def _same_facts(movement: Movement, facts: ManualFacts) -> bool:
     )
 
 
+def _takes_generated_halves(account: Account) -> bool:
+    """A manual account (cash), or a wallet fed by the bank: PayPal never reports the top-up
+    from a card, so its half is generated like cash's (case 3)."""
+    return account.feed is Feed.MANUAL or (
+        account.feed is Feed.BANK and account.type is AccountType.WALLET
+    )
+
+
 def _write_facts(
-    movement: Movement, account: Account, facts: ManualFacts, base_amount: Decimal
+    movement: Movement,
+    account: Account,
+    facts: ManualFacts,
+    base_amount: Decimal,
+    *,
+    currency: str,
 ) -> None:
     movement.account_id = account.id
     movement.date = facts.date
     movement.booking_date = facts.date  # cash is "booked" the moment it leaves my hand
     movement.amount = facts.amount
-    movement.currency = account.currency
+    movement.currency = currency
     movement.base_amount = base_amount
     movement.counterparty = (facts.counterparty or "").strip() or None
     movement.description = facts.description.strip()

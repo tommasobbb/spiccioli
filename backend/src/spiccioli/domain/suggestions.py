@@ -17,6 +17,7 @@ class SuggestionKind(StrEnum):
     REFUND = "refund"  # a refund and the expense it pays back (comes with advances)
     TRANSFER = "transfer"  # two movements that are the halves of one transfer
     EVENT = "event"  # an expense paid in an event's days, and that event
+    FUNDING = "funding"  # a card payment that topped up a wallet, and the wallet's payment (PayPal)
 
 
 def in_order(a: UUID, b: UUID) -> bool:

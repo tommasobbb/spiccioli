@@ -1690,7 +1690,8 @@
           "merge",
           "refund",
           "transfer",
-          "event"
+          "event",
+          "funding"
         ],
         "title": "SuggestionKind"
       },
@@ -2798,7 +2799,7 @@
           "splits"
         ],
         "title": "UpsertGeneratedMovementIn",
-        "description": "The other half of a transfer to a manual account, generated on the device from the\ntransfer split of `transfer_with` (opposite amount, transfer back to its account)."
+        "description": "The other half of a transfer to a manual account or a bank-fed wallet (PayPal), generated\non the device from the transfer split of `transfer_with` (opposite amount, transfer back to\nits account)."
       },
       "UpsertManualMovementIn": {
         "properties": {

@@ -199,7 +199,9 @@ public final class LocalStore: Sendable {
     }
 
     static func visibleSuggestions(_ db: Database) throws -> [Suggestion] {
-        Suggestions.suggestions(for: try visibleBlocks(db), dismissed: try visibleDismissals(db))
+        Suggestions.suggestions(
+            for: try visibleBlocks(db), dismissed: try visibleDismissals(db),
+            accounts: try visibleAccounts(db))
     }
 
     static func visibleAccounts(_ db: Database) throws -> [Account] {
@@ -579,14 +581,15 @@ public final class LocalStore: Sendable {
         try (rules().map(\.position).max() ?? -1) + 1
     }
 
-    /// Yes to a suggestion: the edits it suggests (a merge, two linked transfer halves), queued
-    /// together. A half on Cash follows at once, as after any edit of splits.
+    /// Yes to a suggestion: the edits it suggests (a merge, two linked transfer halves, the card
+    /// paying PayPal), queued together. A half on Cash or PayPal follows at once, as after any
+    /// edit of splits.
     public func accept(_ suggestion: Suggestion) throws {
         try writer.write { db in
             guard
                 let mutations = Suggestions.accept(
                     suggestion, in: try Self.visibleBlocks(db), people: try Self.visiblePeople(db),
-                    newID: { UUID.v7() })
+                    accounts: try Self.visibleAccounts(db), newID: { UUID.v7() })
             else { throw StoreError.movementNotFound }
             for mutation in mutations { try Outbox.enqueue(mutation, db) }
             try Self.applyTransfers(db)

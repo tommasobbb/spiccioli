@@ -28,6 +28,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Events counts an event's total (my share) with the summary's Tally;
                           EventSuggestions proposes the expenses paid in its days (pair = movement
                           + event, kind `event`), asked only in the event's detail, not the Inbox.
+                          Funding (case 3, PayPal paid by card): two equal outflows, card + bank-fed
+                          wallet; yes = the card's row a transfer to the wallet, whose half Transfers
+                          generates (wallets get halves only for money going to them, in euro).
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,

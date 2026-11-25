@@ -10,6 +10,9 @@ import Foundation
 //   little (a tip), or both carrying meaning of mine.
 // - Transfer: two movements from sources on two of my accounts, the same money leaving one and
 //   entering the other (a top-up of Revolut from the bank). Always asked, for now.
+// - Funding: PayPal paid by card (case 3). PayPal never reports the top-up, so the same money
+//   leaves twice: −30 € on the card, −30 € to the shop on PayPal. A "yes" makes the card's row a
+//   transfer to PayPal, and `Transfers` generates the +30 € there. Always asked, for now.
 // - Refund: money that came in and an expense split with an open advance it may pay back
 //   (`RefundSuggestions`). One side is a split, not a movement. Always asked.
 // - Event: an expense paid in an event's days (`EventSuggestions`), asked only in the event.
@@ -48,9 +51,10 @@ public enum Suggestions {
     /// How much a typed amount may differ from the bank's to suggest a merge: 20% of the larger.
     public static let maxDifference: Decimal = 0.2
 
-    /// What to ask about now, leaving out what I already said no to.
+    /// What to ask about now, leaving out what I already said no to. Without `accounts` there is
+    /// no wallet to know about, so no funding.
     public static func suggestions(
-        for blocks: [MovementBlock], dismissed: [DismissedSuggestion]
+        for blocks: [MovementBlock], dismissed: [DismissedSuggestion], accounts: [Account] = []
     ) -> [Suggestion] {
         let refused = Set(dismissed.map(Suggestion.init))
         let live = blocks.filter {
@@ -58,6 +62,7 @@ public enum Suggestions {
         }
         let found =
             merges(in: live, dismissed: dismissed) + transfers(in: live) + refunds(in: live)
+            + fundings(in: live, accounts: accounts)
         return found.filter { !refused.contains($0) }
             .sorted { ($0.a.uuidString, $0.b.uuidString) > ($1.a.uuidString, $1.b.uuidString) }
     }
@@ -73,10 +78,10 @@ public enum Suggestions {
     }
 
     /// The edits a "yes" makes. Nil when what it links is not here any more. `people` lets a
-    /// refund say who sent it.
+    /// refund say who sent it, `accounts` tells a funding's wallet from its card.
     public static func accept(
         _ suggestion: Suggestion, in blocks: [MovementBlock], people: [Person] = [],
-        newID: () -> UUID
+        accounts: [Account] = [], newID: () -> UUID
     ) -> [Mutation]? {
         if suggestion.kind == .refund {
             return acceptRefund(suggestion, in: blocks, people: people, newID: newID)
@@ -93,18 +98,27 @@ public enum Suggestions {
         case .transfer:
             var mutations: [Mutation] = [.linkTransfer(id: newID(), a: first.id, b: second.id)]
             for (half, other) in [(first, second), (second, first)] {
-                guard var split = half.splits.first, half.splits.count == 1 else { continue }
-                split.kind = .transfer
-                split.categoryID = nil
-                split.transferAccountID = other.movement.accountID
-                split.classifiedBy = .user
-                guard split != half.splits[0] else { continue }
+                guard let split = half.splits.first, half.splits.count == 1 else { continue }
+                let transfer = split.madeTransfer(to: other.movement.accountID)
+                guard transfer != split else { continue }
                 mutations.append(
                     .replaceSplits(
                         id: newID(), movementID: half.id, baseSplitsVersion: half.splitsVersion,
-                        splits: [split]))
+                        splits: [transfer]))
             }
             return mutations
+        case .funding:
+            // Only the card's row changes; the half on the wallet is generated from it.
+            let wallets = Set(accounts.filter(\.isFedWallet).map(\.id))
+            guard let shop = [first, second].first(where: { wallets.contains($0.accountID) }),
+                let card = [first, second].first(where: { !wallets.contains($0.accountID) }),
+                let split = card.splits.first, card.splits.count == 1
+            else { return nil }
+            return [
+                .replaceSplits(
+                    id: newID(), movementID: card.id, baseSplitsVersion: card.splitsVersion,
+                    splits: [split.madeTransfer(to: shop.accountID)])
+            ]
         case .refund:
             return nil  // above: one side is a split
         case .event:
@@ -151,9 +165,43 @@ public enum Suggestions {
         }
         return found
     }
+
+    /// Card payments that topped up a fed wallet to pay a shop: two outflows from sources, one
+    /// on the wallet and one elsewhere, exactly the same amount (no fee, no exchange), a few
+    /// days apart.
+    static func fundings(in blocks: [MovementBlock], accounts: [Account]) -> [Suggestion] {
+        let wallets = Set(accounts.filter(\.isFedWallet).map(\.id))
+        let outflows = blocks.filter {
+            $0.movement.sourceRecordID != nil && $0.movement.amount.isNegative
+        }
+        let shops = outflows.filter {
+            wallets.contains($0.accountID) && $0.movement.transferWith == nil
+        }
+        var found: [Suggestion] = []
+        for card in outflows where !wallets.contains(card.accountID) {
+            for shop in shops where card.mayHaveFunded(shop) {
+                found.append(Suggestion(.funding, card.id, shop.id))
+            }
+        }
+        return found
+    }
+}
+
+extension Split {
+    /// This split as a transfer to `accountID`, said by me.
+    fileprivate func madeTransfer(to accountID: UUID) -> Split {
+        var split = self
+        split.kind = .transfer
+        split.categoryID = nil
+        split.transferAccountID = accountID
+        split.classifiedBy = .user
+        return split
+    }
 }
 
 extension MovementBlock {
+    fileprivate var accountID: UUID { movement.accountID }
+
     /// Typed by me, and no source row has replaced its facts.
     var isTyped: Bool { movement.origin == .manual && movement.sourceRecordID == nil }
 
@@ -176,6 +224,17 @@ extension MovementBlock {
             && movement.date.daysApart(from: other.movement.date) <= Reconciliation.maxDaysApart
             && fitsTransfer(to: other.movement.accountID)
             && other.fitsTransfer(to: movement.accountID)
+    }
+
+    /// The card's row of a payment `shop` made on a wallet: the same amount, a few days apart,
+    /// not linked, one split that fits a transfer to the wallet and does not say it already
+    /// (then the half is generated without asking).
+    func mayHaveFunded(_ shop: MovementBlock) -> Bool {
+        movement.amount == shop.movement.amount
+            && movement.date.daysApart(from: shop.movement.date) <= Reconciliation.maxDaysApart
+            && movement.transferWith == nil && splits.count == 1
+            && fitsTransfer(to: shop.accountID)
+            && splits[0].transferAccountID != shop.accountID
     }
 
     /// Not classified by me, or classified by me as a transfer to that account (or to one I did
