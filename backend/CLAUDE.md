@@ -8,7 +8,8 @@ Python 3.14 · uv · FastAPI · SQLAlchemy 2 (sync) + psycopg 3 · Alembic · Po
 domain/     pure rules: Money, BankRow, fingerprint, consent, sync_policy, pending, categories
             (tree rules + DEFAULT_CATEGORIES: never rename a key, devices translate it), advances
             (the shape of an advance and of a refund's allocations; what they mean is the Core's),
-            rates (to_base: the last ECB rate on or before the day, crossed through the euro,
+            accrual (the months a split counts in: from the 1st, 2–24 months, only on an expense,
+            an income or a refund; how it is spread is the Core's), rates (to_base: the last ECB rate on or before the day, crossed through the euro,
             rounded half up; MissingRateError), enums.
             No fastapi/pydantic/sqlalchemy/httpx, no other layer.
 importers/  raw source row → BankRow, pure functions, one module per source (enable_banking.py,
