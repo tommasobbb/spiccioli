@@ -145,6 +145,38 @@ struct TransferSuggestionTests {
         #expect(Suggestions.suggestions(for: [out, less], dismissed: []).isEmpty)
     }
 
+    /// Dollars into the dollar pocket on day 21, worth `base` euros at the ECB's.
+    func dollarsIn(_ amount: String, worth base: String) -> MovementBlock {
+        let block = fromBank(amount, on: dollarPocket, day: day(21))
+        let m = block.movement
+        var dollars = block
+        dollars.movement = Movement(
+            id: m.id, accountID: m.accountID, sourceRecordID: m.sourceRecordID, date: m.date,
+            bookingDate: m.bookingDate, amount: usd(amount), originalAmount: nil,
+            baseAmount: eur(base), counterparty: m.counterparty, description: m.description,
+            title: nil, status: m.status, origin: m.origin, review: m.review, mergedInto: nil,
+            transferWith: nil, createdAt: m.createdAt)
+        dollars.splits = [Split(id: UUID(), amount: usd(amount), kind: nil, classifiedBy: .auto)]
+        return dollars
+    }
+
+    @Test(arguments: [("108.10", "98.00", true), ("108.10", "95.00", false)])
+    func betweenCurrenciesTheValuesMayDifferALittle(_ amount: String, _ base: String, _ asked: Bool)
+    {
+        // 100 € out; the dollars are worth 2% less at the ECB's (asked), or 5% (not asked).
+        let dollars = dollarsIn(amount, worth: base)
+
+        let found = Suggestions.suggestions(for: [out, dollars], dismissed: [])
+
+        #expect(kinds(found) == (asked ? [.transfer] : []))
+    }
+
+    @Test func betweenCurrenciesTheMoneyStillGoesOppositeWays() {
+        let dollars = dollarsIn("-108.10", worth: "-98.00")
+
+        #expect(Suggestions.suggestions(for: [out, dollars], dismissed: []).isEmpty)
+    }
+
     @Test func aHalfAlreadyLinkedOrClassifiedOtherwiseIsNotAsked() {
         var linked = into
         linked.movement.transferWith = UUID()
