@@ -28,6 +28,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Events counts an event's total (my share) with the summary's Tally;
                           EventSuggestions proposes the expenses paid in its days (pair = movement
                           + event, kind `event`), asked only in the event's detail, not the Inbox.
+                          TripSuggestions proposes a new event from ≥3 payments in one currency ≠ base
+                          (≤2 days apart, in no event's days); a "no" = kind `trip` per consecutive pair.
                           Funding (case 3, PayPal paid by card): two equal outflows, card + bank-fed
                           wallet; yes = the card's row a transfer to the wallet, whose half Transfers
                           generates (wallets get halves only for money going to them, in euro).

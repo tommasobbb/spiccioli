@@ -1324,6 +1324,7 @@ extension Components {
             case transfer = "transfer"
             case event = "event"
             case funding = "funding"
+            case trip = "trip"
         }
         /// - Remark: Generated from `#/components/schemas/SyncBlock`.
         internal enum SyncBlock: String, Codable, Hashable, Sendable, CaseIterable {

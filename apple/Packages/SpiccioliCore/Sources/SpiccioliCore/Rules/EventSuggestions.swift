@@ -60,9 +60,14 @@ public enum EventSuggestions {
 
     /// Money I spent, with at least one piece in no event, and nothing in this one yet.
     static func mayBelong(_ block: MovementBlock, to event: Event) -> Bool {
+        hasFreeExpense(block) && !block.splits.contains { $0.eventID == event.id }
+    }
+
+    /// Money I spent with at least one piece in no event: neither generated (it follows its
+    /// split) nor merged into another movement.
+    static func hasFreeExpense(_ block: MovementBlock) -> Bool {
         block.movement.origin != .generated && block.movement.mergedInto == nil
             && block.splits.contains(where: isFree)
-            && !block.splits.contains { $0.eventID == event.id }
     }
 
     /// An expense split that went out and is in no event.

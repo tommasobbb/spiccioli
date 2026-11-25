@@ -672,6 +672,44 @@ public final class LocalStore: Sendable {
         try replaceSplits(splits, movementID: movementID)
     }
 
+    /// The payments in another currency that may be a trip (`TripSuggestions`), the most recent
+    /// first. Asked in the summary; a yes creates an event with `createEvent`.
+    public func tripSuggestions(
+        baseCurrency: String, today: CalendarDay = CalendarDay(Date())
+    ) throws -> [TripProposal] {
+        try writer.read { db in
+            try Self.visibleTripSuggestions(baseCurrency: baseCurrency, today: today, db)
+        }
+    }
+
+    /// The trips to propose now, then again after every change. For SwiftUI.
+    public func tripSuggestionUpdates(
+        baseCurrency: String, today: CalendarDay = CalendarDay(Date())
+    ) -> some AsyncSequence<[TripProposal], any Error> {
+        ValueObservation.tracking { db in
+            try Self.visibleTripSuggestions(baseCurrency: baseCurrency, today: today, db)
+        }
+        .values(in: writer)
+    }
+
+    static func visibleTripSuggestions(
+        baseCurrency: String, today: CalendarDay, _ db: Database
+    ) throws -> [TripProposal] {
+        TripSuggestions.candidates(
+            in: try visibleBlocks(db), events: try visibleEvents(db), baseCurrency: baseCurrency,
+            dismissed: try visibleDismissals(db), today: today)
+    }
+
+    /// No to a trip: one "no" per two consecutive payments, queued together, so the group
+    /// breaks here at once and on the other device after the sync.
+    public func dismissTrip(_ proposal: TripProposal) throws {
+        try writer.write { db in
+            for no in TripSuggestions.dismissals(of: proposal) {
+                try Outbox.enqueue(Suggestions.dismiss(no, newID: { UUID.v7() }), db)
+            }
+        }
+    }
+
     /// Runs the automatisms over the movements as this device sees them and queues what they
     /// change: first merging typed movements with the bank's rows (Level 2), then the rules,
     /// then the generated halves of transfers.

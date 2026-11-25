@@ -126,6 +126,8 @@ public enum Suggestions {
             return nil  // above: one side is a split
         case .event:
             return nil  // one side is an event: `EventSuggestions.accept`
+        case .trip:
+            return nil  // a yes creates an event: `TripSuggestions`
         }
     }
 

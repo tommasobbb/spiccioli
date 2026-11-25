@@ -24,8 +24,8 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             `replace_splits`), people (free names the device creates: `upsert_person`),
             events (trips the device creates, archived never deleted: `upsert_event`),
             suggestions (my "no"s, kept and synced: merge, refund, transfer, event = a movement
-            and an event, funding = a card payment and the PayPal one it paid; linking two
-            transfer halves). A generated half goes to a manual account or a bank-fed wallet
+            and an event, funding = a card payment and the PayPal one it paid, trip = two
+            consecutive payments abroad the device grouped; linking two transfer halves). A generated half goes to a manual account or a bank-fed wallet
             (PayPal: in the base currency, its own is `XXX`; a manual account in another currency:
             the split's `transfer_amount`), halves (the base value of a half: linked between two
             currencies, the receiving one mirrors what left, at link, unlink and bank changes),

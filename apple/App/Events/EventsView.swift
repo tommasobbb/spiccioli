@@ -190,8 +190,9 @@ struct EventSuggestionRow: View {
     }
 }
 
-/// The name and the optional dates of an event, new or changed. `onSave` returns false when
-/// it could not be saved: the form stays open and the model's message says why.
+/// The name and the optional dates of an event, new or changed (an event going on has no end).
+/// `event` fills the form, also with a draft not saved yet. `onSave` returns false when it
+/// could not be saved: the form stays open and the model's message says why.
 struct EventFormView: View {
     let title: String
     let event: Event?
@@ -199,6 +200,7 @@ struct EventFormView: View {
     let onSave: (String, CalendarDay?, CalendarDay?) -> Bool
     @State private var name = ""
     @State private var hasDates = false
+    @State private var goingOn = false
     @State private var start = Date()
     @State private var end = Date()
     @State private var loaded = false
@@ -213,7 +215,10 @@ struct EventFormView: View {
             Toggle("Date", isOn: $hasDates)
             if hasDates {
                 DatePicker("Dal", selection: $start, displayedComponents: .date)
-                DatePicker("Al", selection: $end, in: start..., displayedComponents: .date)
+                Toggle("In corso", isOn: $goingOn)
+                if !goingOn {
+                    DatePicker("Al", selection: $end, in: start..., displayedComponents: .date)
+                }
             }
         }
         .navigationTitle(title)
@@ -222,7 +227,8 @@ struct EventFormView: View {
             ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Salva") {
-                    let days = hasDates ? (CalendarDay(start), CalendarDay(end)) : nil
+                    let days =
+                        hasDates ? (CalendarDay(start), goingOn ? nil : CalendarDay(end)) : nil
                     if onSave(name, days?.0, days?.1) { dismiss() }
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -239,6 +245,7 @@ struct EventFormView: View {
             hasDates = true
             start = first.startOfDay()
             end = (event.endDate ?? first).startOfDay()
+            goingOn = event.startDate != nil && event.endDate == nil
         }
     }
 }

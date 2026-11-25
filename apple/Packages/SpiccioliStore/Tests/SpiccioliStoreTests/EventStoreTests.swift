@@ -135,4 +135,60 @@ struct EventStoreTests {
 
         #expect(try stored(store, block.id) == block)
     }
+
+    // MARK: Trips from payments in another currency
+
+    /// Three payments on a dollar account, a day apart, ending `lastDay`.
+    func dollarPayments(endingOn lastDay: CalendarDay) -> [MovementBlock] {
+        (0..<3).map { back in
+            var block = coffee(splits: [split("-1.20")])
+            let m = block.movement
+            let usd = try! Money(parsing: "-1.30", currency: "USD")
+            block.movement = Movement(
+                id: UUID.v7(), accountID: m.accountID, sourceRecordID: nil,
+                date: lastDay.adding(days: back - 2), bookingDate: nil, amount: usd,
+                originalAmount: nil, baseAmount: m.baseAmount, counterparty: "Diner",
+                description: "", title: nil, status: .booked, origin: .source, review: .seen,
+                mergedInto: nil, transferWith: nil, createdAt: m.createdAt)
+            block.splits = [Split(id: UUID(), amount: usd, kind: .expense, classifiedBy: .user)]
+            return block
+        }
+    }
+
+    @Test func paymentsInDollarsAreProposedAsATrip() throws {
+        let store = try LocalStore.inMemory()
+        let payments = dollarPayments(endingOn: november20)
+        try store.apply(page(1, payments))
+
+        let found = try store.tripSuggestions(baseCurrency: "EUR", today: november20)
+
+        #expect(found.map(\.movementIDs) == [payments.map(\.id)])
+        #expect(found.map(\.baseTotal) == [eur("3.60")])
+        #expect(try store.suggestions().isEmpty)  // not asked in the Inbox
+    }
+
+    @Test func aNoToATripHidesItOfflineAndWaitsToGoUp() throws {
+        let store = try LocalStore.inMemory()
+        try store.apply(page(1, dollarPayments(endingOn: november20)))
+        let trip = try #require(try store.tripSuggestions(baseCurrency: "EUR").first)
+
+        try store.dismissTrip(trip)
+
+        #expect(try store.tripSuggestions(baseCurrency: "EUR").isEmpty)
+        let noes = TripSuggestions.dismissals(of: trip)
+        #expect(try store.pendingMutations().map(\.target) == noes.map { .suggestion($0.id) })
+    }
+
+    @Test func theEventCreatedFromATripEndsTheProposal() throws {
+        let store = try LocalStore.inMemory()
+        try store.apply(page(1, dollarPayments(endingOn: november20)))
+        let today = november20.adding(days: 1)
+        let trip = try #require(try store.tripSuggestions(baseCurrency: "EUR", today: today).first)
+        let dates = TripSuggestions.dates(of: trip, today: today)
+
+        let event = try store.createEvent(named: "Viaggio", startDate: dates.start, endDate: nil)
+
+        #expect(try store.tripSuggestions(baseCurrency: "EUR", today: today).isEmpty)
+        #expect(try store.eventSuggestions(for: event.id, today: today).count == 3)
+    }
 }
