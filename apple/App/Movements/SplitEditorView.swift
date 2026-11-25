@@ -15,6 +15,8 @@ struct PieceDraft: Identifiable, Equatable {
     var arrived = ""
     /// Only on an expense or a refund: the trip or project it belongs to.
     var eventID: UUID?
+    /// Not on a transfer: the months it counts in, when not only the month of its payment.
+    var accrual: Accrual?
     /// Not edited here: kept as they were (the Core drops them if the kind no longer fits).
     var advance: Advance?
     var allocations: [RefundAllocation] = []
@@ -32,6 +34,7 @@ struct PieceDraft: Identifiable, Equatable {
         transferAccountID = split.transferAccountID
         arrived = split.transferAmount.map { abs($0).formatted(.number.grouping(.never)) } ?? ""
         eventID = split.eventID
+        accrual = split.accrual
         advance = split.advance
         allocations = split.allocations
     }
@@ -73,7 +76,7 @@ struct SplitsDraft: Identifiable, Equatable {
                     id: piece.id, amount: amount, kind: piece.kind, classifiedBy: .user,
                     categoryID: piece.categoryID, transferAccountID: piece.transferAccountID,
                     advance: piece.advance, allocations: piece.allocations,
-                    eventID: piece.eventID, transferAmount: arrived))
+                    eventID: piece.eventID, transferAmount: arrived, accrual: piece.accrual))
         }
         return splits
     }
@@ -162,6 +165,7 @@ struct SplitEditorView: View {
                 piece.wrappedValue.arrived = ""
             }
             if kind != .expense && kind != .refund { piece.wrappedValue.eventID = nil }
+            if kind == .transfer || kind == nil { piece.wrappedValue.accrual = nil }
         }
         if piece.wrappedValue.kind == .transfer {
             Picker(
@@ -225,6 +229,57 @@ struct SplitEditorView: View {
                 )
             }
         }
+        if piece.wrappedValue.kind != nil && piece.wrappedValue.kind != .transfer {
+            accrualEditor(piece)
+        }
+    }
+
+    /// Competenza: the yearly car tax paid in March counts on twelve months in the summary.
+    @ViewBuilder
+    private func accrualEditor(_ piece: Binding<PieceDraft>) -> some View {
+        let paidIn = CalendarMonth(containing: block.movement.date)
+        Toggle(
+            "Su più mesi",
+            isOn: Binding(
+                get: { piece.wrappedValue.accrual != nil },
+                set: { on in
+                    piece.wrappedValue.accrual = on ? Accrual(start: paidIn, months: 12) : nil
+                }))
+        if let accrual = piece.wrappedValue.accrual {
+            Picker(
+                "Dal mese",
+                selection: Binding(
+                    get: { accrual.start }, set: { piece.wrappedValue.accrual?.start = $0 })
+            ) {
+                ForEach(startChoices(around: paidIn, keeping: accrual.start), id: \.self) {
+                    Text($0.displayName).tag($0)
+                }
+            }
+            Stepper(
+                "\(accrual.months) mesi",
+                value: Binding(
+                    get: { accrual.months }, set: { piece.wrappedValue.accrual?.months = $0 }),
+                in: Accrual.allowedMonths)
+            Text(accrualPreview(accrual, amount: piece.wrappedValue.amount))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// A year before and after the payment, and the start already chosen if it is further.
+    private func startChoices(around month: CalendarMonth, keeping start: CalendarMonth)
+        -> [CalendarMonth]
+    {
+        Set((-12...12).map { month.adding(months: $0) } + [start]).sorted()
+    }
+
+    /// "12,12 € al mese, da marzo 2026 a febbraio 2027" (the first month's part).
+    private func accrualPreview(_ accrual: Accrual, amount: String) -> String {
+        let range = "da \(accrual.start.displayName) a \(accrual.end.displayName)"
+        guard let size = AccountsModel.parseAmount(amount),
+            let part = accrual.part(of: size, in: accrual.start)
+        else { return range.prefix(1).uppercased() + range.dropFirst() }
+        let currency = block.movement.amount.currency
+        return part.formatted(.currency(code: currency)) + " al mese, " + range
     }
 
     private func index(of piece: PieceDraft) -> Int {

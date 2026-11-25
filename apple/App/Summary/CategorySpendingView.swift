@@ -86,12 +86,15 @@ struct SummaryLineRow: View {
     private var movement: Movement { line.block.movement }
 
     /// "su 100,00 €" when only my share counts (a dinner for four), else "su 202,00 €" when
-    /// only part of the movement counts here (the fee of a withdrawal).
+    /// only part of the movement counts here (the fee of a withdrawal); "mese 3 di 12 · su
+    /// 145,37 €" when it counts on several months.
     private var whole: String? {
         let paid =
             line.paid != line.amount ? line.paid.amount : -movement.baseAmount.amount
-        guard paid != line.amount.amount else { return nil }
-        return "su " + paid.formatted(.currency(code: line.amount.currency))
+        let month = line.accrual.map { "mese \($0.number) di \($0.of)" }
+        guard paid != line.amount.amount else { return month }
+        let of = "su " + paid.formatted(.currency(code: line.amount.currency))
+        return month.map { $0 + " · " + of } ?? of
     }
 
     var body: some View {

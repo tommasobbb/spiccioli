@@ -52,10 +52,15 @@ final class SummaryModel {
     }
 
     /// "novembre 2026".
-    var monthName: String {
-        month.firstDay.startOfDay().formatted(.dateTime.month(.wide).year())
-    }
+    var monthName: String { month.displayName }
 
     /// The future has no spending yet: no going past this month.
     var isCurrentMonth: Bool { month >= CalendarMonth(containing: CalendarDay(Date())) }
+}
+
+extension CalendarMonth {
+    /// "novembre 2026".
+    var displayName: String {
+        firstDay.startOfDay().formatted(.dateTime.month(.wide).year())
+    }
 }
