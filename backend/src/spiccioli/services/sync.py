@@ -172,8 +172,9 @@ def sync_due_connections(
     now: dt.datetime,
     initial_history_days: int,
 ) -> SyncDueReport:
-    """The background job: try every active connection, each in its own transaction,
-    so one failing bank does not undo or stop the others. The policy decides who actually runs.
+    """The background job: try every active connection of `provider`, each in its own
+    transaction, so one failing bank does not undo or stop the others. The policy decides who
+    actually runs. Another provider's connections are left alone: this one cannot reach them.
 
     A connection that crashes is rolled back and logged by id and error type only (messages
     may carry bank data); a missing encryption key stops the job, since every one would fail."""
@@ -181,7 +182,9 @@ def sync_due_connections(
         ids = list(
             session.scalars(
                 select(Connection.id).where(
-                    Connection.status == ConnectionStatus.ACTIVE, Connection.deleted_at.is_(None)
+                    Connection.provider == provider.name,
+                    Connection.status == ConnectionStatus.ACTIVE,
+                    Connection.deleted_at.is_(None),
                 )
             )
         )

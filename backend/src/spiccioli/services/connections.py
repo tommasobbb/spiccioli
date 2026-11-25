@@ -86,7 +86,7 @@ def complete_connection(
     connection.expires_at = grant.expires_at
     if connection.cutoff_date is None:
         connection.cutoff_date = now.date() - dt.timedelta(days=initial_history_days)
-    _attach_accounts(session, connection, grant)
+    _attach_accounts(session, provider, cipher, connection, grant, now)
     session.flush()
 
     # The bank gives the most data right after consent: sync immediately.
@@ -114,14 +114,7 @@ def disconnect(
 ) -> None:
     """Remove a connection. With `purge`, its accounts and movements go too (soft delete)."""
     connection = get_connection(session, user, connection_id)
-    if connection.encrypted_session:
-        # best effort: the consent expires on its own anyway, and a session encrypted with
-        # another key cannot be closed but must not keep the connection alive
-        with contextlib.suppress(ProviderError, UnreadableSecretError):
-            provider.close_session(cipher.decrypt(connection.encrypted_session))
-    connection.status = ConnectionStatus.DISCONNECTED
-    connection.encrypted_session = None
-    connection.deleted_at = now
+    _retire(provider, cipher, connection, now)
     if purge:
         for account in connection.accounts:
             account.deleted_at = now
@@ -131,11 +124,16 @@ def disconnect(
                 movement.deleted_at = now
 
 
-def list_connections(session: Session, user: User) -> list[Connection]:
+def list_connections(session: Session, provider: BankProvider, user: User) -> list[Connection]:
+    """Only the connections of the provider in use: another provider's ones cannot be synced."""
     return list(
         session.scalars(
             select(Connection)
-            .where(Connection.user_id == user.id, Connection.deleted_at.is_(None))
+            .where(
+                Connection.user_id == user.id,
+                Connection.provider == provider.name,
+                Connection.deleted_at.is_(None),
+            )
             .order_by(Connection.created_at)
         )
     )
@@ -177,8 +175,19 @@ def _drop_abandoned_attempts(
         abandoned.deleted_at = now
 
 
-def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> None:
-    """Upsert by identification_hash: a renewed consent finds the same accounts again."""
+def _attach_accounts(
+    session: Session,
+    provider: BankProvider,
+    cipher: Cipher,
+    connection: Connection,
+    grant: Grant,
+    now: dt.datetime,
+) -> None:
+    """Upsert by identification_hash: a renewed consent finds the same accounts again.
+
+    Connecting the same bank again (instead of renewing) moves its accounts here: an older
+    connection left with no accounts is retired, so the bank is not listed twice."""
+    previous: set[Connection] = set()
     for remote in grant.accounts:
         account = session.scalars(
             select(Account).where(
@@ -193,9 +202,27 @@ def _attach_accounts(session: Session, connection: Connection, grant: Grant) -> 
                 feed=Feed.BANK,
             )
             session.add(account)
+        if account.connection is not None and account.connection is not connection:
+            previous.add(account.connection)
         account.connection = connection
         account.provider_uid = remote.uid
         account.name = remote.product or f"{connection.institution} {remote.currency}"
         account.type = remote.type
         account.currency = remote.currency
         account.deleted_at = None
+    for old in previous:
+        if old.deleted_at is None and all(a.deleted_at is not None for a in old.accounts):
+            _retire(provider, cipher, old, now)
+
+
+def _retire(
+    provider: BankProvider, cipher: Cipher, connection: Connection, now: dt.datetime
+) -> None:
+    if connection.encrypted_session:
+        # best effort: the consent expires on its own anyway, and a session encrypted with
+        # another key cannot be closed but must not keep the connection alive
+        with contextlib.suppress(ProviderError, UnreadableSecretError):
+            provider.close_session(cipher.decrypt(connection.encrypted_session))
+    connection.status = ConnectionStatus.DISCONNECTED
+    connection.encrypted_session = None
+    connection.deleted_at = now

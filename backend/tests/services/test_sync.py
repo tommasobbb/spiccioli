@@ -47,6 +47,18 @@ def connect(db: Session, provider: FakeProvider, cipher: Cipher, user: User) -> 
     return connection
 
 
+def connect_another_bank(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> Connection:
+    """A second connection with its own account, so it does not take over the first one."""
+    accounts = provider.accounts
+    provider.accounts = [replace(FAKE_ACCOUNT, uid="other-uid", identification_hash="other")]
+    try:
+        return connect(db, provider, cipher, user)
+    finally:
+        provider.accounts = accounts
+
+
 def sync(
     db: Session,
     provider: FakeProvider,
@@ -292,7 +304,10 @@ def test_starting_again_replaces_an_abandoned_attempt(
 
     connection = connect(db, provider, cipher, user)
 
-    assert {c.id for c in list_connections(db, user)} == {other.connection_id, connection.id}
+    assert {c.id for c in list_connections(db, provider, user)} == {
+        other.connection_id,
+        connection.id,
+    }
 
 
 @pytest.mark.parametrize("hours_later", [1, 5])

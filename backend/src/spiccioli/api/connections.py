@@ -44,8 +44,10 @@ def create_connection(
 
 
 @router.get("/connections")
-def list_connections(session: SessionDep, user: UserDep, now: NowDep) -> list[ConnectionOut]:
-    return [_connection_out(c, now) for c in service.list_connections(session, user)]
+def list_connections(
+    session: SessionDep, provider: ProviderDep, user: UserDep, now: NowDep
+) -> list[ConnectionOut]:
+    return [_connection_out(c, now) for c in service.list_connections(session, provider, user)]
 
 
 @router.post("/connections/{connection_id}/sync")
