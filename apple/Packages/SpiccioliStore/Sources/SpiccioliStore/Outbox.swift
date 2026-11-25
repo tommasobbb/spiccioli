@@ -541,6 +541,9 @@ enum Outbox {
         var eventID: UUID?
         // Optional: rows queued before transfers between currencies decode without it.
         var transferAmount: String?
+        // Optional: rows queued before accrual decode without them.
+        var accrualStart: String?
+        var accrualMonths: Int?
 
         init(_ split: Split) {
             id = split.id
@@ -555,6 +558,8 @@ enum Outbox {
             personID = split.personID
             eventID = split.eventID
             transferAmount = split.transferAmount.map(text)
+            accrualStart = split.accrual?.start.firstDay.iso
+            accrualMonths = split.accrual?.months
         }
 
         func split() throws -> Split {
@@ -564,7 +569,15 @@ enum Outbox {
                 transferAccountID: transferAccountID, advance: try advance?.advance(),
                 allocations: try (allocations ?? []).map { try $0.allocation() },
                 personID: personID, eventID: eventID,
-                transferAmount: try transferAmount.map { try required(decimal($0)) })
+                transferAmount: try transferAmount.map { try required(decimal($0)) },
+                accrual: try accrual())
+        }
+
+        private func accrual() throws -> Accrual? {
+            guard let accrualStart else { return nil }
+            return Accrual(
+                start: CalendarMonth(containing: try day(accrualStart)),
+                months: try required(accrualMonths))
         }
     }
 

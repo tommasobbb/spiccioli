@@ -240,6 +240,13 @@ enum Schema {
                 t.add(column: "transfer_amount", .text)
             }
         }
+        // The months a split counts in (accrual): the first day of the first one, and how many.
+        migrator.registerMigration("v14") { db in
+            try db.alter(table: "splits") { t in
+                t.add(column: "accrual_start", .text)
+                t.add(column: "accrual_months", .integer)
+            }
+        }
         return migrator
     }
 }

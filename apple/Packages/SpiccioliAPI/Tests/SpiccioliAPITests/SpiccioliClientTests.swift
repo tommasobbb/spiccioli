@@ -632,6 +632,7 @@ private let advancesJSON = """
                        "debtors": [{"person_id": "019aa1c2-0000-7000-8000-0000000000e1",
                                     "expected_share": null}]},
            "event_id": "019aa1c2-0000-7000-8000-0000000000f1",
+           "accrual": {"start": "2026-10-01", "months": 3},
            "allocations": []}
         ], "splits_version": 2, "version": 3, "deleted_at": null
       }]
@@ -665,6 +666,9 @@ struct SpiccioliClientAdvanceTests {
         let amsterdam = UUID(uuidString: "019aa1c2-0000-7000-8000-0000000000f1")!
         #expect(dinner.eventID == amsterdam)
         #expect(refund.eventID == nil)
+        let october = CalendarMonth(containing: try CalendarDay(iso: "2026-10-01"))
+        #expect(dinner.accrual == Accrual(start: october, months: 3))
+        #expect(refund.accrual == nil)
         #expect(
             page.events.map(\.value) == [
                 Event(
@@ -785,5 +789,28 @@ struct SpiccioliClientAdvanceTests {
         #expect(sent[0]["archived"] as? Bool == true)
         let expense = try #require((sent[1]["splits"] as? [[String: Any]])?.first)
         #expect(expense["event_id"] as? String == markedID)
+        #expect(expense["accrual"] == nil)
+    }
+
+    @Test func anAccrualGoesUpInsideItsSplit() async throws {
+        let recorder = BodyRecorder()
+        let march = CalendarMonth(containing: try CalendarDay(iso: "2026-03-01"))
+        let carTax = Split(
+            id: UUID(), amount: try Money(parsing: "-145.37", currency: "EUR"), kind: .expense,
+            classifiedBy: .user, accrual: Accrual(start: march, months: 12))
+        let mutation = Mutation.replaceSplits(
+            id: UUID(), movementID: UUID(), baseSplitsVersion: 1, splits: [carTax])
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [{"id": "\#(mutation.id)", "outcome": "applied"}]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push([mutation])
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        let split = try #require((sent[0]["splits"] as? [[String: Any]])?.first)
+        let accrual = try #require(split["accrual"] as? [String: Any])
+        #expect(accrual["start"] as? String == "2026-03-01")
+        #expect(accrual["months"] as? Int == 12)
     }
 }
