@@ -4,6 +4,7 @@ import SwiftUI
 struct BanksView: View {
     @State var model: BanksModel
     @State private var isChoosingBank = false
+    @State private var connectionToDisconnect: BankConnection?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
@@ -18,7 +19,8 @@ struct BanksView: View {
                         ConnectionRow(connection: connection)
                         ForEach(model.accounts(of: connection)) { AccountRow(account: $0) }
                         Button("Aggiorna ora") { Task { await model.sync(connection) } }
-                        if connection.consent != .active {
+                        // A pending connection has no consent yet: nothing to renew.
+                        if connection.status != .pending, connection.consent != .active {
                             Button("Rinnova il permesso") {
                                 Task {
                                     if let url = await model.renewalURL(for: connection) {
@@ -28,7 +30,7 @@ struct BanksView: View {
                             }
                         }
                         Button("Scollega", role: .destructive) {
-                            Task { await model.disconnect(connection) }
+                            connectionToDisconnect = connection
                         }
                     }
                 }
@@ -39,6 +41,20 @@ struct BanksView: View {
                         "Nessuna banca", systemImage: "building.columns",
                         description: Text("Tocca + per collegarne una."))
                 }
+            }
+            .confirmationDialog(
+                "Scollegare \(connectionToDisconnect?.institution ?? "la banca")?",
+                isPresented: Binding(
+                    get: { connectionToDisconnect != nil },
+                    set: { if !$0 { connectionToDisconnect = nil } }),
+                titleVisibility: .visible,
+                presenting: connectionToDisconnect
+            ) { connection in
+                Button("Scollega", role: .destructive) {
+                    Task { await model.disconnect(connection) }
+                }
+            } message: { _ in
+                Text("I movimenti già scaricati restano; l'app smette di aggiornarli.")
             }
             .navigationTitle("Banche")
             .toolbar {
