@@ -596,6 +596,25 @@
         ],
         "title": "AccountType"
       },
+      "AccrualIn": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "months"
+        ],
+        "title": "AccrualIn"
+      },
       "AddBalanceSnapshotIn": {
         "properties": {
           "type": {
@@ -1481,6 +1500,8 @@
           "person_not_found",
           "event_not_found",
           "event_not_on_this_kind",
+          "accrual_not_on_this_kind",
+          "bad_accrual",
           "invalid_dates",
           "allocation_target_not_expense",
           "too_deep",
@@ -1673,6 +1694,9 @@
             "type": "string",
             "format": "uuid",
             "title": "Event Id"
+          },
+          "accrual": {
+            "$ref": "#/components/schemas/AccrualIn"
           }
         },
         "type": "object",
@@ -1827,6 +1851,28 @@
         ],
         "title": "SyncedAccount",
         "description": "An account the server created on its own (cash) has a `key` and, until renamed, no\n`name`: the device translates the name from the key."
+      },
+      "SyncedAccrual": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start",
+            "description": "The first day of the first month."
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months",
+            "description": "From 2 to 24."
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "months"
+        ],
+        "title": "SyncedAccrual",
+        "description": "The months a split counts in, as the yearly car tax: from March, 12 months."
       },
       "SyncedAdvance": {
         "properties": {
@@ -2472,6 +2518,10 @@
             "format": "uuid",
             "title": "Event Id",
             "description": "Only on an expense or a refund: its event."
+          },
+          "accrual": {
+            "$ref": "#/components/schemas/SyncedAccrual",
+            "description": "Only on an expense, an income or a refund: the months it counts in. Left out: the month of its payment."
           },
           "allocations": {
             "items": {

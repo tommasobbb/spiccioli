@@ -26,6 +26,7 @@ from spiccioli.db.models import (
     User,
 )
 from spiccioli.domain.account import AccountType, Feed
+from spiccioli.domain.accrual import Accrual, check_accrual
 from spiccioli.domain.advances import (
     Advance,
     Allocation,
@@ -179,8 +180,8 @@ class _Batch:
         or pointing to splits of another movement, to categories or accounts that are gone, or
         with an advance that is not on an expense or makes no sense, or matching a refund to
         something that is not an expense of mine, or naming people or events that are not mine,
-        or an event on something that is not an expense or a refund, or to the wrong transfer
-        accounts (rejected).
+        or an event on something that is not an expense or a refund, or an accrual on a transfer
+        or that makes no sense, or to the wrong transfer accounts (rejected).
         `base_ratio` turns an amount of the movement into the base currency, where allocations
         are."""
         if movement_id not in self.base_versions:
@@ -207,6 +208,9 @@ class _Batch:
             )
             if allocation_problem is not None:
                 return Outcome.REJECTED, Rejection(allocation_problem.value)
+            accrual_problem = check_accrual(d.kind, d.accrual) if d.accrual else None
+            if accrual_problem is not None:
+                return Outcome.REJECTED, Rejection(accrual_problem.value)
         people = {d.person_id for d in drafts if d.person_id is not None} | {
             debtor.person_id for d in drafts if d.advance for debtor in d.advance.debtors
         }
@@ -265,6 +269,8 @@ class _Batch:
             split.transfer_amount = draft.transfer_amount
             split.person_id = draft.person_id
             split.event_id = draft.event_id
+            split.accrual_start = draft.accrual.start if draft.accrual else None
+            split.accrual_months = draft.accrual.months if draft.accrual else None
             _write_advance(split, draft.advance)
             self._write_debtors(split, draft.advance.debtors if draft.advance else ())
             self._write_allocations(split, draft.allocations)
@@ -637,11 +643,18 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.transfer_amount,
             split.person_id,
             split.event_id,
+            _accrual(split) if isinstance(split, Split) else split.accrual,
             _advance(split) if isinstance(split, Split) else split.advance,
             _allocations(split) if isinstance(split, Split) else frozenset(split.allocations),
         )
 
     return {key(s) for s in current} == {key(d) for d in drafts}
+
+
+def _accrual(split: Split) -> Accrual | None:
+    if split.accrual_start is None or split.accrual_months is None:
+        return None
+    return Accrual(split.accrual_start, split.accrual_months)
 
 
 def _advance(split: Split) -> Advance | None:
