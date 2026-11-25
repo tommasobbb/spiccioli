@@ -18,7 +18,7 @@ from spiccioli.providers.fake import FakeProvider
 from spiccioli.services import sync
 from spiccioli.services.sync import sync_due_connections
 from tests.conftest import NOW
-from tests.services.test_sync import connect
+from tests.services.test_sync import connect, connect_another_bank
 
 DUE = NOW + dt.timedelta(hours=7)
 BANK_DATA = "IT60X0542811101000000123456"
@@ -48,7 +48,7 @@ def test_a_session_encrypted_with_another_key_asks_for_a_new_consent(
 ) -> None:
     lost = connect(db, provider, cipher, user)
     lost.encrypted_session = Cipher(Fernet.generate_key().decode()).encrypt("old-session")
-    healthy = connect(db, provider, cipher, user)
+    healthy = connect_another_bank(db, provider, cipher, user)
     db.commit()
 
     report = sync_due_connections(
@@ -79,7 +79,7 @@ def test_a_crashing_connection_is_rolled_back_and_the_others_still_sync(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     broken = connect(db, provider, cipher, user)
-    healthy = connect(db, provider, cipher, user)
+    healthy = connect_another_bank(db, provider, cipher, user)
     db.commit()
     real_sync = sync.sync_connection
 
