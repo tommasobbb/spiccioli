@@ -165,6 +165,29 @@ def test_a_no_to_paying_with_paypal_out_of_order_is_refused(db: Session, user: U
     assert dismissed(db, user) == []
 
 
+def test_a_no_to_a_trip_names_two_payments_abroad(db: Session, user: User) -> None:
+    account = bank_account(db, user)
+    a, b = pair(from_bank(db, user, account, "-20.00"), from_bank(db, user, account, "-35.00"))
+
+    [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.TRIP))
+
+    assert result.outcome is Outcome.APPLIED
+    [no] = dismissed(db, user)
+    assert (no.kind, no.a, no.b) == (SuggestionKind.TRIP, a, b)
+    [pulled] = pull_changes(db, user, since=0, limit=500).dismissed_suggestions
+    assert (pulled.kind, pulled.a, pulled.b) == (SuggestionKind.TRIP, a, b)
+
+
+def test_a_no_to_a_trip_with_payments_that_are_not_mine_is_refused(db: Session, user: User) -> None:
+    mine = from_bank(db, user, bank_account(db, user))
+    a, b = sorted([mine.id, uuid7()], key=lambda u: u.int)
+
+    [result] = push(db, user, dismiss(a, b, kind=SuggestionKind.TRIP))
+
+    assert result.rejection is Rejection.NOT_FOUND
+    assert dismissed(db, user) == []
+
+
 def test_a_pair_out_of_order_is_refused(db: Session, user: User) -> None:
     account = bank_account(db, user)
     a, b = pair(from_bank(db, user, account), from_bank(db, user, account))
