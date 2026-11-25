@@ -152,3 +152,36 @@ struct TransferSyncTests {
         #expect(try phone.pendingEditCount() == 0)
     }
 }
+
+@Suite("Transfers between currencies in the store")
+struct ForeignTransferStoreTests {
+    @Test func aWithdrawalAbroadShowsOnTheDollarCashAndReachesTheServer() async throws {
+        let server = FakeServer()
+        await server.add(bank())
+        let phone = try LocalStore.inMemory()
+        let engine = SyncEngine(store: phone, remote: server)
+        try await engine.sync()
+        let dollars = try phone.createAccount(name: "Dollari", type: .cash, currency: "USD")
+        let withdrawal = await server.arriveFromBank(atm())
+        try await engine.sync()
+        let moved = Split(
+            id: withdrawal.splits[0].id, amount: eur("-202.00"), kind: .transfer,
+            classifiedBy: .user, transferAccountID: dollars.id,
+            transferAmount: Decimal(string: "216.2"))
+
+        try phone.replaceSplits([moved], movementID: withdrawal.id)
+
+        let half = try #require(try halves(phone).first)  // at once, even offline
+        let arrived = try Money(parsing: "216.20", currency: "USD")
+        #expect(half.movement.amount == arrived)
+        #expect(half.movement.baseAmount == eur("202.00"))
+        #expect(try phone.balances()[dollars.id] == arrived)
+
+        try await engine.sync()
+
+        #expect(await server.block(half.id)?.movement.transferWith == withdrawal.id)
+        let source = try #require(try stored(phone, withdrawal.id))
+        #expect(source.splits.map(\.transferAmount) == [Decimal(string: "216.2")])
+        #expect(try phone.pendingEditCount() == 0)
+    }
+}

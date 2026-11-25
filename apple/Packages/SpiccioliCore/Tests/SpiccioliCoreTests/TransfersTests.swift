@@ -400,6 +400,14 @@ struct TransfersBetweenCurrenciesTests {
         #expect(changed.map(\.movement.baseAmount) == [eur("93.00")])
     }
 
+    @Test func onlyAManualAccountInAnotherCurrencyAsksWhatArrived() {
+        let movement = abroad().movement
+
+        #expect(Transfers.asksWhatArrived(on: dollarCash, from: movement))
+        #expect(!Transfers.asksWhatArrived(on: cashAccount, from: movement))
+        #expect(!Transfers.asksWhatArrived(on: dollarPocket, from: movement))  // its half says it
+    }
+
     @Test func theBankSuggestsWhatArrived() {
         #expect(Transfers.suggestedAmount(for: abroad(), to: dollarCash) == usd("100.00"))
     }

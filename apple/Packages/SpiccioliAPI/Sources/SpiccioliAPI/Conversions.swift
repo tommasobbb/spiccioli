@@ -270,6 +270,9 @@ extension Components.Schemas.SyncedMovement {
                     },
                     eventID: try split.eventId.map { (value) throws(APIError) in
                         try parseID(value)
+                    },
+                    transferAmount: try split.transferAmount.map { (value) throws(APIError) in
+                        try parseDecimal(value)
                     }))
         }
         return Synced(
@@ -429,6 +432,7 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
         kind: split.kind.map(mirrorKnown), classifiedBy: mirrorKnown(split.classifiedBy),
         categoryId: split.categoryID.map(apiID),
         transferAccountId: split.transferAccountID.map(apiID),
+        transferAmount: split.transferAmount.map(apiDecimal),
         advance: split.advance.map(advancePayload),
         allocations: split.allocations.isEmpty
             ? nil

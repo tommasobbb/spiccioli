@@ -126,6 +126,12 @@ public enum Transfers {
         return arrived
     }
 
+    /// Whether a transfer of `movement` to `account` needs to say what arrived: a manual
+    /// account in another currency (no source tells it, and the amount is not the opposite).
+    public static func asksWhatArrived(on account: Account, from movement: Movement) -> Bool {
+        account.isManual && account.currency != movement.amount.currency
+    }
+
     /// What probably arrived on `account` from `block`, when the bank says it: a block of one
     /// split whose original amount (on the receipt) is in the account's currency, opposite.
     /// The split editor and the rules write it in; I can always change it. Nil when the account

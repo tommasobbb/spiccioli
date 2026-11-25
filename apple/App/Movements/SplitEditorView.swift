@@ -10,6 +10,9 @@ struct PieceDraft: Identifiable, Equatable {
     var kind: SplitKind? = .expense
     var categoryID: UUID?
     var transferAccountID: UUID?
+    /// Only toward a manual account in another currency: what arrived there, without its sign
+    /// (the opposite of the movement's).
+    var arrived = ""
     /// Only on an expense or a refund: the trip or project it belongs to.
     var eventID: UUID?
     /// Not edited here: kept as they were (the Core drops them if the kind no longer fits).
@@ -27,6 +30,7 @@ struct PieceDraft: Identifiable, Equatable {
         kind = split.kind
         categoryID = split.categoryID
         transferAccountID = split.transferAccountID
+        arrived = split.transferAmount.map { abs($0).formatted(.number.grouping(.never)) } ?? ""
         eventID = split.eventID
         advance = split.advance
         allocations = split.allocations
@@ -50,7 +54,8 @@ struct SplitsDraft: Identifiable, Equatable {
         pieces = block.splits.map(PieceDraft.init)
     }
 
-    /// The pieces as splits of `movement`, signed like it; nil while an amount is not a number.
+    /// The pieces as splits of `movement`, signed like it (what arrived the other way); nil
+    /// while an amount is not a number.
     func splits(of movement: Movement) -> [Split]? {
         var splits: [Split] = []
         for piece in pieces {
@@ -58,12 +63,17 @@ struct SplitsDraft: Identifiable, Equatable {
                 let amount = try? Money(
                     movement.amount.isNegative ? -size : size, currency: movement.amount.currency)
             else { return nil }
+            var arrived: Decimal?
+            if !piece.arrived.isEmpty {
+                guard let size = AccountsModel.parseAmount(piece.arrived) else { return nil }
+                arrived = movement.amount.isNegative ? size : -size
+            }
             splits.append(
                 Split(
                     id: piece.id, amount: amount, kind: piece.kind, classifiedBy: .user,
                     categoryID: piece.categoryID, transferAccountID: piece.transferAccountID,
                     advance: piece.advance, allocations: piece.allocations,
-                    eventID: piece.eventID))
+                    eventID: piece.eventID, transferAmount: arrived))
         }
         return splits
     }
@@ -147,7 +157,10 @@ struct SplitEditorView: View {
             if categories.category(id: piece.wrappedValue.categoryID)?.kind != kind?.categoryKind {
                 piece.wrappedValue.categoryID = nil
             }
-            if kind != .transfer { piece.wrappedValue.transferAccountID = nil }
+            if kind != .transfer {
+                piece.wrappedValue.transferAccountID = nil
+                piece.wrappedValue.arrived = ""
+            }
             if kind != .expense && kind != .refund { piece.wrappedValue.eventID = nil }
         }
         if piece.wrappedValue.kind == .transfer {
@@ -158,6 +171,33 @@ struct SplitEditorView: View {
                 Text("Da dire").tag(UUID?.none)
                 ForEach(accounts.active.filter { $0.id != block.movement.accountID }) { account in
                     Text(account.displayName).tag(UUID?.some(account.id))
+                }
+            }
+            .onChange(of: piece.wrappedValue.transferAccountID) { _, target in
+                // Prefilled from the receipt when the bank says it; I can always change it.
+                let suggested = accounts.account(id: target).flatMap {
+                    draft.pieces.count == 1 ? Transfers.suggestedAmount(for: block, to: $0) : nil
+                }
+                piece.wrappedValue.arrived = suggested.map(PieceDraft.text(of:)) ?? ""
+            }
+            if let target = accounts.account(id: piece.wrappedValue.transferAccountID),
+                Transfers.asksWhatArrived(on: target, from: block.movement)
+            {
+                LabeledContent("Arrivati") {
+                    HStack {
+                        TextField("Quanto (es. 100)", text: piece.arrived)
+                            .multilineTextAlignment(.trailing)
+                            #if os(iOS)
+                                .keyboardType(.decimalPad)
+                            #endif
+                        Text(target.currency).foregroundStyle(.secondary)
+                    }
+                }
+                if piece.wrappedValue.arrived.isEmpty {
+                    Text(
+                        "Scrivi quanto è arrivato: finché manca, \(target.displayName) non si muove."
+                    )
+                    .font(.footnote).foregroundStyle(.orange)
                 }
             }
         }
