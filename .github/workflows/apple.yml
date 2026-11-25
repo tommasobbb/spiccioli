@@ -1,12 +1,10 @@
 name: apple
 
-# macOS minutes cost 10x Linux minutes on private repos: run only when apple/ changes.
+# By hand only (Actions → apple → Run workflow). macOS minutes cost 10x Linux minutes on private
+# repos, and running on every push used up the free 2000 a month: the Swift tests and the app
+# build already run on the Mac before every commit.
 on:
-  push:
-    branches: [main]
-    paths: ["apple/**", ".github/workflows/apple.yml"]
-  pull_request:
-    paths: ["apple/**", ".github/workflows/apple.yml"]
+  workflow_dispatch:
 
 concurrency:
   group: apple-${{ github.ref }}
