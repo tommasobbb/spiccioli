@@ -15,10 +15,12 @@ from spiccioli.db.models import Account, ExchangeRate, Movement, User
 from spiccioli.domain.account import AccountType
 from spiccioli.domain.movement import SplitKind
 from spiccioli.services.mutations import (
+    LinkTransfer,
     MergeMovements,
     Outcome,
     Rejection,
     ReplaceSplits,
+    UnlinkTransfer,
     UpsertAccount,
 )
 from tests.services.test_push import push
@@ -276,3 +278,44 @@ def test_only_a_transfer_with_its_account_keeps_what_arrived(db: Session, user: 
 
     with pytest.raises(IntegrityError, match="transfer_amount_only_on_transfer"):
         db.flush()
+
+
+# --- two halves the bank reports in two currencies (part 3a) ----------------------------------
+
+
+def top_up_in_dollars(db: Session, user: User) -> tuple[Movement, Movement]:
+    """100 € out of the euro account, 108.10 $ into the dollar pocket (98.27 € at the ECB's)."""
+    usd_rates(db, {DAY - dt.timedelta(days=1): "1.10"})
+    out = from_bank(db, user, bank_account(db, user), "-100.00")
+    into = usd_bank_movement(db, user, "108.10")
+    return out, into
+
+
+def test_linked_the_dollars_are_worth_the_euros_that_left(db: Session, user: User) -> None:
+    out, into = top_up_in_dollars(db, user)
+
+    [result] = push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+
+    assert result.outcome is Outcome.APPLIED
+    assert (out.base_amount, into.base_amount) == (Decimal("-100.00"), Decimal("100.00"))
+
+
+def test_unlinked_the_dollars_are_worth_the_ecb_rate_again(db: Session, user: User) -> None:
+    out, into = top_up_in_dollars(db, user)
+    push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+
+    [result] = push(db, user, UnlinkTransfer(uuid7(), out.id, into.id))
+
+    assert result.outcome is Outcome.APPLIED
+    assert (out.base_amount, into.base_amount) == (Decimal("-100.00"), Decimal("98.27"))
+
+
+def test_linked_in_one_currency_each_keeps_its_value(db: Session, user: User) -> None:
+    out = usd_bank_movement(db, user, "-110.00")  # -100.00 €
+    into = usd_bank_movement(db, user, "110.00", bank_account(db, user))
+    into.base_amount = Decimal("99.10")  # another day's rate
+    db.flush()
+
+    push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+
+    assert into.base_amount == Decimal("99.10")
