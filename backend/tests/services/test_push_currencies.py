@@ -7,14 +7,18 @@ from dataclasses import replace
 from decimal import Decimal
 from uuid import uuid7
 
+import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from spiccioli.db.models import Account, ExchangeRate, Movement, User
 from spiccioli.domain.account import AccountType
+from spiccioli.domain.movement import SplitKind
 from spiccioli.services.mutations import (
     MergeMovements,
     Outcome,
     Rejection,
+    ReplaceSplits,
     UpsertAccount,
 )
 from tests.services.test_push import push
@@ -176,12 +180,99 @@ def test_the_generated_half_mirrors_the_value_of_the_transfer(db: Session, user:
     )
 
 
-def test_a_transfer_between_currencies_is_not_generated_yet(db: Session, user: User) -> None:
+# --- transfers between two currencies (part 3a) -----------------------------------------------
+
+
+def abroad(atm: Movement, to: Account, arrived: str | None) -> ReplaceSplits:
+    """The 202 € withdrawal, 200 € of it moved to `to` where `arrived` came out of the ATM."""
+    splits, moved = withdrawal(atm, to)
+    said = replace(moved, transfer_amount=Decimal(arrived) if arrived else None)
+    return replace(splits, splits=(said, *splits.splits[1:]))
+
+
+def test_a_transfer_between_currencies_generates_what_arrived(db: Session, user: User) -> None:
     wallet = usd_cash(db, user)
     atm = from_bank(db, user, bank_account(db, user), "-202.00")  # in euros
-    splits, _ = withdrawal(atm, wallet)
-    generated = half(atm, wallet)
+    generated = half(atm, wallet, "216.20")
 
-    [_, result] = push(db, user, splits, generated)
+    results = push(db, user, abroad(atm, wallet, "216.20"), generated)
 
-    assert result.rejection is Rejection.UNSUPPORTED_CURRENCY
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    other = db.get_one(Movement, generated.movement_id)
+    # Worth what left the bank, not the ECB's 196.55 €: the exchange cost what it cost.
+    assert (other.amount, other.currency, other.base_amount) == (
+        Decimal("216.20"),
+        "USD",
+        Decimal("200.00"),
+    )
+    [moved] = [s for s in atm.splits if s.transfer_account_id == wallet.id]
+    assert moved.transfer_amount == Decimal("216.20")
+
+
+def test_without_what_arrived_no_half_is_generated(db: Session, user: User) -> None:
+    wallet = usd_cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+
+    [splits, result] = push(db, user, abroad(atm, wallet, None), half(atm, wallet))
+
+    assert splits.outcome is Outcome.APPLIED  # the cash just does not move yet
+    assert result.rejection is Rejection.NO_TRANSFER_SPLIT
+
+
+def test_a_half_that_is_not_what_arrived_is_refused(db: Session, user: User) -> None:
+    wallet = usd_cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+
+    [_, result] = push(db, user, abroad(atm, wallet, "216.20"), half(atm, wallet, "200.00"))
+
+    assert result.rejection is Rejection.NO_TRANSFER_SPLIT
+
+
+def test_what_arrived_goes_the_other_way(db: Session, user: User) -> None:
+    wallet = usd_cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+
+    [result] = push(db, user, abroad(atm, wallet, "-216.20"))
+
+    assert result.rejection is Rejection.BAD_TRANSFER_AMOUNT
+
+
+def test_in_the_same_currency_nothing_else_arrives(db: Session, user: User) -> None:
+    wallet = cash(db, user)  # in euros, like the bank
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+
+    [result] = push(db, user, abroad(atm, wallet, "200.00"))
+
+    assert result.rejection is Rejection.BAD_TRANSFER_AMOUNT
+
+
+def test_toward_a_bank_account_the_other_half_says_what_arrived(db: Session, user: User) -> None:
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+
+    [result] = push(db, user, abroad(atm, usd_pocket(db, user), "216.20"))
+
+    assert result.rejection is Rejection.BAD_TRANSFER_AMOUNT
+
+
+def test_the_half_follows_the_value_when_the_bank_changes_it(db: Session, user: User) -> None:
+    wallet = usd_cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+    generated = half(atm, wallet, "216.20")
+    push(db, user, abroad(atm, wallet, "216.20"), generated)
+    atm.base_amount = Decimal("-204.02")  # e.g. the bank settled it at another value
+    db.flush()
+
+    [result] = push(db, user, replace(generated, id=uuid7(), base_splits_version=1))
+
+    assert result.outcome is Outcome.APPLIED
+    assert db.get_one(Movement, generated.movement_id).base_amount == Decimal("202.00")
+
+
+def test_only_a_transfer_with_its_account_keeps_what_arrived(db: Session, user: User) -> None:
+    atm = from_bank(db, user, bank_account(db, user), "-5.00")
+    [split] = atm.splits
+    split.kind = SplitKind.EXPENSE
+    split.transfer_amount = Decimal("5.40")
+
+    with pytest.raises(IntegrityError, match="transfer_amount_only_on_transfer"):
+        db.flush()

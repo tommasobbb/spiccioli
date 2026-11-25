@@ -43,6 +43,7 @@ from spiccioli.domain.movement import (
     SplitKind,
     check_splits_add_up,
     check_transfer_accounts,
+    check_transfer_amount,
 )
 from spiccioli.domain.rates import CENT, MissingRateError, to_base
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
@@ -227,7 +228,20 @@ class _Batch:
         targets = {d.transfer_account_id for d in drafts if d.transfer_account_id is not None}
         if any(self._live_account(a) is None for a in targets):
             return Outcome.REJECTED, Rejection.ACCOUNT_NOT_FOUND
+        for d in drafts:
+            arrived = check_transfer_amount(
+                Money(d.amount, amount.currency), d.transfer_amount, self._arrives_in(d)
+            )
+            if arrived is not None:
+                return Outcome.REJECTED, Rejection(arrived.value)
         return None
+
+    def _arrives_in(self, draft: SplitDraft) -> str | None:
+        """The currency of the manual account a split moves money to, if it does."""
+        if draft.transfer_account_id is None:
+            return None
+        target = self._live_account(draft.transfer_account_id)
+        return target.currency if target is not None and target.feed is Feed.MANUAL else None
 
     def _write_splits(
         self, movement: Movement, drafts: Sequence[SplitDraft], current: dict[UUID, Split]
@@ -248,6 +262,7 @@ class _Batch:
             split.classified_by = draft.classified_by
             split.category_id = draft.category_id
             split.transfer_account_id = draft.transfer_account_id
+            split.transfer_amount = draft.transfer_amount
             split.person_id = draft.person_id
             split.event_id = draft.event_id
             _write_advance(split, draft.advance)
@@ -423,15 +438,17 @@ class _Batch:
         source = self._live_movement(mutation.transfer_with)
         if source is None:
             return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
-        # The half is in the source's currency. A manual account must have that currency
-        # (between currencies: not yet); a wallet has none of its own (PayPal's is `XXX`), so
-        # the half must be in the base currency, like the wallet's own movements.
-        currency = source.currency
-        wanted = account.currency if account.feed is Feed.MANUAL else self.user.base_currency
-        if currency != wanted:
+        # The half is in the manual account's currency: the source's, or another one when the
+        # transfer split says what arrived (100 € out, 108.10 USD in). A wallet has no currency
+        # of its own (PayPal's is `XXX`): its half is in the base currency, like its movements,
+        # and so must the source be.
+        currency = account.currency if account.feed is Feed.MANUAL else self.user.base_currency
+        if account.feed is not Feed.MANUAL and source.currency != currency:
             return MutationResult.rejected(mutation.id, Rejection.UNSUPPORTED_CURRENCY)
-        if not self._mirrors(source, account, facts.amount, mutation.splits):
+        mirrored = self._mirrored_split(source, account, facts.amount, mutation.splits)
+        if mirrored is None:
             return MutationResult.rejected(mutation.id, Rejection.NO_TRANSFER_SPLIT)
+        base_amount = _mirrored_base_amount(source, -mirrored.amount)
         movement = self.session.get(Movement, mutation.movement_id)
         if movement is not None:
             if movement.user_id != self.user.id or movement.deleted_at is not None:
@@ -444,6 +461,7 @@ class _Batch:
             and movement.transfer_with == source.id
             and source.transfer_with == movement.id
             and _same_facts(movement, facts)
+            and movement.base_amount == base_amount  # the bank may have changed the source
             and _same_block(current.values(), mutation.splits)
         ):
             return self._applied(mutation.id, movement.id)  # e.g. both devices generated it
@@ -460,7 +478,6 @@ class _Batch:
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.GENERATED)
-        base_amount = _mirrored_base_amount(source, facts.amount)
         _write_facts(movement, account, facts, base_amount, currency=currency)
         movement.transfer_with = source.id
         self.session.flush()  # the half exists before the source points to it (foreign key)
@@ -468,22 +485,27 @@ class _Batch:
         self._write_splits(movement, mutation.splits, current)
         return self._applied(mutation.id, movement.id)
 
-    def _mirrors(
+    def _mirrored_split(
         self, source: Movement, account: Account, amount: Decimal, drafts: Sequence[SplitDraft]
-    ) -> bool:
-        """Whether a half of `amount` on `account` mirrors a transfer split of `source`: the
-        split moves the opposite amount to `account`, and the half is a transfer back."""
-        transfers_here = any(
-            split.kind is SplitKind.TRANSFER
-            and split.transfer_account_id == account.id
-            and split.amount == -amount
-            for split in self._live_splits(source.id)
-        )
-        back = all(
+    ) -> Split | None:
+        """The transfer split of `source` a half of `amount` on `account` mirrors, if the half is
+        a transfer back: the split moves the opposite amount to `account` or, between two
+        currencies, says that `amount` arrived there."""
+        if not all(
             d.kind is SplitKind.TRANSFER and d.transfer_account_id == source.account_id
             for d in drafts
-        )
-        return transfers_here and back
+        ):
+            return None
+        between_currencies = account.feed is Feed.MANUAL and account.currency != source.currency
+        for split in self._live_splits(source.id):
+            arrived = split.transfer_amount if between_currencies else -split.amount
+            if (
+                split.kind is SplitKind.TRANSFER
+                and split.transfer_account_id == account.id
+                and arrived == amount
+            ):
+                return split
+        return None
 
     def _new_movement(self, movement_id: UUID, origin: Origin) -> Movement:
         movement = Movement(
@@ -612,6 +634,7 @@ def _same_block(current: Iterable[Split], drafts: Sequence[SplitDraft]) -> bool:
             split.classified_by,
             split.category_id,
             split.transfer_account_id,
+            split.transfer_amount,
             split.person_id,
             split.event_id,
             _advance(split) if isinstance(split, Split) else split.advance,
@@ -663,8 +686,9 @@ def _ratio(amount: Decimal, base_amount: Decimal) -> Decimal:
 
 
 def _mirrored_base_amount(source: Movement, amount: Decimal) -> Decimal:
-    """The base value of a generated half of `amount`: the opposite of the transfer split's share
-    of the source's, so the transfer adds up to zero in the base currency too."""
+    """The base value of a generated half that mirrors `amount` of the source (the opposite of
+    its transfer split, in the source's currency): that share of the source's value, so the
+    transfer adds up to zero in the base currency too, whatever currency the half is in."""
     ratio = _base_ratio(source)
     return amount if ratio == 1 else (amount * ratio).quantize(CENT, ROUND_HALF_UP)
 
