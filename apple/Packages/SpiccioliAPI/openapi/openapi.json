@@ -1700,7 +1700,8 @@
           "refund",
           "transfer",
           "event",
-          "funding"
+          "funding",
+          "trip"
         ],
         "title": "SuggestionKind"
       },
