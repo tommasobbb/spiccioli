@@ -59,6 +59,8 @@ struct SuggestionRow: View {
             return "Rimborso di questa spesa?"
         case .event:
             return "Fa parte dell'evento?"  // asked in the event's detail, not here
+        case .trip:
+            return "Un viaggio?"  // asked in the summary, not here
         }
     }
 

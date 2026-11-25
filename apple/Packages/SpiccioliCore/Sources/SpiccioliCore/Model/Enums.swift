@@ -35,7 +35,7 @@ public enum ClassifiedBy: String, Sendable, CaseIterable {
 /// and the expense it pays back, two movements that are the halves of one transfer, an expense
 /// and the event it was paid in.
 public enum SuggestionKind: String, Sendable, CaseIterable {
-    case merge, refund, transfer, event, funding
+    case merge, refund, transfer, event, funding, trip
 }
 
 public enum AccountType: String, Sendable, CaseIterable {
