@@ -106,9 +106,13 @@ public struct RuleEngine: Sendable {
     /// that no one but automatisms has touched (`.auto`, rule 3) are classified; the split keeps
     /// its id and amount and stays `.auto`, so a better rule may still correct it, while any edit
     /// of mine makes it `.user` and the rules stop. A generated half follows the split it
-    /// mirrors, never a rule. Nothing changes: nothing is returned, so running it again is
-    /// harmless. `newID` makes the mutations' ids.
-    public func mutations(for blocks: [MovementBlock], newID: () -> UUID) -> [Mutation] {
+    /// mirrors, never a rule. A transfer rule toward an account in another currency writes in
+    /// what arrived when the bank says it (`Transfers.suggestedAmount`, from `accounts`).
+    /// Nothing changes: nothing is returned, so running it again is harmless. `newID` makes the
+    /// mutations' ids.
+    public func mutations(
+        for blocks: [MovementBlock], accounts: [Account] = [], newID: () -> UUID
+    ) -> [Mutation] {
         var mutations: [Mutation] = []
         for block in blocks {
             guard block.movement.mergedInto == nil, block.movement.origin != .generated,
@@ -119,6 +123,9 @@ public struct RuleEngine: Sendable {
             split.kind = rule.kind
             split.categoryID = rule.categoryID
             split.transferAccountID = rule.transferAccountID
+            split.transferAmount = rule.transferAccountID
+                .flatMap { id in accounts.first { $0.id == id } }
+                .flatMap { Transfers.suggestedAmount(for: block, to: $0)?.amount }
             if split != block.splits[0] {
                 mutations.append(
                     .replaceSplits(

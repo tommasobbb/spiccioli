@@ -67,6 +67,7 @@ extension MovementBlock {
         splits[index].kind = .refund
         splits[index].categoryID = categoryID
         splits[index].transferAccountID = nil
+        splits[index].transferAmount = nil
         splits[index].advance = nil
         splits[index].allocations = allocations
         splits[index].personID = personID

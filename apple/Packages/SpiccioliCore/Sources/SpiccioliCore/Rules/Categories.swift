@@ -68,15 +68,17 @@ extension Split {
 
 extension MovementBlock {
     /// The splits once the user says what this movement is: its only split takes `kind` and
-    /// `category` (or, for a transfer, the account the money went to) and becomes the user's
-    /// (rule 3). Several splits: use the split editor.
+    /// `category` (or, for a transfer, the account the money went to and, in another currency,
+    /// what arrived there) and becomes the user's (rule 3). Several splits: use the split editor.
     public func classified(
-        as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil
+        as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil,
+        transferAmount: Decimal? = nil
     ) throws(ClassificationError) -> [Split] {
         guard splits.count == 1, var split = splits.first else { throw .severalSplits }
         split.kind = kind
         split.categoryID = category?.id
         split.transferAccountID = kind == .transfer ? transferAccountID : nil
+        split.transferAmount = split.transferAccountID != nil ? transferAmount : nil
         if kind != .expense { split.advance = nil }  // an advance is only on an expense
         if kind != .refund {  // allocations and a sender only on a refund
             split.allocations = []

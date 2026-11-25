@@ -194,6 +194,7 @@ extension Split {
         split.kind = .transfer
         split.categoryID = nil
         split.transferAccountID = accountID
+        split.transferAmount = nil  // linked to a half a source sent, which says what arrived
         split.classifiedBy = .user
         return split
     }
