@@ -104,6 +104,18 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
         day.year == year && day.month == month
     }
 
+    /// `count` months later, or earlier when negative.
+    public func adding(months count: Int) -> CalendarMonth {
+        let (years, month) = (year * 12 + self.month - 1 + count).quotientAndRemainder(
+            dividingBy: 12)
+        return CalendarMonth(year: years, month: month + 1)
+    }
+
+    /// How many months `self` comes after `other`: negative when before.
+    public func months(since other: CalendarMonth) -> Int {
+        (year - other.year) * 12 + month - other.month
+    }
+
     /// The first day of the month, also to format it for display ("novembre 2026").
     public var firstDay: CalendarDay {
         try! CalendarDay(year: year, month: month, day: 1)

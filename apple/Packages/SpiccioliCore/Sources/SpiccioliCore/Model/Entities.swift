@@ -188,12 +188,15 @@ public struct Split: Identifiable, Hashable, Sendable {
     public var personID: UUID?
     /// Only on an expense or a refund: the event (a trip, a project) it belongs to.
     public var eventID: UUID?
+    /// Only on an expense, an income or a refund: the months it counts in (competenza), when
+    /// not only the month of its payment.
+    public var accrual: Accrual?
 
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
         categoryID: UUID? = nil, transferAccountID: UUID? = nil, advance: Advance? = nil,
         allocations: [RefundAllocation] = [], personID: UUID? = nil, eventID: UUID? = nil,
-        transferAmount: Decimal? = nil
+        transferAmount: Decimal? = nil, accrual: Accrual? = nil
     ) {
         self.id = id
         self.amount = amount
@@ -206,6 +209,7 @@ public struct Split: Identifiable, Hashable, Sendable {
         self.personID = personID
         self.eventID = eventID
         self.transferAmount = transferAmount
+        self.accrual = accrual
     }
 
     /// The same meaning under another id: my split moving to another movement (a merge).
@@ -213,7 +217,49 @@ public struct Split: Identifiable, Hashable, Sendable {
         Split(
             id: id, amount: amount, kind: kind, classifiedBy: classifiedBy, categoryID: categoryID,
             transferAccountID: transferAccountID, advance: advance, allocations: allocations,
-            personID: personID, eventID: eventID, transferAmount: transferAmount)
+            personID: personID, eventID: eventID, transferAmount: transferAmount,
+            accrual: accrual)
+    }
+}
+
+/// The months a split counts in, when not only the month of its payment (competenza): the
+/// yearly car tax paid on 15 March counts on twelve months, March to February. The period may
+/// start before or after the payment. Statistics spread it (`Summary`); balances, the list of
+/// movements, a week and an event take the whole split on its payment day (data model, case 6).
+public struct Accrual: Hashable, Sendable {
+    /// One month is no accrual: the split counts in the month of its payment.
+    public static let allowedMonths = 2...24
+
+    public var start: CalendarMonth
+    /// How many months, `start` included: see `allowedMonths`.
+    public var months: Int
+
+    public init(start: CalendarMonth, months: Int) {
+        self.start = start
+        self.months = months
+    }
+
+    /// The last month it counts in.
+    public var end: CalendarMonth { start.adding(months: months - 1) }
+
+    /// Which of its months `month` is, from 0 ("the third of 12" is 2). Nil outside them.
+    public func index(of month: CalendarMonth) -> Int? {
+        let index = month.months(since: start)
+        return (0..<months).contains(index) ? index : nil
+    }
+
+    /// The part of `amount` that counts in `month`: an equal part to the cent, the cents left
+    /// over on the first months, so the parts add up to `amount` rounded to the cent (145,37 €
+    /// on 12 months: 12,12 € in the first 5, 12,11 € in the other 7). Nil outside its months.
+    public func part(of amount: Decimal, in month: CalendarMonth) -> Decimal? {
+        guard let index = index(of: month) else { return nil }
+        var hundredfold = amount * 100
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &hundredfold, 0, .plain)
+        let cents = NSDecimalNumber(decimal: rounded).intValue
+        let (each, left) = abs(cents).quotientAndRemainder(dividingBy: months)
+        let part = each + (index < left ? 1 : 0)
+        return Decimal(cents < 0 ? -part : part) / 100
     }
 }
 

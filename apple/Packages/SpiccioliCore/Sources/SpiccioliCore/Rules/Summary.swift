@@ -17,9 +17,10 @@ import Foundation
 // to the bank lowers it. Expenses typed on that cash, and what is still to classify there, do not
 // count: they would count the withdrawal twice. Its refunds and income count as always. Turning
 // tracking on or off changes past months too, since nothing is rewritten.
-// A movement counts in the month of its payment day, pending ones too: a payment is spent even
-// before the bank books it. Accrual over several months (the yearly car tax) is not in the model
-// yet: when it comes, only `counted(_:during:)` here changes.
+// A split counts in the month of its payment day, pending ones too: a payment is spent even
+// before the bank books it. A split that counts on several months (`Accrual`, the yearly car tax)
+// counts its part of my share in each of them instead, wherever the payment is (case 6). A run of
+// days that is not a month (a week) counts every split whole on its payment day.
 
 public enum Summary {
     /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
@@ -29,21 +30,31 @@ public enum Summary {
         baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> SpendingSummary {
         spending(
-            of: blocks, during: month.days, categories: categories, baseCurrency: baseCurrency,
-            untrackedCash: untrackedCash)
+            of: blocks, in: Period(month: month), categories: categories,
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash)
     }
 
-    /// The same for any run of payment days, such as a week (`CalendarWeek.days`).
+    /// The same for any run of payment days, such as a week (`CalendarWeek.days`): every split
+    /// counts whole on its payment day, one that counts on several months too.
     public static func spending(
         of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
+    ) -> SpendingSummary {
+        spending(
+            of: blocks, in: Period(days: days), categories: categories,
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash)
+    }
+
+    private static func spending(
+        of blocks: [MovementBlock], in period: Period, categories: CategoryTree,
+        baseCurrency: String, untrackedCash: Set<UUID>
     ) -> SpendingSummary {
         var cash: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
         let advances = Advances(blocks)  // a refund of a counted expense may be in another month
-        let blocks = counted(blocks, during: days)
-        let tally = Tally(of: blocks, advances: advances, categories: categories) {
+        let blocks = live(blocks)
+        let tally = Tally(of: blocks, advances: advances, categories: categories, period: period) {
             block, split in
             !(split.kind == .expense && untrackedCash.contains(block.movement.accountID))
         }
@@ -51,11 +62,11 @@ public enum Summary {
         for block in blocks {
             let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
             var toClassify = false
-            for split in block.splits {
+            for split in block.splits where period.counts(split, in: block) {
                 let base = Advances.baseAmount(of: split, in: block.movement)
                 switch split.kind {
                 case .income:
-                    income += base
+                    income += period.part(of: base, split)
                 case .transfer:
                     if isWithdrawal(split, into: untrackedCash) { cash -= base }
                 case nil:
@@ -71,7 +82,8 @@ public enum Summary {
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
         let totalExpenses = tally.spentTotal + cash
         return SpendingSummary(
-            days: days, expenses: tally.expenses(baseCurrency: baseCurrency), cash: money(cash),
+            days: period.days, expenses: tally.expenses(baseCurrency: baseCurrency),
+            cash: money(cash),
             totalExpenses: money(totalExpenses), totalIncome: money(income),
             net: money(income - totalExpenses), unclassified: money(unclassified),
             unclassifiedMovements: unclassifiedMovements, isProvisional: tally.isProvisional)
@@ -79,15 +91,16 @@ public enum Summary {
 
     /// The movements behind one line of the summary: those with spending or refunds in
     /// `categoryID` (nil: "no category") or in its subcategories, each with how much it counts
-    /// there (my share) and how much it was. A refund all matched to expenses counts in their
-    /// month, not here. Expenses on cash I don't follow are not in any line. Newest first.
+    /// there (my share, or its part this month when it counts on several) and how much it was.
+    /// A refund all matched to expenses counts in their month, not here. Expenses on cash I
+    /// don't follow are not in any line. Newest first.
     public static func lines(
         of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
     ) -> [SummaryLine] {
         let tally = Tally(
-            of: counted(blocks, during: month.days), advances: Advances(blocks),
-            categories: categories
+            of: live(blocks), advances: Advances(blocks), categories: categories,
+            period: Period(month: month)
         ) { block, split in
             (split.categoryID == categoryID
                 || (categoryID != nil && root(of: split.categoryID, in: categories) == categoryID))
@@ -129,10 +142,16 @@ public enum Summary {
         }
     }
 
+    /// The movements paid on `days` (a transfer never counts on several months).
     static func counted(_ blocks: [MovementBlock], during days: ClosedRange<CalendarDay>)
         -> [MovementBlock]
     {
-        blocks.filter { $0.movement.mergedInto == nil && days.contains($0.movement.date) }
+        live(blocks).filter { days.contains($0.movement.date) }
+    }
+
+    /// Without the movements merged into another: their facts live on the survivor.
+    static func live(_ blocks: [MovementBlock]) -> [MovementBlock] {
+        blocks.filter { $0.movement.mergedInto == nil }
     }
 
     /// The top-level category a category adds up into. A category the tree does not know yet
@@ -164,8 +183,9 @@ public enum Summary {
 /// - a refund counts only the part not matched to expenses: the matched part already lowered
 ///   their share. That is why `advances` must see every block, not only the counted ones: a
 ///   refund matched to a counted expense may be anywhere.
-/// Other kinds are left to the caller. `includes` says which splits count (a run of days, a
-/// category, an event).
+/// Other kinds are left to the caller. `includes` says which splits count (a category, an
+/// event); `period`, when there is one, the days they count in and the part of a split that
+/// counts on several months.
 struct Tally {
     /// Top-level category → category → spent (positive when money went out).
     private(set) var spent: [UUID?: [UUID?: Decimal]] = [:]
@@ -173,13 +193,15 @@ struct Tally {
     private(set) var income: Decimal = 0
     private(set) var isProvisional = false
     private var counted:
-        [(block: MovementBlock, spent: Decimal, paid: Decimal, provisional: Bool)] =
-            []
+        [(
+            block: MovementBlock, spent: Decimal, paid: Decimal, provisional: Bool,
+            accrual: AccrualMonth?
+        )] = []
     private let categories: CategoryTree
 
     init(
         of blocks: [MovementBlock], advances: Advances, categories: CategoryTree,
-        includes: (MovementBlock, Split) -> Bool
+        period: Period? = nil, includes: (MovementBlock, Split) -> Bool
     ) {
         self.categories = categories
         for block in blocks {
@@ -187,13 +209,16 @@ struct Tally {
             var paid: Decimal = 0
             var provisional = false
             var counts = false
-            for split in block.splits where includes(block, split) {
+            var accrual: AccrualMonth?
+            for split in block.splits
+            where includes(block, split) && period?.counts(split, in: block) ?? true {
                 let base = Advances.baseAmount(of: split, in: block.movement)
+                let part = { (amount: Decimal) in period?.part(of: amount, split) ?? amount }
                 let leaf = split.categoryID
                 let root = Summary.root(of: leaf, in: categories)
                 switch split.kind {
                 case .expense:
-                    let share = advances.myShare(of: split, in: block.movement)
+                    let share = part(advances.myShare(of: split, in: block.movement))
                     if share > 0 {
                         income += share
                     } else {
@@ -202,7 +227,7 @@ struct Tally {
                     spentHere -= min(0, share)
                     provisional = provisional || Advances.isProvisional(split)
                 case .refund:
-                    let unmatched = base - advances.matched(split)
+                    let unmatched = part(base - advances.matched(split))
                     guard unmatched != 0 else { continue }
                     spent[root, default: [:]][leaf, default: 0] -= unmatched
                     spentHere -= unmatched
@@ -211,9 +236,10 @@ struct Tally {
                 }
                 paid -= base
                 counts = true
+                accrual = accrual ?? period?.month(of: split)
             }
             isProvisional = isProvisional || provisional
-            if counts { counted.append((block, spentHere, paid, provisional)) }
+            if counts { counted.append((block, spentHere, paid, provisional, accrual)) }
         }
     }
 
@@ -240,8 +266,52 @@ struct Tally {
             counted.map {
                 SummaryLine(
                     block: $0.block, amount: money($0.spent), paid: money($0.paid),
-                    isProvisional: $0.provisional)
+                    isProvisional: $0.provisional, accrual: $0.accrual)
             })
+    }
+}
+
+/// The days a summary counts: a month, where a split that counts on several months counts its
+/// part, or any other run of days (a week), where every split counts whole on its payment day.
+struct Period {
+    let days: ClosedRange<CalendarDay>
+    /// Nil for a run of days that is not a month.
+    private let month: CalendarMonth?
+
+    init(month: CalendarMonth) {
+        self.days = month.days
+        self.month = month
+    }
+
+    init(days: ClosedRange<CalendarDay>) {
+        self.days = days
+        self.month = nil
+    }
+
+    /// Whether some of `split` counts here: its payment day is in the days, or this is one of
+    /// its months.
+    func counts(_ split: Split, in block: MovementBlock) -> Bool {
+        guard let month, let accrual = split.accrual else {
+            return days.contains(block.movement.date)
+        }
+        return accrual.index(of: month) != nil
+    }
+
+    /// The part of `amount` (of `split`, in the base currency) that counts here: all of it, or
+    /// this month's part when it counts on several. Only for a split that `counts`.
+    func part(of amount: Decimal, _ split: Split) -> Decimal {
+        guard let month, let part = split.accrual?.part(of: amount, in: month) else {
+            return amount
+        }
+        return part
+    }
+
+    /// Which of the months of `split` this is, when it counts on several.
+    func month(of split: Split) -> AccrualMonth? {
+        guard let month, let accrual = split.accrual, let index = accrual.index(of: month) else {
+            return nil
+        }
+        return AccrualMonth(number: index + 1, of: accrual.months)
     }
 }
 
@@ -288,6 +358,26 @@ public struct SummaryLine: Hashable, Sendable, Identifiable {
     public let paid: Money
     /// An open "I don't know yet": what counts may still change.
     public let isProvisional: Bool
+    /// When it counts on several months: which one this is ("3 of 12"), and `amount` is its part.
+    public let accrual: AccrualMonth?
+
+    public init(
+        block: MovementBlock, amount: Money, paid: Money, isProvisional: Bool,
+        accrual: AccrualMonth? = nil
+    ) {
+        self.block = block
+        self.amount = amount
+        self.paid = paid
+        self.isProvisional = isProvisional
+        self.accrual = accrual
+    }
 
     public var id: UUID { block.id }
+}
+
+/// One of the months a split counts in: the 3rd of 12.
+public struct AccrualMonth: Hashable, Sendable {
+    /// From 1.
+    public let number: Int
+    public let of: Int
 }
