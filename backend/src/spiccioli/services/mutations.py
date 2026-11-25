@@ -11,6 +11,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from spiccioli.domain.account import AccountType
+from spiccioli.domain.accrual import Accrual
 from spiccioli.domain.advances import Advance, Allocation
 from spiccioli.domain.categories import CategoryKind
 from spiccioli.domain.movement import ClassifiedBy, Review, SplitKind
@@ -47,6 +48,8 @@ class SplitDraft:
     # Only on a transfer to a manual account in another currency: what arrived there, in its
     # currency, opposite sign (-92.30 € out, 100 USD in). The generated half takes it.
     transfer_amount: Decimal | None = None
+    # Only on an expense, an income or a refund: the months it counts in (the yearly car tax).
+    accrual: Accrual | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,6 +323,9 @@ class Rejection(StrEnum):
     # A split's event that is not an event of mine still there.
     EVENT_NOT_FOUND = "event_not_found"
     EVENT_NOT_ON_THIS_KIND = "event_not_on_this_kind"  # only an expense or a refund
+    # From domain/accrual.AccrualProblem, same values.
+    ACCRUAL_NOT_ON_THIS_KIND = "accrual_not_on_this_kind"  # only an expense, income or refund
+    BAD_ACCRUAL = "bad_accrual"
     INVALID_DATES = "invalid_dates"  # an event that ends before it starts
     # A refund pays back only an expense of mine that is still there.
     ALLOCATION_TARGET_NOT_EXPENSE = "allocation_target_not_expense"

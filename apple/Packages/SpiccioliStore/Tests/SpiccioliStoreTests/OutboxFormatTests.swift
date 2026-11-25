@@ -659,6 +659,36 @@ enum OutboxSamples {
                         id: id(18), amount: eur("-92.30"), kind: .transfer, classifiedBy: .user,
                         transferAccountID: id(19), transferAmount: 100)
                 ])),
+        // The yearly car tax, counted on twelve months from March.
+        stored(
+            "replace splits, accrual", "replace_splits", "movement",
+            #"""
+            {
+              "splits": [
+                {
+                  "id": "01930000-0000-7000-8000-000000000018",
+                  "currency": "EUR",
+                  "allocations": [],
+                  "classifiedBy": "user",
+                  "accrualStart": "2026-03-01",
+                  "accrualMonths": 12,
+                  "amount": "-145.37",
+                  "kind": "expense"
+                }
+              ],
+              "baseSplitsVersion": 0
+            }
+            """#,
+            .replaceSplits(
+                id: id(39), movementID: id(30), baseSplitsVersion: 0,
+                splits: [
+                    Split(
+                        id: id(18), amount: eur("-145.37"), kind: .expense, classifiedBy: .user,
+                        accrual: Accrual(
+                            start: CalendarMonth(
+                                containing: try! CalendarDay(year: 2026, month: 3, day: 1)),
+                            months: 12))
+                ])),
     ]
 
     private static func stored(

@@ -227,6 +227,13 @@ class SyncedAllocation(BaseModel):
     amount: str = Field(description="Positive, in the base currency.")
 
 
+class SyncedAccrual(BaseModel):
+    """The months a split counts in, as the yearly car tax: from March, 12 months."""
+
+    start: dt.date = Field(description="The first day of the first month.")
+    months: int = Field(description="From 2 to 24.")
+
+
 class SyncedSplit(BaseModel):
     id: UUID
     amount: str
@@ -242,6 +249,10 @@ class SyncedSplit(BaseModel):
     advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
     person_id: UUID | None = Field(description="Only on a refund: who sent it.")
     event_id: UUID | None = Field(description="Only on an expense or a refund: its event.")
+    accrual: SyncedAccrual | None = Field(
+        description="Only on an expense, an income or a refund: the months it counts in."
+        " Left out: the month of its payment."
+    )
     allocations: list[SyncedAllocation] = Field(
         description="Only on a refund: the expenses it pays back."
     )
@@ -342,6 +353,11 @@ class AllocationIn(BaseModel):
     amount: AmountIn  # positive, in the base currency
 
 
+class AccrualIn(BaseModel):
+    start: dt.date  # the first day of the first month
+    months: int  # from 2 to 24
+
+
 class SplitIn(BaseModel):
     id: UUID
     amount: AmountIn
@@ -356,6 +372,7 @@ class SplitIn(BaseModel):
     allocations: list[AllocationIn] = Field(default_factory=list, max_length=100)
     person_id: UUID | None = None  # only on a refund: who sent it
     event_id: UUID | None = None  # only on an expense or a refund: the event it belongs to
+    accrual: AccrualIn | None = None  # only on an expense, income or refund; left out = no accrual
 
 
 class ReplaceSplitsIn(BaseModel):

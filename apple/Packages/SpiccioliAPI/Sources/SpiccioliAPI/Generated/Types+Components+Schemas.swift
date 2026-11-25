@@ -70,6 +70,29 @@ extension Components {
             case investments = "investments"
             case other = "other"
         }
+        /// - Remark: Generated from `#/components/schemas/AccrualIn`.
+        internal struct AccrualIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AccrualIn/start`.
+            internal var start: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AccrualIn/months`.
+            internal var months: Swift.Int
+            /// Creates a new `AccrualIn`.
+            ///
+            /// - Parameters:
+            ///   - start:
+            ///   - months:
+            internal init(
+                start: Swift.String,
+                months: Swift.Int
+            ) {
+                self.start = start
+                self.months = months
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case start
+                case months
+            }
+        }
         /// A balance counted on a manual account.
         ///
         /// - Remark: Generated from `#/components/schemas/AddBalanceSnapshotIn`.
@@ -1085,6 +1108,8 @@ extension Components {
             case personNotFound = "person_not_found"
             case eventNotFound = "event_not_found"
             case eventNotOnThisKind = "event_not_on_this_kind"
+            case accrualNotOnThisKind = "accrual_not_on_this_kind"
+            case badAccrual = "bad_accrual"
             case invalidDates = "invalid_dates"
             case allocationTargetNotExpense = "allocation_target_not_expense"
             case tooDeep = "too_deep"
@@ -1257,6 +1282,8 @@ extension Components {
             internal var personId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SplitIn/event_id`.
             internal var eventId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/accrual`.
+            internal var accrual: Components.Schemas.AccrualIn?
             /// Creates a new `SplitIn`.
             ///
             /// - Parameters:
@@ -1271,6 +1298,7 @@ extension Components {
             ///   - allocations:
             ///   - personId:
             ///   - eventId:
+            ///   - accrual:
             internal init(
                 id: Swift.String,
                 amount: Swift.String,
@@ -1282,7 +1310,8 @@ extension Components {
                 advance: Components.Schemas.AdvanceIn? = nil,
                 allocations: [Components.Schemas.AllocationIn]? = nil,
                 personId: Swift.String? = nil,
-                eventId: Swift.String? = nil
+                eventId: Swift.String? = nil,
+                accrual: Components.Schemas.AccrualIn? = nil
             ) {
                 self.id = id
                 self.amount = amount
@@ -1295,6 +1324,7 @@ extension Components {
                 self.allocations = allocations
                 self.personId = personId
                 self.eventId = eventId
+                self.accrual = accrual
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
@@ -1308,6 +1338,7 @@ extension Components {
                 case allocations
                 case personId = "person_id"
                 case eventId = "event_id"
+                case accrual
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitKind`.
@@ -1475,6 +1506,35 @@ extension Components {
                 case tracked
                 case version
                 case deletedAt = "deleted_at"
+            }
+        }
+        /// The months a split counts in, as the yearly car tax: from March, 12 months.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedAccrual`.
+        internal struct SyncedAccrual: Codable, Hashable, Sendable {
+            /// The first day of the first month.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAccrual/start`.
+            internal var start: Swift.String
+            /// From 2 to 24.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedAccrual/months`.
+            internal var months: Swift.Int
+            /// Creates a new `SyncedAccrual`.
+            ///
+            /// - Parameters:
+            ///   - start: The first day of the first month.
+            ///   - months: From 2 to 24.
+            internal init(
+                start: Swift.String,
+                months: Swift.Int
+            ) {
+                self.start = start
+                self.months = months
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case start
+                case months
             }
         }
         /// On an expense I paid for others too: what I said, never the expected amount.
@@ -2260,6 +2320,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/event_id`.
             internal var eventId: Swift.String?
+            /// Only on an expense, an income or a refund: the months it counts in. Left out: the month of its payment.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/accrual`.
+            internal var accrual: Components.Schemas.SyncedAccrual?
             /// Only on a refund: the expenses it pays back.
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/allocations`.
@@ -2278,6 +2342,7 @@ extension Components {
             ///   - advance: Only on an expense I paid for others too.
             ///   - personId: Only on a refund: who sent it.
             ///   - eventId: Only on an expense or a refund: its event.
+            ///   - accrual: Only on an expense, an income or a refund: the months it counts in. Left out: the month of its payment.
             ///   - allocations: Only on a refund: the expenses it pays back.
             internal init(
                 id: Swift.String,
@@ -2291,6 +2356,7 @@ extension Components {
                 advance: Components.Schemas.SyncedAdvance? = nil,
                 personId: Swift.String? = nil,
                 eventId: Swift.String? = nil,
+                accrual: Components.Schemas.SyncedAccrual? = nil,
                 allocations: [Components.Schemas.SyncedAllocation]
             ) {
                 self.id = id
@@ -2304,6 +2370,7 @@ extension Components {
                 self.advance = advance
                 self.personId = personId
                 self.eventId = eventId
+                self.accrual = accrual
                 self.allocations = allocations
             }
             internal enum CodingKeys: String, CodingKey {
@@ -2318,6 +2385,7 @@ extension Components {
                 case advance
                 case personId = "person_id"
                 case eventId = "event_id"
+                case accrual
                 case allocations
             }
         }

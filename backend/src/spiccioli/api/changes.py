@@ -26,6 +26,7 @@ from spiccioli.api.schemas import (
     SetTitleIn,
     SplitIn,
     SyncedAccount,
+    SyncedAccrual,
     SyncedAdvance,
     SyncedAllocation,
     SyncedBalance,
@@ -64,6 +65,7 @@ from spiccioli.db.models import (
     Rule,
     Split,
 )
+from spiccioli.domain.accrual import Accrual
 from spiccioli.domain.advances import Advance, Allocation, Debtor
 from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
@@ -239,6 +241,7 @@ def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
             s.person_id,
             s.event_id,
             Decimal(s.transfer_amount) if s.transfer_amount is not None else None,
+            Accrual(s.accrual.start, s.accrual.months) if s.accrual is not None else None,
         )
         for s in splits
     )
@@ -274,6 +277,12 @@ def _advance_out(s: Split, debtors: list[AdvanceDebtor]) -> SyncedAdvance | None
             for d in debtors
         ],
     )
+
+
+def _accrual_out(s: Split) -> SyncedAccrual | None:
+    if s.accrual_start is None or s.accrual_months is None:
+        return None
+    return SyncedAccrual(start=s.accrual_start, months=s.accrual_months)
 
 
 def _decimal(value: str | None) -> Decimal | None:
@@ -427,6 +436,7 @@ def _movement(
                 allocations=[_allocation_out(a) for a in allocations.get(s.id, [])],
                 person_id=s.person_id,
                 event_id=s.event_id,
+                accrual=_accrual_out(s),
             )
             for s in splits
         ],

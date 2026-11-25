@@ -541,3 +541,39 @@ def test_an_event_goes_up_and_comes_back_on_its_expense(client: TestClient) -> N
     }
     [movement] = changes["movements"]
     assert movement["splits"][0]["event_id"] == event_id
+
+
+def test_an_accrual_goes_up_and_comes_back_on_its_expense(client: TestClient) -> None:
+    [cash] = client.get("/v1/changes").json()["accounts"]
+    car_tax = {"start": "2026-03-01", "months": 12}
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "upsert_manual_movement",
+                    "id": str(uuid7()),
+                    "movement_id": str(uuid7()),
+                    "account_id": cash["id"],
+                    "date": "2026-03-15",
+                    "amount": "-145.37",
+                    "description": "Bollo auto",
+                    "base_splits_version": 0,
+                    "splits": [
+                        {
+                            "id": str(uuid7()),
+                            "amount": "-145.37",
+                            "kind": "expense",
+                            "classified_by": "user",
+                            "accrual": car_tax,
+                        }
+                    ],
+                },
+            ]
+        },
+    ).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    [movement] = client.get("/v1/changes").json()["movements"]
+    assert movement["splits"][0]["accrual"] == car_tax

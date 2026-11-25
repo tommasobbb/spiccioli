@@ -287,6 +287,12 @@ class Split(SyncedMixin, Base):
             "transfer_amount IS NULL OR (kind = 'transfer' AND transfer_account_id IS NOT NULL)",
             name="transfer_amount_only_on_transfer",
         ),
+        CheckConstraint(
+            "(accrual_start IS NULL) = (accrual_months IS NULL)"
+            " AND (accrual_start IS NULL OR (kind IN ('expense', 'income', 'refund')"
+            " AND EXTRACT(DAY FROM accrual_start) = 1 AND accrual_months BETWEEN 2 AND 24))",
+            name="accrual_on_expense_income_or_refund",
+        ),
     )
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
@@ -309,6 +315,9 @@ class Split(SyncedMixin, Base):
     advance_closed_on: Mapped[dt.date | None] = mapped_column(Date)  # closed by hand
     person_id: Mapped[UUID | None] = mapped_column(ForeignKey("people.id"), index=True)  # refunds
     event_id: Mapped[UUID | None] = mapped_column(ForeignKey("events.id"), index=True)
+    # Accrual (domain/accrual.py): the months it counts in, both null = the month of payment.
+    accrual_start: Mapped[dt.date | None] = mapped_column(Date)  # the first of a month
+    accrual_months: Mapped[int | None] = mapped_column(Integer)
 
     movement: Mapped[Movement] = relationship(back_populates="splits")
     # On a refund: the expenses it pays back. Deleted ones too (filter on `deleted_at`).

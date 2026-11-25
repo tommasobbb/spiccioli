@@ -267,6 +267,17 @@ extension MergedPart {
     }
 }
 
+extension Accrual {
+    /// Nil when the split of this row counts in the month of its payment.
+    init?(row: Row) throws {
+        guard let start = try row.optionalDay("accrual_start") else { return nil }
+        guard let months: Int = row["accrual_months"] else {
+            throw StoreError.corrupt(column: "accrual_months")
+        }
+        self.init(start: CalendarMonth(containing: start), months: months)
+    }
+}
+
 extension Split {
     /// A split row, with the expenses it pays back if it is a refund and who owes me if it is
     /// an expense with an advance.
@@ -277,7 +288,8 @@ extension Split {
             categoryID: row["category_id"], transferAccountID: row["transfer_account_id"],
             advance: try Advance(row: row, debtors: debtors), allocations: allocations,
             personID: row["person_id"], eventID: row["event_id"],
-            transferAmount: try row.optionalDecimal("transfer_amount"))
+            transferAmount: try row.optionalDecimal("transfer_amount"),
+            accrual: try Accrual(row: row))
     }
 
     func save(movementID: UUID, position: Int, _ db: Database) throws {
@@ -300,14 +312,15 @@ extension Split {
                 INSERT INTO splits
                 (id, movement_id, position, amount, currency, kind, classified_by,
                  category_id, transfer_account_id, advance_mode, advance_parts, advance_my_part,
-                 advance_currency, advance_closed_on, person_id, event_id, transfer_amount)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 advance_currency, advance_closed_on, person_id, event_id, transfer_amount,
+                 accrual_start, accrual_months)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 id, movementID, position, text(amount.amount), amount.currency, kind?.rawValue,
                 classifiedBy.rawValue, categoryID, transferAccountID, mode, parts,
                 myPart.map { text($0.amount) }, myPart?.currency, advance?.closedOn?.iso, personID,
-                eventID, transferAmount.map(text),
+                eventID, transferAmount.map(text), accrual?.start.firstDay.iso, accrual?.months,
             ])
         for (position, debtor) in (advance?.debtors ?? []).enumerated() {
             try db.execute(

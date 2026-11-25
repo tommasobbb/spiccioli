@@ -273,6 +273,11 @@ extension Components.Schemas.SyncedMovement {
                     },
                     transferAmount: try split.transferAmount.map { (value) throws(APIError) in
                         try parseDecimal(value)
+                    },
+                    accrual: try split.accrual.map { (accrual) throws(APIError) in
+                        Accrual(
+                            start: CalendarMonth(containing: try parseDay(accrual.start)),
+                            months: accrual.months)
                     }))
         }
         return Synced(
@@ -440,7 +445,8 @@ private func splitPayload(_ split: Split) -> Components.Schemas.SplitIn {
                 .init(
                     expenseSplitId: apiID($0.expenseSplitID), amount: apiDecimal($0.amount.amount))
             },
-        personId: split.personID.map(apiID), eventId: split.eventID.map(apiID))
+        personId: split.personID.map(apiID), eventId: split.eventID.map(apiID),
+        accrual: split.accrual.map { .init(start: $0.start.firstDay.iso, months: $0.months) })
 }
 
 private func advancePayload(_ advance: Advance) -> Components.Schemas.AdvanceIn {
