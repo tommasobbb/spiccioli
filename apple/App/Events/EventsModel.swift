@@ -12,6 +12,9 @@ import SpiccioliStore
 final class EventsModel {
     /// In the order of the list (`Events.sorted`): recent trips first, archived ones last.
     private(set) var events: [Event] = []
+    /// Payments in another currency that may be a trip, proposed in the Riepilogo as a new event
+    /// (`TripSuggestions`), the most recent first.
+    private(set) var trips: [TripProposal] = []
     var message: String?
     private let store: LocalStore
     private let engine: SyncEngine
@@ -41,6 +44,32 @@ final class EventsModel {
         } catch {
             message = "Lettura degli eventi non riuscita."
         }
+    }
+
+    /// Follows the trips to propose for as long as the app runs.
+    func observeTrips() async {
+        do {
+            for try await found in store.tripSuggestionUpdates(baseCurrency: accounts.baseCurrency)
+            {
+                trips = found
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            message = "Lettura dei viaggi non riuscita."
+        }
+    }
+
+    /// The event a "yes" to a trip proposes, not saved yet: "Viaggio", from the first payment to
+    /// the last, or going on when the last one is recent.
+    func draftEvent(from trip: TripProposal) -> Event {
+        let dates = TripSuggestions.dates(of: trip, today: CalendarDay(Date()))
+        return Event(id: trip.id, name: "Viaggio", startDate: dates.start, endDate: dates.end)
+    }
+
+    /// No to a trip: its payments are not proposed together again, on any device.
+    func dismissTrip(_ trip: TripProposal) {
+        edit { try store.dismissTrip(trip) }
     }
 
     /// What a split can be put in: archived events are not offered.

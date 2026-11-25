@@ -27,13 +27,27 @@ struct SummaryView: View {
     /// "Da classificare" opens the Inbox tab.
     let showInbox: () -> Void
     @State private var reviewingWeek = false
+    /// The trip whose new event is being named; then its detail opens.
+    @State private var creatingTrip: TripProposal?
+    @State private var path = NavigationPath()
 
     var body: some View {
         let summary = model.summary
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     WeekReviewCard(model: weekReview) { reviewingWeek = true }
+                }
+                if !events.trips.isEmpty {
+                    Section {
+                        ForEach(events.trips) { trip in
+                            TripSuggestionCard(trip: trip) {
+                                creatingTrip = trip
+                            } onDismiss: {
+                                events.dismissTrip(trip)
+                            }
+                        }
+                    }
                 }
                 Section {
                     NavigationLink(value: SummaryEvents()) {
@@ -110,6 +124,20 @@ struct SummaryView: View {
                 WeekReviewView(
                     model: weekReview, movements: movements, categories: categories,
                     rules: rules, accounts: accounts, imports: imports)
+            }
+            .sheet(item: $creatingTrip) { trip in
+                NavigationStack {
+                    EventFormView(
+                        title: "Nuovo evento", event: events.draftEvent(from: trip),
+                        message: events.message
+                    ) { name, start, end in
+                        guard
+                            let created = events.create(name: name, startDate: start, endDate: end)
+                        else { return false }
+                        path.append(EventRoute(eventID: created.id))
+                        return true
+                    }
+                }
             }
             .navigationDestination(for: SummaryCategory.self) { line in
                 CategorySpendingView(

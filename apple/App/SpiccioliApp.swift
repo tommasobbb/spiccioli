@@ -116,6 +116,7 @@ struct SpiccioliApp: App {
         .task { await movements.observeSuggestions() }
         .task { await movements.observePeople() }
         .task { await events.observe() }
+        .task { await events.observeTrips() }
         // The split editor picks events: it is opened from many screens, so they get the
         // model from here instead of passing it along.
         .environment(events)
