@@ -31,6 +31,7 @@ from spiccioli.domain.money import Money
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Origin, Review
 from spiccioli.domain.pending import PendingMovement, is_stale, match_pending
 from spiccioli.domain.rates import Rates, to_base
+from spiccioli.services.halves import mirror_linked
 from spiccioli.services.rates import rates_for
 
 _MOVEMENT_STATUS = {
@@ -209,6 +210,8 @@ class _Batch:
             if movement is None:
                 self._add_movement(record_id, account_id, row, amount)
             elif _write_facts(movement, row, amount, self.to_base(amount, row.date)):
+                # A half linked between two currencies keeps what it cost, not the ECB's value.
+                mirror_linked(self.session, self.to_base.base_currency, movement)
                 self.result.updated += 1
         for movement in current.values():
             movement.deleted_at = self.now

@@ -50,6 +50,9 @@ public struct Suggestion: Identifiable, Hashable, Sendable {
 public enum Suggestions {
     /// How much a typed amount may differ from the bank's to suggest a merge: 20% of the larger.
     public static let maxDifference: Decimal = 0.2
+    /// How much the base values of two halves in different currencies may differ to suggest a
+    /// transfer: 3% of the larger. The bank's or Revolut's exchange is not the ECB's.
+    public static let maxExchangeDifference: Decimal = 0.03
 
     /// What to ask about now, leaving out what I already said no to. Without `accounts` there is
     /// no wallet to know about, so no funding.
@@ -194,6 +197,7 @@ extension Split {
         split.kind = .transfer
         split.categoryID = nil
         split.transferAccountID = accountID
+        split.transferAmount = nil  // linked to a half a source sent, which says what arrived
         split.classifiedBy = .user
         return split
     }
@@ -220,7 +224,7 @@ extension MovementBlock {
     /// and neither already says it is something other than this transfer.
     func mayBeTransfer(with other: MovementBlock) -> Bool {
         movement.accountID != other.movement.accountID
-            && movement.amount == -other.movement.amount
+            && movesTheSameMoney(as: other)
             && movement.date.daysApart(from: other.movement.date) <= Reconciliation.maxDaysApart
             && fitsTransfer(to: other.movement.accountID)
             && other.fitsTransfer(to: movement.accountID)
@@ -235,6 +239,20 @@ extension MovementBlock {
             && movement.transferWith == nil && splits.count == 1
             && fitsTransfer(to: shop.accountID)
             && splits[0].transferAccountID != shop.accountID
+    }
+
+    /// In one currency: exactly the opposite amount. In two (100 € out, 108,10 $ in): opposite
+    /// ways, and values in the base currency within `maxExchangeDifference`.
+    private func movesTheSameMoney(as other: MovementBlock) -> Bool {
+        let (mine, theirs) = (movement, other.movement)
+        guard mine.amount.currency != theirs.amount.currency else {
+            return mine.amount == -theirs.amount
+        }
+        let (a, b) = (abs(mine.baseAmount.amount), abs(theirs.baseAmount.amount))
+        guard mine.amount.isNegative != theirs.amount.isNegative, a > 0, b > 0 else {
+            return false
+        }
+        return abs(a - b) <= max(a, b) * Suggestions.maxExchangeDifference
     }
 
     /// Not classified by me, or classified by me as a transfer to that account (or to one I did

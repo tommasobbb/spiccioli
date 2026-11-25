@@ -235,6 +235,10 @@ class SyncedSplit(BaseModel):
     classified_by: ClassifiedBy
     category_id: UUID | None
     transfer_account_id: UUID | None = Field(description="Only for a transfer: the other account.")
+    transfer_amount: str | None = Field(
+        description="Only for a transfer to a manual account in another currency: what arrived"
+        " there, in its currency, with the opposite sign."
+    )
     advance: SyncedAdvance | None = Field(description="Only on an expense I paid for others too.")
     person_id: UUID | None = Field(description="Only on a refund: who sent it.")
     event_id: UUID | None = Field(description="Only on an expense or a refund: its event.")
@@ -345,6 +349,8 @@ class SplitIn(BaseModel):
     classified_by: ClassifiedBy
     category_id: UUID | None = None
     transfer_account_id: UUID | None = None  # only for a transfer: the other account
+    # Only for a transfer to a manual account in another currency: what arrived, opposite sign.
+    transfer_amount: AmountIn | None = None
     advance: AdvanceIn | None = None  # only on an expense I paid for others too
     # Only on a refund: the expenses it pays back. Left out = none.
     allocations: list[AllocationIn] = Field(default_factory=list, max_length=100)

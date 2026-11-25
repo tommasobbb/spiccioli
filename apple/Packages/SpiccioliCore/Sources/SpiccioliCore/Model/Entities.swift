@@ -176,6 +176,10 @@ public struct Split: Identifiable, Hashable, Sendable {
     /// Only for a transfer: the other account. Toward a manual account the Core generates the
     /// other half (`Transfers`). Nil on a transfer: "a transfer, where to I'll say later".
     public var transferAccountID: UUID?
+    /// Only on a transfer to a manual account in another currency: what arrived there, in that
+    /// account's currency (fixed, so not repeated here), with the opposite sign (−92,30 € out,
+    /// 100 in the dollar cash). The generated half takes it; until it is said, none is generated.
+    public var transferAmount: Decimal?
     /// Only on an expense I paid for others too (anticipo).
     public var advance: Advance?
     /// Only on a refund: the expenses it pays back (abbinamenti), each with its amount.
@@ -188,7 +192,8 @@ public struct Split: Identifiable, Hashable, Sendable {
     public init(
         id: UUID, amount: Money, kind: SplitKind?, classifiedBy: ClassifiedBy,
         categoryID: UUID? = nil, transferAccountID: UUID? = nil, advance: Advance? = nil,
-        allocations: [RefundAllocation] = [], personID: UUID? = nil, eventID: UUID? = nil
+        allocations: [RefundAllocation] = [], personID: UUID? = nil, eventID: UUID? = nil,
+        transferAmount: Decimal? = nil
     ) {
         self.id = id
         self.amount = amount
@@ -200,6 +205,7 @@ public struct Split: Identifiable, Hashable, Sendable {
         self.allocations = allocations
         self.personID = personID
         self.eventID = eventID
+        self.transferAmount = transferAmount
     }
 
     /// The same meaning under another id: my split moving to another movement (a merge).
@@ -207,7 +213,7 @@ public struct Split: Identifiable, Hashable, Sendable {
         Split(
             id: id, amount: amount, kind: kind, classifiedBy: classifiedBy, categoryID: categoryID,
             transferAccountID: transferAccountID, advance: advance, allocations: allocations,
-            personID: personID, eventID: eventID)
+            personID: personID, eventID: eventID, transferAmount: transferAmount)
     }
 }
 

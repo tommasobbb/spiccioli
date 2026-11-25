@@ -234,6 +234,12 @@ enum Schema {
                 t.add(column: "event_id", .blob)
             }
         }
+        // What arrived on a manual account in another currency (its currency, so no column).
+        migrator.registerMigration("v13") { db in
+            try db.alter(table: "splits") { t in
+                t.add(column: "transfer_amount", .text)
+            }
+        }
         return migrator
     }
 }

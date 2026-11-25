@@ -276,7 +276,8 @@ extension Split {
             kind: try row.optionalMirror("kind"), classifiedBy: try row.mirror("classified_by"),
             categoryID: row["category_id"], transferAccountID: row["transfer_account_id"],
             advance: try Advance(row: row, debtors: debtors), allocations: allocations,
-            personID: row["person_id"], eventID: row["event_id"])
+            personID: row["person_id"], eventID: row["event_id"],
+            transferAmount: try row.optionalDecimal("transfer_amount"))
     }
 
     func save(movementID: UUID, position: Int, _ db: Database) throws {
@@ -299,14 +300,14 @@ extension Split {
                 INSERT INTO splits
                 (id, movement_id, position, amount, currency, kind, classified_by,
                  category_id, transfer_account_id, advance_mode, advance_parts, advance_my_part,
-                 advance_currency, advance_closed_on, person_id, event_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 advance_currency, advance_closed_on, person_id, event_id, transfer_amount)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 id, movementID, position, text(amount.amount), amount.currency, kind?.rawValue,
                 classifiedBy.rawValue, categoryID, transferAccountID, mode, parts,
                 myPart.map { text($0.amount) }, myPart?.currency, advance?.closedOn?.iso, personID,
-                eventID,
+                eventID, transferAmount.map(text),
             ])
         for (position, debtor) in (advance?.debtors ?? []).enumerated() {
             try db.execute(

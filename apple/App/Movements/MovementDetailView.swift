@@ -184,7 +184,8 @@ struct MovementDetailView: View {
                         set: {
                             model.classify(
                                 id, as: $0, category: category,
-                                transferAccountID: split.transferAccountID)
+                                transferAccountID: split.transferAccountID,
+                                transferAmount: split.transferAmount)
                         })
                 ) {
                     ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
@@ -194,9 +195,12 @@ struct MovementDetailView: View {
                         block.movement.amount.isNegative ? "Verso il conto" : "Dal conto",
                         selection: Binding(
                             get: { split.transferAccountID },
-                            set: {
+                            set: { target in
                                 model.classify(
-                                    id, as: .transfer, category: nil, transferAccountID: $0)
+                                    id, as: .transfer, category: nil, transferAccountID: target,
+                                    transferAmount: accounts.account(id: target).flatMap {
+                                        Transfers.suggestedAmount(for: block, to: $0)?.amount
+                                    })
                             })
                     ) {
                         Text("Da dire").tag(UUID?.none)
@@ -204,6 +208,7 @@ struct MovementDetailView: View {
                             Text(account.displayName).tag(UUID?.some(account.id))
                         }
                     }
+                    arrived(split, of: block)
                 }
                 if let categoryKind = split.kind?.categoryKind {
                     NavigationLink {
@@ -223,8 +228,11 @@ struct MovementDetailView: View {
                         [
                             split.kind.label,
                             categories.category(id: split.categoryID)?.displayName,
-                            accounts.account(id: split.transferAccountID).map {
-                                "→ \($0.displayName)"
+                            accounts.account(id: split.transferAccountID).map { target in
+                                let arrived = Transfers.arrived(split, on: target).map {
+                                    " (\($0.amount.formatted(.currency(code: $0.currency))))"
+                                }
+                                return "→ \(target.displayName)\(arrived ?? "")"
                             },
                         ]
                         .compactMap { $0 }.joined(separator: " · ")
@@ -340,6 +348,23 @@ struct MovementDetailView: View {
             Text("Classificazione")
         } footer: {
             Text("L'ha creato l'app dal giroconto dell'altro conto: si cambia da lì.")
+        }
+    }
+
+    /// What arrived on a manual account in another currency (a withdrawal abroad): written in
+    /// the split editor, prefilled from the bank's original amount when it says it.
+    @ViewBuilder
+    private func arrived(_ split: Split, of block: MovementBlock) -> some View {
+        if let target = accounts.account(id: split.transferAccountID),
+            Transfers.asksWhatArrived(on: target, from: block.movement)
+        {
+            if let arrived = Transfers.arrived(split, on: target) {
+                LabeledContent("Arrivati") { MoneyText(money: arrived) }
+            } else {
+                Button("Scrivi quanto è arrivato", systemImage: "pencil") {
+                    splitting = SplitsDraft(block)
+                }
+            }
         }
     }
 

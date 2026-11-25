@@ -632,6 +632,33 @@ enum OutboxSamples {
                 account: Account(
                     id: id(62), connectionID: nil, name: "Contanti", type: .cash, feed: .manual,
                     currency: "EUR"))),
+        // A withdrawal abroad: what arrived on the dollar cash.
+        stored(
+            "replace splits, transfer between currencies", "replace_splits", "movement",
+            #"""
+            {
+              "splits": [
+                {
+                  "id": "01930000-0000-7000-8000-000000000018",
+                  "currency": "EUR",
+                  "allocations": [],
+                  "classifiedBy": "user",
+                  "transferAccountID": "01930000-0000-7000-8000-000000000019",
+                  "transferAmount": "100",
+                  "amount": "-92.3",
+                  "kind": "transfer"
+                }
+              ],
+              "baseSplitsVersion": 0
+            }
+            """#,
+            .replaceSplits(
+                id: id(38), movementID: id(30), baseSplitsVersion: 0,
+                splits: [
+                    Split(
+                        id: id(18), amount: eur("-92.30"), kind: .transfer, classifiedBy: .user,
+                        transferAccountID: id(19), transferAmount: 100)
+                ])),
     ]
 
     private static func stored(

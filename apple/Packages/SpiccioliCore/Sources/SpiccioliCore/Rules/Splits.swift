@@ -140,6 +140,7 @@ extension MovementBlock {
             guard piece.amount.amount != 0 else { throw .zeroAmount }
             guard piece.amount.isNegative == movement.amount.isNegative else { throw .wrongSign }
             if piece.kind != .transfer { piece.transferAccountID = nil }
+            if piece.transferAccountID == nil { piece.transferAmount = nil }
             if piece.kind != .expense { piece.advance = nil }
             if piece.kind != .refund { piece.allocations = [] }
             if piece.kind != .expense && piece.kind != .refund { piece.eventID = nil }

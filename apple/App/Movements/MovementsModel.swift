@@ -190,13 +190,14 @@ final class MovementsModel {
     /// other half appear there at once. `andSee`: it also becomes seen (from the Inbox).
     func classify(
         _ id: UUID, as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil,
-        andSee: Bool = false
+        transferAmount: Decimal? = nil, andSee: Bool = false
     ) {
         guard let block = block(id: id) else { return }
         let fitting = category.flatMap { $0.kind == kind?.categoryKind ? $0 : nil }
         do {
             let splits = try block.classified(
-                as: kind, category: fitting, transferAccountID: transferAccountID)
+                as: kind, category: fitting, transferAccountID: transferAccountID,
+                transferAmount: transferAmount)
             let see = andSee && block.movement.review != .seen
             guard splits != block.splits || see else { return }
             edit {

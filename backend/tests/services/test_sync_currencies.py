@@ -4,6 +4,7 @@ fixed when it is born with the rate of its day."""
 import datetime as dt
 from dataclasses import replace
 from decimal import Decimal
+from uuid import uuid7
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,8 +16,10 @@ from spiccioli.domain.money import Money
 from spiccioli.domain.sync_policy import SyncOutcome, SyncTrigger
 from spiccioli.providers.base import ProviderBalance
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
+from spiccioli.services.mutations import LinkTransfer
 from spiccioli.services.sync import sync_connection
 from tests.conftest import NOW
+from tests.services.test_push import push
 from tests.services.test_sync import TODAY, YESTERDAY, connect, live_movements
 
 CHF_POCKET = replace(FAKE_ACCOUNT, uid="uid-chf", identification_hash="hash-chf", currency="CHF")
@@ -148,3 +151,35 @@ def test_a_card_payment_abroad_keeps_its_original_amount(
     [movement] = live_movements(db)
     assert (movement.amount, movement.base_amount) == (Decimal("-11.40"), Decimal("-11.40"))
     assert (movement.original_amount, movement.original_currency) == (Decimal("-12.50"), "USD")
+
+
+def test_a_linked_half_keeps_what_it_cost_when_the_bank_changes_it(
+    db: Session, cipher: Cipher, user: User
+) -> None:
+    # 100 € from the euro account to the franc pocket, both pending, linked by a "yes".
+    store_chf_rates(db, every_day(TODAY - dt.timedelta(days=10), TODAY, "0.94"))
+    provider = chf_provider(
+        sample_row(
+            "chf-in", "95.00", YESTERDAY, "Top-up", credit=True, status="PDNG", currency="CHF"
+        )
+    )
+    provider.transactions[FAKE_ACCOUNT.uid] = [
+        sample_row("eur-out", "100.00", YESTERDAY, "To Revolut", status="PDNG")
+    ]
+    connect(db, provider, cipher, user)
+    [into] = chf_movements(db)
+    [out] = [m for m in live_movements(db) if m.currency == "EUR"]
+    push(db, user, LinkTransfer(uuid7(), out.id, into.id))
+    # Both settle at other amounts: 96 francs (102.13 € at the ECB's) for 101 €.
+    provider.transactions[CHF_POCKET.uid] = [
+        sample_row("chf-in", "96.00", TODAY, "Top-up", credit=True, currency="CHF")
+    ]
+    provider.transactions[FAKE_ACCOUNT.uid] = [sample_row("eur-out", "101.00", TODAY, "To Revolut")]
+
+    sync_at(db, provider, cipher, NOW + dt.timedelta(hours=1))
+
+    assert (out.base_amount, into.amount, into.base_amount) == (
+        Decimal("-101.00"),
+        Decimal("96.00"),
+        Decimal("101.00"),
+    )

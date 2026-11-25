@@ -238,6 +238,7 @@ def _drafts(splits: list[SplitIn]) -> tuple[SplitDraft, ...]:
             tuple(_allocation_in(a) for a in s.allocations),
             s.person_id,
             s.event_id,
+            Decimal(s.transfer_amount) if s.transfer_amount is not None else None,
         )
         for s in splits
     )
@@ -419,6 +420,9 @@ def _movement(
                 classified_by=s.classified_by,
                 category_id=s.category_id,
                 transfer_account_id=s.transfer_account_id,
+                transfer_amount=(
+                    amount_str(s.transfer_amount) if s.transfer_amount is not None else None
+                ),
                 advance=_advance_out(s, debtors.get(s.id, [])),
                 allocations=[_allocation_out(a) for a in allocations.get(s.id, [])],
                 person_id=s.person_id,

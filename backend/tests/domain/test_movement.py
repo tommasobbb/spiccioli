@@ -1,5 +1,6 @@
 """Rule 1: the splits of a movement always add up to its amount. Transfers name one account."""
 
+from decimal import Decimal
 from uuid import UUID, uuid7
 
 import pytest
@@ -11,6 +12,7 @@ from spiccioli.domain.movement import (
     TransferProblem,
     check_splits_add_up,
     check_transfer_accounts,
+    check_transfer_amount,
 )
 
 
@@ -71,3 +73,30 @@ def test_wrong_transfer_accounts_are_refused(
     splits: list[tuple[SplitKind | None, UUID | None]], problem: TransferProblem
 ) -> None:
     assert check_transfer_accounts(CARD, splits) is problem
+
+
+# --- the amount that arrived (Valute estere, part 3a) ----------------------------------------
+
+
+def test_a_transfer_to_cash_in_another_currency_says_what_arrived() -> None:
+    assert check_transfer_amount(eur("-92.30"), Decimal("100.00"), "USD") is None
+
+
+def test_until_it_is_said_nothing_is_wrong() -> None:
+    assert check_transfer_amount(eur("-92.30"), None, "USD") is None
+
+
+@pytest.mark.parametrize(
+    ("transfer_amount", "arrives_in"),
+    [
+        ("100.00", None),  # not toward a manual account
+        ("92.30", "EUR"),  # same currency: the half is the opposite amount
+        ("-100.00", "USD"),  # the same sign as the split
+        ("0", "USD"),
+    ],
+)
+def test_a_wrong_amount_that_arrived_is_refused(
+    transfer_amount: str, arrives_in: str | None
+) -> None:
+    problem = check_transfer_amount(eur("-92.30"), Decimal(transfer_amount), arrives_in)
+    assert problem is TransferProblem.BAD_TRANSFER_AMOUNT

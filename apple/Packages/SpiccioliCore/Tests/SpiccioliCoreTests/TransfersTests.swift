@@ -327,3 +327,135 @@ struct DerivedIDTests {
         #expect(bytes.8 >> 6 == 0b10)
     }
 }
+
+/// A 100 $ withdrawal abroad from the euro account, −92,30 €, all of it to the dollar cash.
+/// `original`: what the bank says came out of the ATM.
+func abroad(original: Money? = usd("-100.00"), arrived: Decimal? = nil) -> MovementBlock {
+    MovementBlock(
+        movement: Movement(
+            id: UUID.v7(), accountID: bankAccount.id, sourceRecordID: UUID(), date: day(21),
+            bookingDate: day(21), amount: eur("-92.30"), originalAmount: original,
+            baseAmount: eur("-92.30"), counterparty: "ATM NEW YORK", description: "",
+            title: nil, status: .booked, origin: .source, review: .new, mergedInto: nil,
+            transferWith: nil, createdAt: Date(timeIntervalSince1970: 0)),
+        splits: [
+            Split(
+                id: UUID(), amount: eur("-92.30"), kind: .transfer, classifiedBy: .user,
+                transferAccountID: dollarCash.id, transferAmount: arrived)
+        ], splitsVersion: 1)
+}
+
+@Suite("Transfers between two currencies")
+struct TransfersBetweenCurrenciesTests {
+    let accounts = [bankAccount, dollarCash]
+
+    @Test func theHalfIsWhatArrivedWorthWhatLeft() throws {
+        let atm = abroad(arrived: 100)
+
+        let half = try #require(Transfers.halves(for: [atm], accounts: accounts).values.first)
+
+        #expect(half.movement.accountID == dollarCash.id)
+        #expect(half.movement.amount == usd("100.00"))
+        #expect(half.movement.baseAmount == eur("92.30"))  // not the ECB's: what it cost
+        #expect(half.splits.map(\.amount) == [usd("100.00")])
+        #expect(half.splits.map(\.transferAccountID) == [bankAccount.id])
+    }
+
+    @Test func untilISayWhatArrivedTheCashDoesNotMove() {
+        #expect(Transfers.halves(for: [abroad()], accounts: accounts).isEmpty)
+    }
+
+    @Test func whatArrivedWithTheWrongSignGeneratesNothing() {
+        for arrived: Decimal in [-100, 0] {
+            #expect(
+                Transfers.halves(for: [abroad(arrived: arrived)], accounts: accounts).isEmpty)
+        }
+    }
+
+    @Test func inTheSameCurrencyTheHalfIsTheOppositeAmount() throws {
+        var atm = abroad(arrived: 100)
+        atm.splits[0].transferAccountID = cashAccount.id
+
+        let half = try #require(
+            Transfers.halves(for: [atm], accounts: [bankAccount, cashAccount]).values.first)
+
+        #expect(half.movement.amount == eur("92.30"))
+    }
+
+    @Test func theHalfFollowsTheValueWhenTheBankChangesIt() throws {
+        let atm = abroad(arrived: 100)
+        let half = try #require(Transfers.halves(for: [atm], accounts: accounts).values.first)
+        let m = atm.movement
+        var settled = atm  // the bank settles it at another value, same amount in dollars
+        settled.movement = Movement(
+            id: m.id, accountID: m.accountID, sourceRecordID: m.sourceRecordID, date: m.date,
+            bookingDate: m.bookingDate, amount: m.amount, originalAmount: m.originalAmount,
+            baseAmount: eur("-93.00"), counterparty: m.counterparty, description: m.description,
+            title: nil, status: .booked, origin: .source, review: .new, mergedInto: nil,
+            transferWith: nil, createdAt: m.createdAt)
+
+        let changed = upserts(
+            Transfers.mutations(for: [settled, half], accounts: accounts, newID: UUID.init))
+
+        #expect(changed.map(\.movement.baseAmount) == [eur("93.00")])
+    }
+
+    @Test func onlyAManualAccountInAnotherCurrencyAsksWhatArrived() {
+        let movement = abroad().movement
+
+        #expect(Transfers.asksWhatArrived(on: dollarCash, from: movement))
+        #expect(!Transfers.asksWhatArrived(on: cashAccount, from: movement))
+        #expect(!Transfers.asksWhatArrived(on: dollarPocket, from: movement))  // its half says it
+    }
+
+    @Test func theBankSuggestsWhatArrived() {
+        #expect(Transfers.suggestedAmount(for: abroad(), to: dollarCash) == usd("100.00"))
+    }
+
+    @Test func nothingIsSuggestedWithoutTheReceiptsAmount() {
+        #expect(Transfers.suggestedAmount(for: abroad(original: nil), to: dollarCash) == nil)
+    }
+
+    @Test func nothingIsSuggestedInTheMovementsCurrency() {
+        #expect(Transfers.suggestedAmount(for: abroad(), to: cashAccount) == nil)
+    }
+
+    @Test func nothingIsSuggestedForSeveralSplits() {
+        var atm = abroad()  // 90 € to the cash and 2,30 € of fee: how much of the 100 $?
+        atm.splits = [
+            Split(
+                id: UUID(), amount: eur("-90.00"), kind: .transfer, classifiedBy: .user,
+                transferAccountID: dollarCash.id),
+            Split(id: UUID(), amount: eur("-2.30"), kind: .expense, classifiedBy: .user),
+        ]
+
+        #expect(Transfers.suggestedAmount(for: atm, to: dollarCash) == nil)
+    }
+
+    @Test func aTransferRuleWritesInWhatArrived() throws {
+        var atm = abroad()
+        atm.splits[0].kind = nil
+        atm.splits[0].classifiedBy = .auto
+        atm.splits[0].transferAccountID = nil
+        let rule = Rule(
+            id: UUID(), position: 0, text: "ATM", kind: .transfer,
+            transferAccountID: dollarCash.id)
+        let engine = RuleEngine(rules: [rule], categories: [])
+
+        let mutations = engine.mutations(for: [atm], accounts: accounts, newID: UUID.init)
+
+        guard case .replaceSplits(_, _, _, let splits) = try #require(mutations.first) else {
+            Issue.record("expected the splits")
+            return
+        }
+        #expect(splits.map(\.transferAmount) == [100])
+    }
+
+    @Test func notATransferAnyMoreForgetsWhatArrived() throws {
+        let atm = abroad(arrived: 100)
+
+        let splits = try atm.classified(as: .expense, category: nil)
+
+        #expect(splits.map(\.transferAmount) == [nil])
+    }
+}

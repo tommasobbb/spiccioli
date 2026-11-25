@@ -7,6 +7,9 @@ import Foundation
 // A wallet the bank feeds (PayPal) gets generated halves too, for money going to it only: PayPal
 // never reports the top-up of a payment made with a card (case 3), so the card's 30 € appear on
 // PayPal, next to the shop's −30 €.
+// Toward a manual account in another currency (the dollar cash after a withdrawal abroad) the
+// half is what the split says arrived (`transferAmount`, 100 USD for −92,30 €), worth what left
+// the bank: the exchange cost what it cost, not the ECB's rate.
 //
 // Generating is declarative: from the splits, `Transfers` works out which halves should exist
 // and compares them with the generated ones there are. Every device gets the same answer, so it
@@ -36,15 +39,16 @@ extension Movement {
 }
 
 public enum Transfers {
-    /// The generated half of `split` (a transfer of `block`) on `account`: the opposite amount,
-    /// the same payment day, booked at once (cash is in my hand), seen, and a transfer back.
-    /// Its ids come from the split's, so every device generates the same half.
+    /// The generated half of `split` (a transfer of `block`) on `account`: the opposite amount
+    /// (in another currency: what arrived), the same payment day, booked at once (cash is in my
+    /// hand), seen, and a transfer back. Its ids come from the split's, so every device
+    /// generates the same half.
     public static func half(of block: MovementBlock, split: Split, on account: Account)
         -> MovementBlock
     {
         let id = halfID(of: split)
         let source = block.movement
-        let amount = -split.amount
+        let amount = arrived(split, on: account) ?? -split.amount
         // The opposite of the split's share of the source's value, rounded as the server does:
         // the transfer adds up to zero in the base currency too.
         let share = -Advances.baseAmount(of: split, in: source)
@@ -94,18 +98,49 @@ public enum Transfers {
         return halves
     }
 
-    /// On a manual account: a split in its currency. On a fed wallet: only money leaving toward
+    /// On a manual account: a split in its currency, or one that says what arrived in the
+    /// account's (`arrived`). On a fed wallet: only money leaving toward
     /// it, in the base currency (a wallet has no currency of its own, PayPal's is `XXX`), and only
     /// while the movement is not linked to a half a source sent: a top-up from the bank arrives
     /// on both sides, and is linked by the transfer suggestion.
     private static func generates(_ split: Split, of block: MovementBlock, on account: Account)
         -> Bool
     {
-        guard account.isFedWallet else { return account.currency == split.amount.currency }
+        guard account.isFedWallet else {
+            return account.currency == split.amount.currency || arrived(split, on: account) != nil
+        }
         let linked = block.movement.transferWith
         return split.amount.isNegative
             && split.amount.currency == block.movement.baseAmount.currency
             && (linked == nil || linked == halfID(of: split))
+    }
+
+    /// What `split` says arrived on `account`, in the account's currency when it is another one,
+    /// with the opposite sign; nil when it says nothing that makes sense.
+    public static func arrived(_ split: Split, on account: Account) -> Money? {
+        guard let amount = split.transferAmount, amount != 0,
+            (amount < 0) != split.amount.isNegative,
+            account.currency != split.amount.currency,
+            let arrived = try? Money(amount, currency: account.currency)
+        else { return nil }
+        return arrived
+    }
+
+    /// Whether a transfer of `movement` to `account` needs to say what arrived: a manual
+    /// account in another currency (no source tells it, and the amount is not the opposite).
+    public static func asksWhatArrived(on account: Account, from movement: Movement) -> Bool {
+        account.isManual && account.currency != movement.amount.currency
+    }
+
+    /// What probably arrived on `account` from `block`, when the bank says it: a block of one
+    /// split whose original amount (on the receipt) is in the account's currency, opposite.
+    /// The split editor and the rules write it in; I can always change it. Nil when the account
+    /// is in the movement's currency (the half is the opposite amount) or the bank did not say.
+    public static func suggestedAmount(for block: MovementBlock, to account: Account) -> Money? {
+        guard account.currency != block.movement.amount.currency, block.splits.count == 1,
+            let original = block.movement.originalAmount, original.currency == account.currency
+        else { return nil }
+        return -original
     }
 
     /// The edits that make the generated halves in `blocks` match the transfer splits: new
@@ -144,11 +179,13 @@ public enum Transfers {
 }
 
 extension MovementBlock {
-    /// Same facts and splits as `other`; title, review and versions do not count.
+    /// Same facts, value and splits as `other`; title, review and versions do not count. The
+    /// value follows the source's: the bank may settle it at another amount.
     fileprivate func isSameHalf(as other: MovementBlock) -> Bool {
         let (a, b) = (movement, other.movement)
         return (a.accountID, a.date, a.bookingDate, a.amount, a.counterparty, a.description)
             == (b.accountID, b.date, b.bookingDate, b.amount, b.counterparty, b.description)
+            && a.baseAmount == b.baseAmount
             && a.transferWith == b.transferWith && splits == other.splits
     }
 }

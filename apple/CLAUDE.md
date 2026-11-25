@@ -31,6 +31,10 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Funding (case 3, PayPal paid by card): two equal outflows, card + bank-fed
                           wallet; yes = the card's row a transfer to the wallet, whose half Transfers
                           generates (wallets get halves only for money going to them, in euro).
+                          A transfer to a manual account in another currency says what arrived
+                          (`Split.transferAmount`, in that account's currency): no half without it;
+                          `Transfers.suggestedAmount` reads it from the bank's original amount.
+                          Two bank halves in two currencies are suggested within 3% of base value.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,

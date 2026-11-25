@@ -539,6 +539,8 @@ enum Outbox {
         var personID: UUID?
         // Optional: rows queued before events decode without them.
         var eventID: UUID?
+        // Optional: rows queued before transfers between currencies decode without it.
+        var transferAmount: String?
 
         init(_ split: Split) {
             id = split.id
@@ -552,6 +554,7 @@ enum Outbox {
             allocations = split.allocations.map(AllocationPayload.init)
             personID = split.personID
             eventID = split.eventID
+            transferAmount = split.transferAmount.map(text)
         }
 
         func split() throws -> Split {
@@ -560,7 +563,8 @@ enum Outbox {
                 classifiedBy: try parse(classifiedBy), categoryID: categoryID,
                 transferAccountID: transferAccountID, advance: try advance?.advance(),
                 allocations: try (allocations ?? []).map { try $0.allocation() },
-                personID: personID, eventID: eventID)
+                personID: personID, eventID: eventID,
+                transferAmount: try transferAmount.map { try required(decimal($0)) })
         }
     }
 

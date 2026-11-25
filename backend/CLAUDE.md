@@ -26,7 +26,9 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             suggestions (my "no"s, kept and synced: merge, refund, transfer, event = a movement
             and an event, funding = a card payment and the PayPal one it paid; linking two
             transfer halves). A generated half goes to a manual account or a bank-fed wallet
-            (PayPal: in the base currency, its own is `XXX`),
+            (PayPal: in the base currency, its own is `XXX`; a manual account in another currency:
+            the split's `transfer_amount`), halves (the base value of a half: linked between two
+            currencies, the receiving one mirrors what left, at link, unlink and bank changes),
             rates (refresh_rates: only the days not stored yet; rates_for: one query per import),
             categories (seeds the default set, idempotent by key), imports (a Satispay file → the
             server-made `satispay` + `satispay_meal_vouchers` accounts, via ingest),

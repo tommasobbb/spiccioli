@@ -1470,6 +1470,7 @@
           "transfer_account_not_a_transfer",
           "transfer_to_same_account",
           "more_than_one_transfer_account",
+          "bad_transfer_amount",
           "advance_not_on_expense",
           "bad_advance",
           "bad_debtors",
@@ -1643,6 +1644,14 @@
             "type": "string",
             "format": "uuid",
             "title": "Transfer Account Id"
+          },
+          "transfer_amount": {
+            "type": "string",
+            "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+            "examples": [
+              "-32.10"
+            ],
+            "title": "Transfer Amount"
           },
           "advance": {
             "$ref": "#/components/schemas/AdvanceIn"
@@ -2441,6 +2450,11 @@
             "format": "uuid",
             "title": "Transfer Account Id",
             "description": "Only for a transfer: the other account."
+          },
+          "transfer_amount": {
+            "type": "string",
+            "title": "Transfer Amount",
+            "description": "Only for a transfer to a manual account in another currency: what arrived there, in its currency, with the opposite sign."
           },
           "advance": {
             "$ref": "#/components/schemas/SyncedAdvance",

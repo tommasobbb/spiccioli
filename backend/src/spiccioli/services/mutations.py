@@ -44,6 +44,9 @@ class SplitDraft:
     allocations: tuple[Allocation, ...] = ()  # only on a refund: the expenses it pays back
     person_id: UUID | None = None  # only on a refund: who sent it
     event_id: UUID | None = None  # only on an expense or a refund: the trip it belongs to
+    # Only on a transfer to a manual account in another currency: what arrived there, in its
+    # currency, opposite sign (-92.30 € out, 100 USD in). The generated half takes it.
+    transfer_amount: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,6 +305,7 @@ class Rejection(StrEnum):
     TRANSFER_ACCOUNT_NOT_A_TRANSFER = "transfer_account_not_a_transfer"
     TRANSFER_TO_SAME_ACCOUNT = "transfer_to_same_account"
     MORE_THAN_ONE_TRANSFER_ACCOUNT = "more_than_one_transfer_account"
+    BAD_TRANSFER_AMOUNT = "bad_transfer_amount"
     # From domain/advances.AdvanceProblem, same values.
     ADVANCE_NOT_ON_EXPENSE = "advance_not_on_expense"
     BAD_ADVANCE = "bad_advance"

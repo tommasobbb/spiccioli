@@ -2,7 +2,7 @@
 name: Spiccioli
 
 options:
-  bundleIdPrefix: dev.spiccioli # placeholder until the Apple Developer account exists
+  bundleIdPrefix: dev.spiccioli # personal team, no paid account (decision 2026-11-22)
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"

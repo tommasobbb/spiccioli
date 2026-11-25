@@ -283,6 +283,10 @@ class Split(SyncedMixin, Base):
             "event_id IS NULL OR kind IN ('expense', 'refund')",
             name="event_only_on_expense_or_refund",
         ),
+        CheckConstraint(
+            "transfer_amount IS NULL OR (kind = 'transfer' AND transfer_account_id IS NOT NULL)",
+            name="transfer_amount_only_on_transfer",
+        ),
     )
 
     movement_id: Mapped[UUID] = mapped_column(ForeignKey("movements.id"), index=True)
@@ -295,6 +299,8 @@ class Split(SyncedMixin, Base):
     category_id: Mapped[UUID | None] = mapped_column(ForeignKey("categories.id"), index=True)
     # A transfer's other account. Toward a manual account the Core generates the other half.
     transfer_account_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"))
+    # What arrived there, in that manual account's currency when it differs (opposite sign).
+    transfer_amount: Mapped[Decimal | None] = mapped_column(AMOUNT)
     advance_mode: Mapped[AdvanceMode | None] = mapped_column(
         enum_column(AdvanceMode, "advance_mode")
     )

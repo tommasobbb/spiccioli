@@ -1074,6 +1074,7 @@ extension Components {
             case transferAccountNotATransfer = "transfer_account_not_a_transfer"
             case transferToSameAccount = "transfer_to_same_account"
             case moreThanOneTransferAccount = "more_than_one_transfer_account"
+            case badTransferAmount = "bad_transfer_amount"
             case advanceNotOnExpense = "advance_not_on_expense"
             case badAdvance = "bad_advance"
             case badDebtors = "bad_debtors"
@@ -1246,6 +1247,8 @@ extension Components {
             internal var categoryId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SplitIn/transfer_account_id`.
             internal var transferAccountId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SplitIn/transfer_amount`.
+            internal var transferAmount: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SplitIn/advance`.
             internal var advance: Components.Schemas.AdvanceIn?
             /// - Remark: Generated from `#/components/schemas/SplitIn/allocations`.
@@ -1263,6 +1266,7 @@ extension Components {
             ///   - classifiedBy:
             ///   - categoryId:
             ///   - transferAccountId:
+            ///   - transferAmount:
             ///   - advance:
             ///   - allocations:
             ///   - personId:
@@ -1274,6 +1278,7 @@ extension Components {
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
+                transferAmount: Swift.String? = nil,
                 advance: Components.Schemas.AdvanceIn? = nil,
                 allocations: [Components.Schemas.AllocationIn]? = nil,
                 personId: Swift.String? = nil,
@@ -1285,6 +1290,7 @@ extension Components {
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
+                self.transferAmount = transferAmount
                 self.advance = advance
                 self.allocations = allocations
                 self.personId = personId
@@ -1297,6 +1303,7 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+                case transferAmount = "transfer_amount"
                 case advance
                 case allocations
                 case personId = "person_id"
@@ -2236,6 +2243,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/transfer_account_id`.
             internal var transferAccountId: Swift.String?
+            /// Only for a transfer to a manual account in another currency: what arrived there, in its currency, with the opposite sign.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedSplit/transfer_amount`.
+            internal var transferAmount: Swift.String?
             /// Only on an expense I paid for others too.
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedSplit/advance`.
@@ -2262,6 +2273,7 @@ extension Components {
             ///   - classifiedBy:
             ///   - categoryId:
             ///   - transferAccountId: Only for a transfer: the other account.
+            ///   - transferAmount: Only for a transfer to a manual account in another currency: what arrived there, in its currency, with the opposite sign.
             ///   - advance: Only on an expense I paid for others too.
             ///   - personId: Only on a refund: who sent it.
             ///   - eventId: Only on an expense or a refund: its event.
@@ -2274,6 +2286,7 @@ extension Components {
                 classifiedBy: Components.Schemas.ClassifiedBy,
                 categoryId: Swift.String? = nil,
                 transferAccountId: Swift.String? = nil,
+                transferAmount: Swift.String? = nil,
                 advance: Components.Schemas.SyncedAdvance? = nil,
                 personId: Swift.String? = nil,
                 eventId: Swift.String? = nil,
@@ -2286,6 +2299,7 @@ extension Components {
                 self.classifiedBy = classifiedBy
                 self.categoryId = categoryId
                 self.transferAccountId = transferAccountId
+                self.transferAmount = transferAmount
                 self.advance = advance
                 self.personId = personId
                 self.eventId = eventId
@@ -2299,6 +2313,7 @@ extension Components {
                 case classifiedBy = "classified_by"
                 case categoryId = "category_id"
                 case transferAccountId = "transfer_account_id"
+                case transferAmount = "transfer_amount"
                 case advance
                 case personId = "person_id"
                 case eventId = "event_id"
