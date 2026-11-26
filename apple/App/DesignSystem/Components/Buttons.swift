@@ -1,0 +1,100 @@
+import SwiftUI
+
+/// The two heights of the app's buttons.
+enum ButtonSize {
+    /// 50 pt: a screen's main action.
+    case regular
+    /// 38 pt: inside cards ("Sì" / "No").
+    case small
+
+    var height: CGFloat { self == .regular ? 50 : 38 }
+    var font: Font { AppFont.display(self == .regular ? 16 : 14, relativeTo: .headline) }
+    var padding: CGFloat { self == .regular ? 20 : 14 }
+}
+
+/// Cobalt capsule with white text: the action that moves forward ("Sì", "Salva", "Inizia").
+struct PrimaryButtonStyle: ButtonStyle {
+    var size = ButtonSize.regular
+    var fullWidth = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .capsuleButton(size: size, fullWidth: fullWidth)
+            .foregroundStyle(Palette.onAccent)
+            .background(Palette.accent, in: .capsule)
+            .shadow(
+                color: Palette.accent.opacity(size == .regular && isEnabled ? 0.45 : 0),
+                radius: 9, y: 8
+            )
+            .pressable(configuration.isPressed, enabled: isEnabled)
+    }
+}
+
+/// Faint grey capsule with ink text: the quiet alternative ("No", "Annulla").
+struct GhostButtonStyle: ButtonStyle {
+    var size = ButtonSize.regular
+    var fullWidth = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .capsuleButton(size: size, fullWidth: fullWidth)
+            .foregroundStyle(Palette.ink)
+            .background(Palette.fill, in: .capsule)
+            .pressable(configuration.isPressed, enabled: isEnabled)
+    }
+}
+
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    /// `.buttonStyle(.primary)`
+    static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
+
+    static func primary(_ size: ButtonSize, fullWidth: Bool = false) -> PrimaryButtonStyle {
+        PrimaryButtonStyle(size: size, fullWidth: fullWidth)
+    }
+}
+
+extension ButtonStyle where Self == GhostButtonStyle {
+    /// `.buttonStyle(.ghost)`
+    static var ghost: GhostButtonStyle { GhostButtonStyle() }
+
+    static func ghost(_ size: ButtonSize, fullWidth: Bool = false) -> GhostButtonStyle {
+        GhostButtonStyle(size: size, fullWidth: fullWidth)
+    }
+}
+
+/// The + in the middle of the tab bar: a cobalt circle with the neo-brutal accent.
+struct PlusButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(Palette.onAccent)
+                .frame(width: 60, height: 60)
+                .background(Palette.accent, in: .circle)
+                .pop(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Aggiungi spesa")
+    }
+}
+
+extension View {
+    fileprivate func capsuleButton(size: ButtonSize, fullWidth: Bool) -> some View {
+        font(size.font)
+            .lineLimit(1)
+            .padding(.horizontal, size.padding)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .frame(height: size.height)
+            .contentShape(.capsule)
+    }
+
+    fileprivate func pressable(_ pressed: Bool, enabled: Bool) -> some View {
+        scaleEffect(pressed ? 0.97 : 1)
+            .opacity(enabled ? 1 : 0.4)
+            .animation(.snappy(duration: 0.12), value: pressed)
+    }
+}

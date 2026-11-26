@@ -186,12 +186,3 @@ struct SpendingChart: View {
         .frame(height: CGFloat(totals.count) * 28 + 8)
     }
 }
-
-/// An amount in its currency, with digits that line up.
-struct MoneyText: View {
-    let money: Money
-
-    var body: some View {
-        Text(money.amount, format: .currency(code: money.currency)).monospacedDigit()
-    }
-}
