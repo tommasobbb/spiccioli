@@ -4,6 +4,7 @@ import SwiftUI
 /// One movement in a list: title, what it is, amount (and under it, in small, the shop's amount
 /// or the value in euro when the money moved in another currency). In the Inbox it also says the day (the
 /// list is not grouped by day there) and "Da classificare" when nothing says what it is yet.
+/// Design system: category badge, a tangerine dot while not seen, amount in the flow tone.
 struct MovementRow: View {
     let block: MovementBlock
     let categories: CategoriesModel
@@ -29,28 +30,36 @@ struct MovementRow: View {
         ].compactMap { $0 }
     }
 
+    private var isTransfer: Bool {
+        block.splits.count == 1 && block.splits.first?.kind == .transfer
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(spacing: Spacing.medium) {
+            CategoryBadge(look: categories.look(of: block.splits))
             VStack(alignment: .leading, spacing: 2) {
-                Text(movement.displayTitle)
-                    .lineLimit(1)
-                    .fontWeight(movement.review == .seen ? .regular : .semibold)
+                HStack(spacing: 5) {
+                    if movement.review != .seen { AttentionDot() }
+                    Text(movement.displayTitle).typeStyle(.strong).lineLimit(1)
+                }
                 if !notes.isEmpty {
-                    Text(notes.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    Text(notes.joined(separator: " · ")).typeStyle(.caption).lineLimit(1)
                 }
             }
-            Spacer()
+            Spacer(minLength: Spacing.small)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(movement.amount.amount, format: .currency(code: movement.amount.currency))
-                    .monospacedDigit()
-                    .foregroundStyle(movement.amount.isNegative ? Color.primary : Color.green)
+                // A transfer is neither spent nor earned: muted, no lime.
+                MoneyText(money: movement.amount, tone: isTransfer ? .plain : .flow)
+                    .font(AppFont.text(15, weight: isTransfer ? .bold : .regular))
+                    .foregroundStyle(isTransfer ? Palette.muted : Palette.ink)
                 ForEach(movement.otherAmounts, id: \.currency) { other in
-                    MoneyText(money: other).font(.caption).foregroundStyle(.secondary)
+                    MoneyText(money: other).typeStyle(.caption)
                 }
                 if movement.isAwaitingRate {
-                    Text("controvalore in arrivo").font(.caption).foregroundStyle(.secondary)
+                    Text("controvalore in arrivo").typeStyle(.caption)
                 }
             }
         }
+        .padding(.vertical, 5)
     }
 }
