@@ -31,5 +31,14 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<!-- The design system's fonts (App/Resources/Fonts, copied flat into the bundle; OFL). iOS
+	     reads the list, macOS every font in the Resources folder. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>BricolageGrotesque.ttf</string>
+		<string>DMSans.ttf</string>
+	</array>
+	<key>ATSApplicationFontsPath</key>
+	<string>.</string>
 </dict>
 </plist>

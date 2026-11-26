@@ -71,8 +71,17 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is
                           Application Support/Spiccioli/store.sqlite.
-                          Current screens are development UI (system components only): the real
-                          design comes later, so keep logic in the models and packages, not in views.
+                          App/DesignSystem ("B rivista"): Palette (colours by role: accent cobalt,
+                          attention tangerine, positive lime, category pastels only in badges and
+                          charts), Radius/Spacing/shadows, Typography (Bricolage Grotesque + DM Sans,
+                          App/Resources/Fonts, listed in Info.plist), components (card, buttons,
+                          Chip, Pill, CategoryBadge, MoneyText `.plain`/`.flow`, HeroAmount,
+                          PillSegmented, MovementRowContent), the mascot Spicciolo. DesignGallery
+                          (Debug only, from sign-in and Conti) shows them all. Screens use these,
+                          never raw colours or fonts. Category looks (pastel + symbol by default
+                          key): App/Categories/CategoryLooks.swift.
+                          Most screens are still development UI (system components): they are
+                          restyled one by one; keep logic in the models and packages, not in views.
 project.yml               XcodeGen spec. Edit this, never the generated .xcodeproj (gitignored).
 .swift-format             formatting rules (4 spaces, 100 columns).
 ```
