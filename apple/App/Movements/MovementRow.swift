@@ -4,7 +4,7 @@ import SwiftUI
 /// One movement in a list: title, what it is, amount (and under it, in small, the shop's amount
 /// or the value in euro when the money moved in another currency). In the Inbox it also says the day (the
 /// list is not grouped by day there) and "Da classificare" when nothing says what it is yet.
-/// Design system: category badge, a tangerine dot while not seen, amount in the flow tone.
+/// It reads the models; MovementRowContent draws it.
 struct MovementRow: View {
     let block: MovementBlock
     let categories: CategoriesModel
@@ -35,31 +35,14 @@ struct MovementRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Spacing.medium) {
-            CategoryBadge(look: categories.look(of: block.splits))
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    if movement.review != .seen { AttentionDot() }
-                    Text(movement.displayTitle).typeStyle(.strong).lineLimit(1)
-                }
-                if !notes.isEmpty {
-                    Text(notes.joined(separator: " · ")).typeStyle(.caption).lineLimit(1)
-                }
-            }
-            Spacer(minLength: Spacing.small)
-            VStack(alignment: .trailing, spacing: 2) {
-                // A transfer is neither spent nor earned: muted, no lime.
-                MoneyText(money: movement.amount, tone: isTransfer ? .plain : .flow)
-                    .font(AppFont.text(15, weight: isTransfer ? .bold : .regular))
-                    .foregroundStyle(isTransfer ? Palette.muted : Palette.ink)
-                ForEach(movement.otherAmounts, id: \.currency) { other in
-                    MoneyText(money: other).typeStyle(.caption)
-                }
-                if movement.isAwaitingRate {
-                    Text("controvalore in arrivo").typeStyle(.caption)
-                }
-            }
-        }
-        .padding(.vertical, 5)
+        MovementRowContent(
+            look: categories.look(of: block.splits),
+            title: movement.displayTitle,
+            notes: notes.joined(separator: " · "),
+            amount: movement.amount,
+            otherAmounts: movement.otherAmounts,
+            isAwaitingRate: movement.isAwaitingRate,
+            isUnseen: movement.review != .seen,
+            isTransfer: isTransfer)
     }
 }

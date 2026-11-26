@@ -1,0 +1,272 @@
+#if DEBUG
+    import SpiccioliCore
+    import SwiftUI
+
+    /// Every piece of the design system on one screen, to see them together (Debug builds only:
+    /// from the sign-in screen and from Conti).
+    struct DesignGallery: View {
+        @State private var toggleOn = true
+        @State private var toggleOff = false
+        @State private var direction = "Uscita"
+        @State private var filter = "Tutti"
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.large) {
+                    header
+                    colours
+                    typography
+                    buttons
+                    labels
+                    controls
+                    cards
+                    movements
+                    badges
+                    mascot
+                }
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.regular)
+            }
+            .background(Palette.background)
+            .navigationTitle("Design system")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+
+        private var header: some View {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
+                    Text("B rivista · bianco freddo").typeStyle(.label)
+                    Text("Spiccioli").typeStyle(.title)
+                }
+                Spacer()
+                Spicciolo(mood: .wink, size: 64)
+            }
+        }
+
+        // MARK: Tokens
+
+        private var colours: some View {
+            section("Colori") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Spacing.small)]) {
+                    swatch("accent", "il blu dell'app", Palette.accent)
+                    swatch("attention", "guarda qui", Palette.attention)
+                    swatch("positive", "entrate, fatto", Palette.positive)
+                    swatch("ink", "testo", Palette.ink)
+                    swatch("muted", "testo secondario", Palette.muted)
+                    swatch("surface", "card", Palette.surface)
+                }
+                HStack(spacing: 6) {
+                    ForEach(CategoryPastel.allCases, id: \.self) { pastel in
+                        Circle().fill(pastel.color).frame(width: 26, height: 26)
+                    }
+                    Text("categorie").typeStyle(.caption)
+                }
+            }
+        }
+
+        private func swatch(_ name: String, _ role: String, _ color: Color) -> some View {
+            VStack(alignment: .leading, spacing: 2) {
+                RoundedRectangle(cornerRadius: 10).fill(color).frame(height: 40)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline))
+                Text(name).typeStyle(.strong)
+                Text(role).typeStyle(.caption)
+            }
+            .card(padding: Spacing.small)
+        }
+
+        private var typography: some View {
+            section("Tipografia") {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    HeroAmount(money: eur("1284.50"))
+                    Text("Movimenti").typeStyle(.title)
+                    Text("Dove sono andati").typeStyle(.section)
+                    Text("Stesso pagamento?").typeStyle(.cardTitle)
+                    Text("Banca, Satispay e contanti si raccolgono da soli.").typeStyle(.body)
+                    Text("Ieri · mar 25 nov").typeStyle(.label)
+                    VStack(alignment: .trailing, spacing: Spacing.tight) {
+                        MoneyText(money: eur("-68.40"), tone: .flow)
+                        MoneyText(money: eur("-119.90"), tone: .flow)
+                        MoneyText(money: eur("2150.00"), tone: .flow)
+                        MoneyText(money: eur("312.07")).foregroundStyle(Palette.muted)
+                    }
+                    .font(AppFont.text(15))
+                }
+                .card()
+            }
+        }
+
+        // MARK: Components
+
+        private var buttons: some View {
+            section("Bottoni") {
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    Button("Azione principale") {}.buttonStyle(.primary(.regular, fullWidth: true))
+                    Button("Secondaria") {}.buttonStyle(.ghost(.regular, fullWidth: true))
+                    HStack(spacing: Spacing.small) {
+                        Button("Sì, uniscili", systemImage: "checkmark") {}
+                            .buttonStyle(.primary(.small))
+                        Button("No") {}.buttonStyle(.ghost(.small))
+                        Button("Spento") {}.buttonStyle(.primary(.small)).disabled(true)
+                    }
+                    HStack {
+                        Text("Il + ha l'accento pop").typeStyle(.caption)
+                        Spacer()
+                        PlusButton {}
+                    }
+                    .padding(.trailing, 4)
+                }
+            }
+        }
+
+        private var labels: some View {
+            section("Chip e stati") {
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    HStack(spacing: Spacing.small) {
+                        ForEach(["Tutti", "Fineco"], id: \.self) { name in
+                            Button {
+                                filter = name
+                            } label: {
+                                Chip(title: name, style: filter == name ? .selected : .normal)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Chip(title: "Spesa", systemImage: "cart", style: .soft)
+                        Chip(title: "Nuova", systemImage: "plus", style: .dashed)
+                    }
+                    HStack(spacing: Spacing.small) {
+                        Pill(title: "Saldato")
+                        Pill(title: "Da vedere", tone: .attention)
+                        Pill(title: "Chiede", tone: .accent)
+                        Pill(title: "Provvisorio", tone: .plain)
+                    }
+                }
+            }
+        }
+
+        private var controls: some View {
+            section("Interruttori e segmenti") {
+                VStack(spacing: Spacing.medium) {
+                    Toggle("Regola attiva", isOn: $toggleOn)
+                    Toggle("Avvisami", isOn: $toggleOff)
+                    PillSegmented(selection: $direction, options: ["Uscita", "Entrata"]) { $0 }
+                }
+                .typeStyle(.body)
+                .card()
+            }
+        }
+
+        private var cards: some View {
+            section("Card") {
+                VStack(spacing: Spacing.regular) {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        Text("Novembre · speso").font(AppFont.text(13, weight: .bold))
+                            .opacity(0.85)
+                        HeroAmount(money: eur("1284.50"))
+                        Text("212,40 € meno di ottobre").font(AppFont.text(13)).opacity(0.85)
+                    }
+                    .card(.accent, padding: 20)
+                    VStack(alignment: .leading, spacing: Spacing.tight) {
+                        Text("Una card normale").typeStyle(.cardTitle)
+                        Text("Bianca, raggio 22, ombra morbida blu, nessun bordo.")
+                            .typeStyle(.caption)
+                    }
+                    .card()
+                    HStack(alignment: .top, spacing: Spacing.medium) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.attention)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Il permesso di Fineco scade tra 5 giorni").typeStyle(.strong)
+                            Text("Rinnovalo per continuare a ricevere i movimenti.")
+                                .typeStyle(.caption)
+                        }
+                    }
+                    .card(.attention)
+                    HStack(spacing: Spacing.medium) {
+                        VStack(alignment: .leading, spacing: Spacing.tight) {
+                            Pill(title: "Domenica", tone: .attention)
+                            Text("Chiudi la settimana").typeStyle(.cardTitle)
+                            Text("5 passi brevi, 3 minuti").typeStyle(.caption)
+                        }
+                        Spacer()
+                        Spicciolo(mood: .wink, size: 56)
+                    }
+                    .card(pop: true)
+                }
+            }
+        }
+
+        private var movements: some View {
+            section("Righe movimento") {
+                VStack(spacing: 0) {
+                    MovementRowContent(
+                        look: CategoriesModel.defaultLooks["groceries"]!, title: "Esselunga",
+                        notes: "Fineco · da vedere", amount: eur("-68.40"), isUnseen: true)
+                    Divider().overlay(Palette.hairline)
+                    MovementRowContent(
+                        look: CategoriesModel.defaultLooks["eating_out"]!, title: "Pret A Manger",
+                        notes: "Revolut · Londra", amount: eur("-9.78"),
+                        otherAmounts: [try! Money(parsing: "-8.45", currency: "GBP")])
+                    Divider().overlay(Palette.hairline)
+                    MovementRowContent(
+                        look: CategoriesModel.defaultLooks["salary"]!, title: "Stipendio",
+                        notes: "Fineco · Acme srl", amount: eur("2150.00"))
+                    Divider().overlay(Palette.hairline)
+                    MovementRowContent(
+                        look: .transfer, title: "Fineco → Revolut", notes: "Giroconto",
+                        amount: eur("200.00"), isTransfer: true)
+                }
+                .card(padding: Spacing.regular)
+            }
+        }
+
+        private var badges: some View {
+            section("Icone categoria") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: Spacing.small)]) {
+                    ForEach(CategoriesModel.defaultLooks.keys.sorted(), id: \.self) { key in
+                        CategoryBadge(look: CategoriesModel.defaultLooks[key]!)
+                    }
+                    CategoryBadge(look: .transfer)
+                    CategoryBadge(look: .unclassified)
+                }
+                .card()
+            }
+        }
+
+        private var mascot: some View {
+            section("Lo spicciolo") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Spacing.small)]) {
+                    ForEach(Spicciolo.Mood.allCases, id: \.self) { mood in
+                        VStack(spacing: Spacing.tight) {
+                            Spicciolo(mood: mood, size: 72)
+                            Text(String(describing: mood)).typeStyle(.caption)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .card(padding: Spacing.small)
+                    }
+                }
+            }
+        }
+
+        // MARK: Helpers
+
+        private func section<Content: View>(
+            _ title: String, @ViewBuilder content: () -> Content
+        ) -> some View {
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                Text(title).typeStyle(.section)
+                content()
+            }
+        }
+
+        private func eur(_ amount: String) -> Money {
+            try! Money(parsing: amount, currency: "EUR")
+        }
+    }
+
+    #Preview {
+        NavigationStack { DesignGallery() }
+    }
+#endif

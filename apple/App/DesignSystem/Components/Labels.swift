@@ -24,6 +24,7 @@ struct Chip: View {
         }
         .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
         .lineLimit(1)
+        .fixedSize()  // never truncated: a row of chips scrolls or wraps instead
         .padding(.horizontal, 11)
         .frame(height: 30)
         .foregroundStyle(style == .selected ? Palette.onAccent : Palette.ink)
@@ -63,6 +64,7 @@ struct Pill: View {
         Text(title)
             .font(AppFont.text(12, weight: .bold, relativeTo: .caption))
             .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)

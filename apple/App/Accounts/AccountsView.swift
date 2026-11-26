@@ -33,6 +33,11 @@ struct AccountsView: View {
                         }
                     }
                 }
+                #if DEBUG
+                    Section {
+                        NavigationLink("Design system") { DesignGallery() }
+                    }
+                #endif
                 Section {
                     Button("Esci", role: .destructive) { signingOut = true }
                 }

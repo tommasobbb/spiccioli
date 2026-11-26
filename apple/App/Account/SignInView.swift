@@ -35,6 +35,11 @@ struct SignInView: View {
                     Button("Accedi") { Task { await model.signIn(with: code) } }
                         .disabled(code.isEmpty || model.isChecking)
                 }
+                #if DEBUG
+                    Section {
+                        NavigationLink("Design system") { DesignGallery() }
+                    }
+                #endif
             }
             .navigationTitle("Spiccioli")
         }

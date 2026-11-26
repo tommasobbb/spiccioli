@@ -30,7 +30,7 @@ extension CategoriesModel {
     }
 
     /// Keys as in Localizable.xcstrings ("category.<key>").
-    private static let defaultLooks: [String: CategoryLook] = [
+    static let defaultLooks: [String: CategoryLook] = [
         "groceries": CategoryLook(.lime, "cart"),
         "eating_out": CategoryLook(.peach, "fork.knife"),
         "meal_vouchers": CategoryLook(.peach, "ticket"),
