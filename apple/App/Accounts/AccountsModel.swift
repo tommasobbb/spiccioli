@@ -28,6 +28,16 @@ final class AccountsModel {
     /// Accounts a movement can be typed on now.
     var active: [Account] { accounts.filter { !$0.isArchived } }
 
+    /// "Pagato con" in Spesa rapida: the accounts kept by hand first (they never arrive on their
+    /// own; cash leads), then the bank's. Not cash nobody follows: an expense there would not
+    /// count (the full form still allows it, with a warning).
+    var quickAddAccounts: [Account] {
+        let usable = active.filter { !$0.isUntrackedCash }
+        let manual = usable.filter(\.isManual)
+        let cash = manual.filter { $0.key == "cash" }
+        return cash + manual.filter { $0.key != "cash" } + usable.filter { !$0.isManual }
+    }
+
     /// The accounts whose balance makes "Saldo dei conti": active, without cash nobody follows.
     var counted: [Account] { active.filter { !$0.isUntrackedCash } }
 

@@ -22,6 +22,10 @@ struct SpiccioliApp: App {
     @State private var tab = AppTab.home
     /// The new movement the + is typing.
     @State private var typing: TypedDraft?
+    /// Spesa rapida, the + of the iPhone's tab bar.
+    @State private var quickAdding = false
+    /// What Spesa rapida hands to the full form ("Più dettagli").
+    @State private var moreDetails: TypedDraft?
     /// The bottom safe area of the tabs (the keyboard's height while it is up): where the
     /// floating tab bar goes.
     @State private var safeBottom: CGFloat = 0
@@ -130,7 +134,7 @@ struct SpiccioliApp: App {
                 // Hidden under the keyboard: then the safe area is the keyboard's.
                 if safeBottom < FloatingTabBar.height {
                     FloatingTabBar(selection: $tab, inboxCount: movements.inboxCount) {
-                        typing = .newExpense(accounts: accounts.active)
+                        quickAdding = true
                     }
                     .padding(.horizontal, FloatingTabBar.margin)
                     // Its bottom margin is from the screen's edge, not from the safe area.
@@ -144,6 +148,19 @@ struct SpiccioliApp: App {
             }
             .environment(\.floatingTabBarOverlap, FloatingTabBar.overlap(safeBottom: safeBottom))
         #endif
+        .sheet(
+            isPresented: $quickAdding,
+            onDismiss: {
+                // "Più dettagli": the full form opens once Spesa rapida has gone.
+                typing = moreDetails
+                moreDetails = nil
+            }
+        ) {
+            QuickAddView(movements: movements, accounts: accounts, categories: categories) {
+                moreDetails = $0
+                quickAdding = false
+            }
+        }
         .sheet(item: $typing) { draft in
             NavigationStack {
                 TypedMovementView(
