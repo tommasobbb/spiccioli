@@ -15,6 +15,18 @@ final class BanksModel {
         self.client = client
     }
 
+    /// Connections whose permission is running out or ran out. A pending one has no consent yet.
+    var toRenew: [BankConnection] {
+        connections.filter {
+            $0.status != .pending && ($0.consent == .expiringSoon || $0.consent == .expired)
+        }
+    }
+
+    /// The bank behind an account ("Fineco"), once the connections are loaded.
+    func institution(of connectionID: UUID?) -> String? {
+        connections.first { $0.id == connectionID }?.institution
+    }
+
     func accounts(of connection: BankConnection) -> [RemoteAccount] {
         accounts.filter { $0.connectionID == connection.id }
     }

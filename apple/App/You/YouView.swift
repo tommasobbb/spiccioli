@@ -81,7 +81,8 @@ struct YouView: View {
     @ViewBuilder
     private func destination(_ route: YouRoute) -> some View {
         switch route {
-        case .accounts: AccountsView(model: accounts)
+        case .accounts:
+            AccountsView(model: accounts, banks: banks, movements: movements, imports: imports)
         case .banks: BanksView(model: banks)
         case .categories: CategoriesView(model: categories)
         case .rules: RulesView(model: rules, categories: categories)

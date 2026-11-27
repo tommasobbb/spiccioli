@@ -46,6 +46,13 @@ final class MovementsModel {
     /// The Inbox's movements: not seen yet, the ones to look at again first.
     var inbox: [MovementBlock] { Inbox.movements(in: blocks) }
 
+    /// The latest payment day on these accounts (for Satispay: the last export imported).
+    func lastPaymentDay(on accountIDs: Set<UUID>) -> CalendarDay? {
+        blocks.lazy.map(\.movement)
+            .filter { accountIDs.contains($0.accountID) && $0.mergedInto == nil }
+            .map(\.date).max()
+    }
+
     /// What "Conferma tutti" would confirm: the new ones, not those to look at again.
     var confirmable: [MovementBlock] { Inbox.confirmable(in: blocks) }
 
