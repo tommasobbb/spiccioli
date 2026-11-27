@@ -89,4 +89,21 @@ struct MovementListTests {
         let days = MovementList.days(of: [unclassified], account: nil, search: "")
         #expect(days[0].total == eur("-12.00"))
     }
+
+    @Test func anAccountsRecentMovementsAreItsNewestAndCountAll() {
+        let cash = UUID()
+        let old = block(on: day(10), account: cash)
+        let newer = block(on: day(20), account: cash)
+        let newest = block(on: day(24), account: cash)
+        let recent = MovementList.recent(
+            of: [old, block(on: day(25)), newest, newer], account: cash, limit: 2)
+        #expect(recent.blocks.map(\.id) == [newest.id, newer.id])
+        #expect(recent.count == 3)
+    }
+
+    @Test func anAccountWithoutMovementsHasNoRecentOnes() {
+        let recent = MovementList.recent(of: [block()], account: UUID(), limit: 5)
+        #expect(recent.blocks.isEmpty)
+        #expect(recent.count == 0)
+    }
 }
