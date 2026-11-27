@@ -66,7 +66,13 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           Keychain (DeviceTokenStore); AuthModel signs in, out, and back to the
                           sign-in screen on a 401. Tabs and syncs run only when signed in.
                           App/Imports: Satispay .xlsx from "Apri in…" (onOpenURL, document type in
-                          App/Info.plist) or the file picker in Conti → PendingUploads → server.
+                          App/Info.plist) or the file picker in Tu → PendingUploads → server.
+                          Tabs: Home · Inbox · [+] · Movimenti · Tu (AppTab). On the iPhone the
+                          system tab bar is hidden under FloatingTabBar (each tab's root gets
+                          `.floatingTabBarInset()`); the Mac keeps the system tabs and ⌘N.
+                          Tu (App/You) pushes Conti, Banche, Categorie, Regole, Eventi: values in
+                          one stack are typed (AccountRoute, CategoryRoute, EventRoute), UUID =
+                          a movement.
                           Movements are read from the LocalStore (observed) and edited there, never
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is
@@ -77,7 +83,7 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           App/Resources/Fonts, listed in Info.plist), components (card, buttons,
                           Chip, Pill, CategoryBadge, MoneyText `.plain`/`.flow`, HeroAmount,
                           PillSegmented, MovementRowContent), the mascot Spicciolo. DesignGallery
-                          (Debug only, from sign-in and Conti) shows them all. Screens use these,
+                          (Debug only, from sign-in and Tu) shows them all. Screens use these,
                           never raw colours or fonts. Category looks (pastel + symbol by default
                           key): App/Categories/CategoryLooks.swift.
                           Most screens are still development UI (system components): they are

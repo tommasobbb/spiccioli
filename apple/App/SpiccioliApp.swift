@@ -20,6 +20,11 @@ struct SpiccioliApp: App {
     @State private var weekReview: WeekReviewModel
     @State private var banks: BanksModel
     @State private var tab = AppTab.home
+    /// The new movement the + is typing.
+    @State private var typing: TypedDraft?
+    /// The bottom safe area of the tabs (the keyboard's height while it is up): where the
+    /// floating tab bar goes.
+    @State private var safeBottom: CGFloat = 0
     @State private var auth: AuthModel
     @Environment(\.scenePhase) private var scenePhase
 
@@ -84,7 +89,7 @@ struct SpiccioliApp: App {
     }
 
     /// Shown once signed in: its tasks start the syncs, so nothing runs without a token.
-    /// Home · Inbox · Movimenti · Tu: the rarer screens open from Tu.
+    /// Home · Inbox · [+] · Movimenti · Tu: the system tabs, under the floating bar on the iPhone.
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
@@ -93,11 +98,13 @@ struct SpiccioliApp: App {
                     accounts: accounts, weekReview: weekReview, imports: imports, events: events,
                     showInbox: { tab = .inbox }
                 )
+                .floatingTabBarInset()
             }
             Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
                 InboxView(
                     model: movements, categories: categories, rules: rules, accounts: accounts
                 )
+                .floatingTabBarInset()
             }
             .badge(movements.inboxCount)
             Tab(
@@ -107,12 +114,39 @@ struct SpiccioliApp: App {
                 MovementsView(
                     model: movements, categories: categories, rules: rules, accounts: accounts
                 )
+                .floatingTabBarInset()
             }
             Tab(AppTab.you.title, systemImage: AppTab.you.systemImage, value: .you) {
                 YouView(
                     accounts: accounts, categories: categories, rules: rules, events: events,
                     banks: banks, movements: movements, imports: imports, auth: auth
                 )
+                .floatingTabBarInset()
+            }
+        }
+        #if os(iOS)
+            .overlay(alignment: .bottom) {
+                // Hidden under the keyboard: then the safe area is the keyboard's.
+                if safeBottom < FloatingTabBar.height {
+                    FloatingTabBar(selection: $tab, inboxCount: movements.inboxCount) {
+                        typing = .newExpense(accounts: accounts.active)
+                    }
+                    .padding(.horizontal, FloatingTabBar.margin)
+                    // Its bottom margin is from the screen's edge, not from the safe area.
+                    .offset(y: safeBottom - FloatingTabBar.margin)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: {
+                safeBottom = $0
+            }
+            .environment(\.floatingTabBarOverlap, FloatingTabBar.overlap(safeBottom: safeBottom))
+        #endif
+        .sheet(item: $typing) { draft in
+            NavigationStack {
+                TypedMovementView(
+                    model: movements, accounts: accounts, categories: categories, draft: draft)
             }
         }
         .task { await categories.observe() }

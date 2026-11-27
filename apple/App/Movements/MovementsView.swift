@@ -51,10 +51,13 @@ struct MovementsView: View {
                     Task { await model.refresh() }
                 }
                 .keyboardShortcut("r")
-                Button("Nuovo movimento", systemImage: "plus") {
-                    typing = .newExpense(accounts: accounts.active)
-                }
-                .keyboardShortcut("n")
+                #if os(macOS)
+                    // On the iPhone the + of the tab bar does it.
+                    Button("Nuovo movimento", systemImage: "plus") {
+                        typing = .newExpense(accounts: accounts.active)
+                    }
+                    .keyboardShortcut("n")
+                #endif
             }
             .sheet(item: $typing) { draft in
                 NavigationStack {
