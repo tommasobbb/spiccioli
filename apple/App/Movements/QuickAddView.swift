@@ -135,7 +135,13 @@ struct QuickAddView: View {
         let recent = RecentCategories.suggested(
             categoryKind, blocks: movements.blocks, tree: categories.tree)
         let chosen = categories.category(id: draft.categoryID)
-        let shown = (chosen.map { [$0] } ?? []) + recent.filter { $0.id != chosen?.id }
+        // A chip I tap stays where it is; one picked from "Altro…" comes first.
+        let shown =
+            if let chosen, !recent.contains(where: { $0.id == chosen.id }) {
+                [chosen] + recent
+            } else {
+                recent
+            }
         return chipRow(Array(shown.prefix(4))) { category in
             let isChosen = category.id == draft.categoryID
             Button {
