@@ -2,6 +2,11 @@ import SpiccioliCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// An account of the list to open (a typed value: the Tu stack also opens movements by UUID).
+struct AccountRoute: Hashable {
+    let accountID: UUID
+}
+
 /// Every account with its balance. Manual ones (cash, meal vouchers...) are created and edited
 /// here; banks are linked from the Banche tab, Satispay exports imported from here. "Esci" sits at
 /// the bottom until there is a settings screen.
@@ -50,8 +55,8 @@ struct AccountsView: View {
                     "Il codice smette di funzionare: per rientrare ne serve uno nuovo. I dati restano."
                 )
             }
-            .navigationDestination(for: UUID.self) { id in
-                AccountDetailView(model: model, id: id)
+            .navigationDestination(for: AccountRoute.self) { route in
+                AccountDetailView(model: model, id: route.accountID)
             }
             .toolbar {
                 Button("Importa da Satispay", systemImage: "square.and.arrow.down") {
@@ -73,7 +78,7 @@ struct AccountsView: View {
         if !accounts.isEmpty {
             Section(title) {
                 ForEach(accounts) { account in
-                    NavigationLink(value: account.id) {
+                    NavigationLink(value: AccountRoute(accountID: account.id)) {
                         HStack {
                             Text(account.displayName)
                             Spacer()

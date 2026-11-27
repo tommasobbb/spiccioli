@@ -1,6 +1,11 @@
 import SpiccioliCore
 import SwiftUI
 
+/// A category to open (a typed value: the Tu stack also opens movements by UUID).
+struct CategoryRoute: Hashable {
+    let categoryID: UUID
+}
+
 /// The category tree of one kind: reorder, archive, add; tap one to rename or move it.
 struct CategoriesView: View {
     let model: CategoriesModel
@@ -21,7 +26,7 @@ struct CategoriesView: View {
                 Section {
                     let roots = model.tree.roots(kind)
                     ForEach(roots) { root in
-                        NavigationLink(value: root.id) {
+                        NavigationLink(value: CategoryRoute(categoryID: root.id)) {
                             CategoryRow(category: root, children: model.tree.children(of: root))
                         }
                         .swipeActions { archiveButton(root) }
@@ -31,8 +36,8 @@ struct CategoriesView: View {
                 archivedSection
             }
             .navigationTitle("Categorie")
-            .navigationDestination(for: UUID.self) { id in
-                CategoryDetailView(model: model, id: id)
+            .navigationDestination(for: CategoryRoute.self) { route in
+                CategoryDetailView(model: model, id: route.categoryID)
             }
             .toolbar {
                 #if os(iOS)
@@ -132,13 +137,15 @@ struct CategoryDetailView: View {
             if category.parentID == nil {
                 Section("Sottocategorie") {
                     ForEach(children) { child in
-                        NavigationLink(child.displayName, value: child.id)
-                            .swipeActions {
-                                Button("Archivia", systemImage: "archivebox") {
-                                    model.setArchived(child, true)
-                                }
-                                .tint(.orange)
+                        NavigationLink(
+                            child.displayName, value: CategoryRoute(categoryID: child.id)
+                        )
+                        .swipeActions {
+                            Button("Archivia", systemImage: "archivebox") {
+                                model.setArchived(child, true)
                             }
+                            .tint(.orange)
+                        }
                     }
                     .onMove { model.reorder(children, from: $0, to: $1) }
                     Button("Aggiungi sottocategoria", systemImage: "plus") { adding = true }
