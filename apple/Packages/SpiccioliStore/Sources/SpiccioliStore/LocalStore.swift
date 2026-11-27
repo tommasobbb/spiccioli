@@ -499,9 +499,11 @@ public final class LocalStore: Sendable {
         return account
     }
 
-    /// "Conta i contanti": what I counted becomes the balance, the gap a typed movement.
+    /// "Conta i contanti": what I counted becomes the balance, the gap a typed movement unless
+    /// `recordDifference` is false (I only correct the balance).
     public func countCash(
-        accountID: UUID, counted: Money, baseCurrency: String, now: Date = Date()
+        accountID: UUID, counted: Money, baseCurrency: String, recordDifference: Bool = true,
+        now: Date = Date()
     ) throws {
         try writer.write { db in
             guard let account = try Self.visibleAccounts(db).first(where: { $0.id == accountID })
@@ -511,7 +513,8 @@ public final class LocalStore: Sendable {
             do throws(ManualMovementError) {
                 count = try CashCount(
                     account: account, counted: counted, expected: expected,
-                    baseCurrency: baseCurrency, now: now, today: CalendarDay(now))
+                    baseCurrency: baseCurrency, recordDifference: recordDifference, now: now,
+                    today: CalendarDay(now))
             } catch {
                 throw StoreError.invalidManualMovement(error)
             }

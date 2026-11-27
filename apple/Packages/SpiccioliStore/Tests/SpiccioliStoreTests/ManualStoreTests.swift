@@ -183,6 +183,23 @@ struct ManualAccountStoreTests {
         #expect(try store.pendingEditCount() == 3)
     }
 
+    @Test func correctingTheBalanceOnlyAddsNoMovement() throws {
+        let store = try storeWithAccounts()
+        try store.saveTypedMovement(typedCoffee("50", day: 18))
+
+        try store.countCash(
+            accountID: cashID, counted: eur("42.50"), baseCurrency: "EUR",
+            recordDifference: false)
+
+        #expect(try store.balances()[cashID] == eur("42.50"))
+        #expect(
+            try store.movementBlocks().allSatisfy {
+                $0.movement.description != "Conta dei contanti"
+            }
+        )
+        #expect(try store.pendingEditCount() == 2)
+    }
+
     @Test func aCountIsWhenTheBalanceWasLastSeen() throws {
         let store = try storeWithAccounts()
         #expect(try store.balanceDates()[cashID] == nil)  // never counted
