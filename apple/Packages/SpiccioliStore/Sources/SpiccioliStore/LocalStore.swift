@@ -56,6 +56,16 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleBalances).values(in: writer)
     }
 
+    /// When each account's balance was last seen (the bank's, or my count), where it ever was.
+    public func balanceDates() throws -> [UUID: Date] {
+        try writer.read(Self.visibleBalanceDates)
+    }
+
+    /// The balance dates now, then again after every change. For SwiftUI.
+    public func balanceDateUpdates() -> some AsyncSequence<[UUID: Date], any Error> {
+        ValueObservation.tracking(Self.visibleBalanceDates).values(in: writer)
+    }
+
     /// Every category, archived ones included, with this device's pending edits on top.
     public func categories() throws -> [SpiccioliCore.Category] {
         try writer.read(Self.visibleCategories)
@@ -233,6 +243,15 @@ public final class LocalStore: Sendable {
                 of: account, snapshots: snapshots, movements: movements)
         }
         return balances
+    }
+
+    static func visibleBalanceDates(_ db: Database) throws -> [UUID: Date] {
+        let snapshots = try visibleSnapshots(db)
+        var dates: [UUID: Date] = [:]
+        for account in try visibleAccounts(db) {
+            dates[account.id] = Balances.lastObserved(of: account.id, snapshots: snapshots)
+        }
+        return dates
     }
 
     static func visibleCategories(_ db: Database) throws -> [Category] {
