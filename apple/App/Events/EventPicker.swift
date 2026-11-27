@@ -17,29 +17,48 @@ struct EventPicker: View {
         return model.choosable + [current]
     }
 
+    private var canCreate: Bool { !newName.trimmingCharacters(in: .whitespaces).isEmpty }
+
     var body: some View {
-        List {
-            if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
-            }
-            row("Nessun evento", subtitle: nil, id: nil) { onPick(nil) }
-            ForEach(offered) { event in
-                row(event.name, subtitle: event.datesText, id: event.id) { onPick(event) }
-            }
-            Section("Nuovo evento") {
-                TextField("Nome (es. Amsterdam)", text: $newName)
-                Button("Crea e scegli", systemImage: "plus") {
-                    if let event = model.create(name: newName, startDate: nil, endDate: nil) {
-                        onPick(event)
-                        dismiss()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let message = model.message {
+                    Text(message).typeStyle(.body).card(.attention)
+                }
+                DividedRows {
+                    row("Nessun evento", subtitle: nil, id: nil) { onPick(nil) }
+                    ForEach(offered) { event in
+                        row(event.name, subtitle: event.datesText, id: event.id) { onPick(event) }
                     }
                 }
-                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .padding(.horizontal, Spacing.regular)
+                .card(padding: 0)
+                Text("Nuovo evento").typeStyle(.section).padding(.top, Spacing.small)
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    TextField("Nome (es. Amsterdam)", text: $newName)
+                        .font(AppFont.text(16, weight: .semibold))
+                        .inputField(height: 52)
+                    Button("Crea e scegli", action: create)
+                        .buttonStyle(.primary(.small))
+                        .disabled(!canCreate)
+                }
+                .card()
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
         }
-        .navigationTitle("Evento")
+        .background(Palette.background)
+        .screenTitle("Evento")
     }
 
+    private func create() {
+        if let event = model.create(name: newName, startDate: nil, endDate: nil) {
+            onPick(event)
+            dismiss()
+        }
+    }
+
+    /// An event to pick: an airplane badge, its name and dates, a cobalt ✓ on the one chosen.
     private func row(
         _ title: String, subtitle: String?, id: UUID?, pick: @escaping () -> Void
     ) -> some View {
@@ -47,16 +66,16 @@ struct EventPicker: View {
             pick()
             dismiss()
         } label: {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(title).foregroundStyle(Color.primary)
-                    if let subtitle {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                    }
+            HStack(spacing: Spacing.medium) {
+                ActionRowLabel(
+                    title: title, systemImage: id == nil ? "minus" : "airplane", detail: subtitle)
+                if id == selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Palette.accent)
                 }
-                Spacer()
-                if id == selected { Image(systemName: "checkmark") }
             }
         }
+        .buttonStyle(.plain)
     }
 }
