@@ -68,15 +68,9 @@ struct InboxView: View {
                     model: model, categories: categories, rules: rules, accounts: accounts, id: id)
             }
             .sheet(item: $picking) { block in
-                NavigationStack {
-                    categoryPicker(for: block)
-                        .toolbar {
-                            // The Mac cannot swipe a sheet away.
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Annulla") { picking = nil }
-                            }
-                        }
-                }
+                InboxCategorySheet(
+                    block: block, model: model, categories: categories, rules: rules
+                ) { picking = nil }
             }
         }
     }
@@ -140,7 +134,7 @@ struct InboxView: View {
     }
 
     private func row(_ block: MovementBlock) -> some View {
-        let canPick = categoryKind(of: block) != nil
+        let canPick = InboxCategorySheet.categoryKind(of: block) != nil
         return InboxRow(
             block: block, model: model, categories: categories, accounts: accounts,
             onPickCategory: canPick ? { picking = block } : nil
@@ -152,39 +146,5 @@ struct InboxView: View {
                 Button("Cambia categoria", systemImage: "folder") { picking = block }
             }
         }
-    }
-
-    /// Picking a category also says what the movement is and makes it seen.
-    private func categoryPicker(for block: MovementBlock) -> some View {
-        let split = block.splits.first
-        let kind = split?.kind ?? (block.movement.amount.isNegative ? .expense : .income)
-        return CategoryPicker(
-            categories: categories, kind: categoryKind(of: block) ?? .expense,
-            selected: split?.categoryID, title: "Che cos'è?", subtitle: subtitle(of: block),
-            remember: .rule(for: block, as: kind, in: rules)
-        ) { category in
-            model.classify(block.id, as: kind, category: category, andSee: true)
-        }
-    }
-
-    /// "Amazon · -56,00 € · mer 26 nov": the picker says what it is classifying.
-    private func subtitle(of block: MovementBlock) -> String {
-        let movement = block.movement
-        return [
-            movement.displayTitle,
-            movement.amount.amount.formatted(.currency(code: movement.amount.currency)),
-            movement.date.startOfDay().formatted(.dateTime.weekday().day().month(.abbreviated)),
-        ].joined(separator: " · ")
-    }
-
-    /// Which categories fit the movement: those of its kind, or (not classified yet) spending
-    /// for money out and income for money in. Nil when no category can fit: a transfer, or
-    /// several splits (the split editor says those).
-    private func categoryKind(of block: MovementBlock) -> CategoryKind? {
-        guard block.splits.count == 1, let split = block.splits.first else { return nil }
-        guard let kind = split.kind else {
-            return block.movement.amount.isNegative ? .expense : .income
-        }
-        return kind.categoryKind
     }
 }
