@@ -25,6 +25,12 @@ enum Doodle {
         ReceiptDoodle().frame(width: size, height: size * 1.15).accessibilityHidden(true)
     }
 
+    /// A loose hand-drawn ring, orange, to put round a number (Conta i contanti).
+    static func ring(width: CGFloat = 250, color: Color = Palette.attention) -> some View {
+        RingDoodle(color: color).frame(width: width, height: width * 0.45)
+            .accessibilityHidden(true)
+    }
+
     /// Lime, orange and white confetti in a wide strip (the week closed).
     static func confetti(width: CGFloat = 300) -> some View {
         ConfettiDoodle().frame(width: width, height: width * 0.28).accessibilityHidden(true)
@@ -170,6 +176,30 @@ private struct PlaneDoodle: View {
         path.closeSubpath()
         return path
     }()
+}
+
+private struct RingDoodle: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 120 × 54 box: one stroke that goes round and overshoots its start.
+            context.scaleBy(x: canvas.width / 120, y: canvas.height / 54)
+            var path = Path()
+            path.move(to: CGPoint(x: 12, y: 32))
+            path.addCurve(
+                to: CGPoint(x: 94, y: 13), control1: CGPoint(x: 2, y: 12),
+                control2: CGPoint(x: 62, y: 2))
+            path.addCurve(
+                to: CGPoint(x: 56, y: 49), control1: CGPoint(x: 122, y: 24),
+                control2: CGPoint(x: 100, y: 50))
+            path.addCurve(
+                to: CGPoint(x: 32, y: 16), control1: CGPoint(x: 18, y: 48),
+                control2: CGPoint(x: 4, y: 32))
+            context.stroke(
+                path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        }
+    }
 }
 
 private struct CoinDoodle: View {

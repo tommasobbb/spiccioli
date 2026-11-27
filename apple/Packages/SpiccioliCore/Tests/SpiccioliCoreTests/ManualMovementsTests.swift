@@ -221,6 +221,30 @@ struct CashCountTests {
         #expect(count.difference?.splits.first?.kind == nil)
     }
 
+    @Test func correctingTheBalanceOnlyRecordsNoMovement() throws {
+        let count = try CashCount(
+            account: cashAccount, counted: eur("38.50"), expected: eur("45"),
+            baseCurrency: "EUR", recordDifference: false, today: day(21))
+
+        #expect(count.snapshot.amount == eur("38.50"))
+        #expect(count.difference == nil)
+        let after = Balances.balance(of: cashAccount, snapshots: [count.snapshot], movements: [])
+        #expect(after == eur("38.50"))
+    }
+
+    @Test(arguments: [
+        ("38.50", "45", CashCount.Gap.missing(eur("6.50"))),
+        ("50", "40", .extra(eur("10"))),
+        ("40", "40.00", .matches),
+    ])
+    func theGapSaysWhatIsMissingOrExtra(counted: String, expected: String, gap: CashCount.Gap) {
+        #expect(CashCount.Gap(counted: eur(counted), expected: eur(expected)) == gap)
+    }
+
+    @Test func withoutAnExpectedBalanceTheCountMatches() {
+        #expect(CashCount.Gap(counted: eur("20"), expected: nil) == .matches)
+    }
+
     @Test func anExactCountOnlyStoresTheBalance() throws {
         let count = try CashCount(
             account: cashAccount, counted: eur("40"), expected: eur("40"), baseCurrency: "EUR",

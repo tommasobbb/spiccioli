@@ -181,17 +181,37 @@ public enum Balances {
     }
 }
 
-/// "Conta i contanti": I say how much cash I have; the difference from what the app expected
-/// becomes a movement, and what I counted becomes the new balance.
+/// "Conta i contanti": I say how much cash I have; what I counted becomes the new balance, and
+/// the difference from what the app expected becomes a movement unless I say to correct the
+/// balance only (decision log, 2026-11-27).
 public struct CashCount: Sendable {
+    /// How what I counted compares with what the app expected.
+    public enum Gap: Equatable, Sendable {
+        case matches
+        /// I have this much less than expected.
+        case missing(Money)
+        /// I have this much more than expected.
+        case extra(Money)
+
+        /// Without an expected balance (nothing counted yet) the count simply matches.
+        public init(counted: Money, expected: Money?) {
+            let gap = counted.amount - (expected?.amount ?? counted.amount)
+            guard gap != 0, let money = try? Money(abs(gap), currency: counted.currency) else {
+                self = .matches
+                return
+            }
+            self = gap < 0 ? .missing(money) : .extra(money)
+        }
+    }
+
     public let snapshot: BalanceSnapshot
-    /// Nil when the count matches. An expense when I have less than expected; when I have more,
-    /// "not classified yet": I say what it was.
+    /// Nil when the count matches or I only correct the balance. An expense when I have less than
+    /// expected; when I have more, "not classified yet": I say what it was.
     public let difference: MovementBlock?
 
     public init(
         account: Account, counted: Money, expected: Money?, baseCurrency: String,
-        now: Date = Date(), today: CalendarDay
+        recordDifference: Bool = true, now: Date = Date(), today: CalendarDay
     ) throws(ManualMovementError) {
         guard account.isManual else { throw .notEditable }
         guard counted.currency == account.currency else { throw .wrongCurrency }
@@ -199,7 +219,8 @@ public struct CashCount: Sendable {
             id: UUID.v7(now: now), accountID: account.id, amount: counted, type: .booked,
             observedAt: now)
         let gap = counted.amount - (expected?.amount ?? counted.amount)
-        guard gap != 0, let amount = try? Money(gap, currency: account.currency) else {
+        guard recordDifference, gap != 0, let amount = try? Money(gap, currency: account.currency)
+        else {
             difference = nil
             return
         }

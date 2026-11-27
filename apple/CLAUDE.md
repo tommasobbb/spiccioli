@@ -23,7 +23,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           cents left over on the first months; a week and an event count it whole
                           on its payment day; data model case 6); WeekReview
                           (Chiudi la settimana: the steps to close a Monday–Sunday CalendarWeek,
-                          read from the rules above, nothing stored). An Advance (with its debtors) lives on its
+                          read from the rules above, nothing stored); RecentCategories (the
+                          quick add's chips); CashCount (balance + gap, or the balance only);
+                          Model/AmountInput (an amount typed on the keypad, key by key). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
                           own. People are synced on their own (`upsertPerson`), events too
@@ -67,7 +69,9 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           sign-in screen on a 401. Tabs and syncs run only when signed in.
                           App/Imports: Satispay .xlsx from "Apri in…" (onOpenURL, document type in
                           App/Info.plist) or the file picker in Tu → PendingUploads → server.
-                          Tabs: Home · Inbox · [+] · Movimenti · Tu (AppTab). On the iPhone the
+                          Tabs: Home · Inbox · [+] · Movimenti · Tu (AppTab). The + opens Spesa
+                          rapida (QuickAddView, "Più dettagli" → TypedMovementView); "Conta"
+                          opens CountCashView; both type on the Keypad component. On the iPhone the
                           system tab bar is hidden under FloatingTabBar (each tab's root gets
                           `.floatingTabBarInset()`); the Mac keeps the system tabs and ⌘N.
                           Tu (App/You) pushes Conti, Banche, Categorie, Regole, Eventi: values in
