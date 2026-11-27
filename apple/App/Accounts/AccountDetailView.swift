@@ -193,7 +193,7 @@ struct AccountDetailView: View {
                 KeyValueRow("Banca") { Text(bank) }
             }
         }
-        .padding(.vertical, Spacing.tight)
+        .padding(.vertical, -6)  // the rows' own 10 pt sit inside the card's 16 pt
         .card(padding: Spacing.regular)
     }
 
