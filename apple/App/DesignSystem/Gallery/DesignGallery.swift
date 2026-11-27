@@ -10,6 +10,7 @@
         @State private var direction = "Uscita"
         @State private var filter = "Tutti"
         @State private var tab = AppTab.home
+        @State private var typed = AmountInput(Decimal(string: "12.5")!)
 
         var body: some View {
             ScrollView {
@@ -20,6 +21,7 @@
                     buttons
                     labels
                     controls
+                    keypad
                     cards
                     movements
                     badges
@@ -170,6 +172,15 @@
                 }
                 .typeStyle(.body)
                 .card()
+            }
+        }
+
+        private var keypad: some View {
+            section("Tastierino") {
+                VStack(spacing: Spacing.medium) {
+                    TypingAmount(input: typed, currency: "EUR")
+                    Keypad(input: $typed)
+                }
             }
         }
 
