@@ -8,10 +8,13 @@ struct MovementsView: View {
     let categories: CategoriesModel
     let rules: RulesModel
     let accounts: AccountsModel
+    /// The account chip chosen; nil = "Tutti". Kept by the app: an account's detail opens
+    /// Movimenti on that account.
+    @Binding var account: UUID?
+    /// "Rinnova" on an expired bank permission opens Banche.
+    let showBanks: () -> Void
     @State private var typing: TypedDraft?
     @State private var search = ""
-    /// The account chip chosen; nil = "Tutti".
-    @State private var account: UUID?
 
     var body: some View {
         let days = model.days(account: account, search: search)
@@ -23,8 +26,9 @@ struct MovementsView: View {
                     header
                     searchField
                     if accounts.active.count > 1 { accountChips }
+                    SyncNoticesView(notices: model.syncNotices, showBanks: showBanks)
                     if let message = model.message {
-                        Text(message).typeStyle(.caption).card(.attention)
+                        Banner(problem: message)
                     }
                     if model.hasLoaded && model.blocks.isEmpty && model.message == nil {
                         EmptyState(

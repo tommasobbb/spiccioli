@@ -14,7 +14,7 @@ struct BanksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let message = model.message { Text(message).typeStyle(.caption) }
+                if let message = model.message { Banner(problem: message) }
                 if model.connections.isEmpty {
                     EmptyState(
                         title: "Nessuna banca",

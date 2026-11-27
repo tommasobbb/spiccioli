@@ -21,6 +21,8 @@ final class MovementsModel {
     /// Everyone I named, by name: who owes me, who sent a refund.
     private(set) var people: [Person] = []
     var message: String?
+    /// What the last sync met (offline, a bank not answering…): banners on Home, Inbox, Movimenti.
+    var syncNotices: [SyncNotice] = []
     let store: LocalStore
     private let engine: SyncEngine
     private let client: SpiccioliClient
@@ -143,23 +145,29 @@ final class MovementsModel {
 
     /// Sends this device's edits and downloads what changed on the server.
     func syncNow() async {
-        if let note = await syncNote(engine) { message = note }
+        syncNotices = SyncNotices.from(await syncProblems(engine))
     }
 
     /// Pull to refresh: ask the server to sync every active bank, then sync this device.
     func refresh() async {
-        var notes: [String] = []
+        message = nil
+        var problems: [SyncProblem] = []
         do {
             for connection in try await client.connections() where connection.status == .active {
                 let result = try await client.sync(connectionID: connection.id)
-                if let note = result.note(for: connection.institution) { notes.append(note) }
+                if let problem = result.problem(for: connection.institution) {
+                    problems.append(problem)
+                }
             }
         } catch {
-            notes.append(error.message)
+            problems.append(syncProblem(for: error))
         }
-        if let note = await syncNote(engine), !notes.contains(note) { notes.append(note) }
-        message = notes.isEmpty ? nil : notes.joined(separator: "\n")
+        problems += await syncProblems(engine)
+        syncNotices = SyncNotices.from(problems)
     }
+
+    /// True while the last sync could not reach the server.
+    var isOffline: Bool { syncNotices.contains(.offline) }
 
     /// Empty or blank = no title (the counterparty shows instead).
     func setTitle(_ title: String, for id: UUID) {
@@ -296,7 +304,11 @@ final class MovementsModel {
             return false
         }
         Task {
-            if let note = await syncNote(engine, reportingUnreachable: false) { message = note }
+            let problems = await syncProblems(engine)
+            // Offline the edit simply waits; once it goes through, the app is online again.
+            if problems.contains(.offline) { return }
+            syncNotices.removeAll { $0 == .offline }
+            if case .other(let note) = problems.first { message = note }
         }
         return true
     }
@@ -304,6 +316,21 @@ final class MovementsModel {
 }
 
 extension SyncResult {
+    /// Nil when the sync ran fine; otherwise what kept new movements from arriving.
+    func problem(for institution: String) -> SyncProblem? {
+        switch (outcome, block) {
+        case (.success, _): nil
+        case (.blocked, .consentExpired): .consentExpired(institution: institution)
+        case (.blocked, .dailyLimitReached):
+            .bankBlocked(institution: institution, reason: "limite di 4 aggiornamenti al giorno")
+        case (.blocked, .tooSoon):
+            .bankBlocked(institution: institution, reason: "aggiornata da poco")
+        case (.blocked, nil):
+            .bankBlocked(institution: institution, reason: "aggiornamento bloccato")
+        case (.failed, _): .bankNotAnswering(institution: institution)
+        }
+    }
+
     /// Nil when the sync ran fine; otherwise why nothing new arrived.
     func note(for institution: String) -> String? {
         switch (outcome, block) {

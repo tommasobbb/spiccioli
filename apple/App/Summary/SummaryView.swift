@@ -26,6 +26,8 @@ struct SummaryView: View {
     let events: EventsModel
     /// "Da classificare" opens the Inbox tab.
     let showInbox: () -> Void
+    /// "Rinnova" on an expired bank permission opens Banche.
+    let showBanks: () -> Void
     @State private var reviewingWeek = false
     /// The trip whose new event is being named; then its detail opens.
     @State private var creatingTrip: TripProposal?
@@ -40,6 +42,7 @@ struct SummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
+                    SyncNoticesView(notices: movements.syncNotices, showBanks: showBanks)
                     if isEmpty(summary) {
                         EmptyState(
                             title: "Niente a \(model.monthName)",

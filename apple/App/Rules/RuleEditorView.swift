@@ -12,7 +12,7 @@ struct RuleEditorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let message = model.message { Text(message).typeStyle(.caption) }
+                if let message = model.message { Banner(problem: message) }
                 when
                 Text(
                     "Il testo si cerca nella controparte e nella descrizione, senza badare a "

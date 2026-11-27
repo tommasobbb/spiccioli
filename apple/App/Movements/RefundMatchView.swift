@@ -64,7 +64,7 @@ struct RefundMatchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.caption).card(.attention)
+                    Banner(problem: message)
                 }
                 hero
                 Text("Di cosa è?")

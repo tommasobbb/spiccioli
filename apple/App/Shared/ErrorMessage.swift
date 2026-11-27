@@ -1,4 +1,5 @@
 import SpiccioliAPI
+import SpiccioliCore
 import SpiccioliStore
 
 extension APIError {
@@ -34,14 +35,37 @@ func syncMessage(for error: any Error) -> String {
 func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> String? {
     do {
         let report = try await engine.sync()
-        return switch report.dropped {
-        case 0: nil
-        case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
-        case let dropped: "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
-        }
+        return droppedNote(report.dropped)
     } catch APIError.unreachable where !reportingUnreachable {
         return nil
     } catch {
         return syncMessage(for: error)
+    }
+}
+
+/// Syncs this device: the problems it met, none when it went fine and nothing was dropped.
+@MainActor
+func syncProblems(_ engine: SyncEngine) async -> [SyncProblem] {
+    do {
+        let report = try await engine.sync()
+        return droppedNote(report.dropped).map { [.other($0)] } ?? []
+    } catch APIError.unreachable {
+        return [.offline]
+    } catch {
+        return [.other(syncMessage(for: error))]
+    }
+}
+
+/// What a bank's server-side sync met, if anything went wrong.
+func syncProblem(for error: any Error) -> SyncProblem {
+    if case APIError.unreachable = error { return .offline }
+    return .other(syncMessage(for: error))
+}
+
+private func droppedNote(_ dropped: Int) -> String? {
+    switch dropped {
+    case 0: nil
+    case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
+    default: "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
     }
 }

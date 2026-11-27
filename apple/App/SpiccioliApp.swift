@@ -32,6 +32,10 @@ struct SpiccioliApp: App {
     @State private var auth: AuthModel
     /// The app's toasts, shown over every screen.
     @State private var toasts = ToastCenter()
+    /// The pages open in Tu, so a banner can open Banche.
+    @State private var youPath = NavigationPath()
+    /// Movimenti's account chip, so an account's detail can open Movimenti on it.
+    @State private var movementsAccount: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -109,14 +113,14 @@ struct SpiccioliApp: App {
                 SummaryView(
                     model: summary, movements: movements, categories: categories, rules: rules,
                     accounts: accounts, weekReview: weekReview, imports: imports, events: events,
-                    showInbox: { tab = .inbox }
+                    showInbox: { tab = .inbox }, showBanks: showBanks
                 )
                 .floatingTabBarInset()
             }
             Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
                 InboxView(
                     model: movements, categories: categories, rules: rules, accounts: accounts,
-                    showMovements: { tab = .movements }
+                    showMovements: { tab = .movements }, showBanks: showBanks
                 )
                 .floatingTabBarInset()
             }
@@ -126,14 +130,20 @@ struct SpiccioliApp: App {
                 value: .movements
             ) {
                 MovementsView(
-                    model: movements, categories: categories, rules: rules, accounts: accounts
+                    model: movements, categories: categories, rules: rules, accounts: accounts,
+                    account: $movementsAccount, showBanks: showBanks
                 )
                 .floatingTabBarInset()
             }
             Tab(AppTab.you.title, systemImage: AppTab.you.systemImage, value: .you) {
                 YouView(
                     accounts: accounts, categories: categories, rules: rules, events: events,
-                    banks: banks, movements: movements, imports: imports, auth: auth
+                    banks: banks, movements: movements, imports: imports, auth: auth,
+                    path: $youPath,
+                    showMovements: { account in
+                        movementsAccount = account
+                        tab = .movements
+                    }
                 )
                 .floatingTabBarInset()
             }
@@ -193,8 +203,24 @@ struct SpiccioliApp: App {
             await movements.syncNow()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await imports.uploadPending() } }
+            guard phase == .active else { return }
+            Task {
+                await imports.uploadPending()
+                if movements.isOffline { await movements.syncNow() }
+            }
         }
+        // "Sei offline": sync again as soon as the network is back.
+        .task {
+            for await online in NetworkWatch.paths() where online && movements.isOffline {
+                await movements.syncNow()
+            }
+        }
+    }
+
+    /// Tu → Banche, where an expired permission is renewed.
+    private func showBanks() {
+        tab = .you
+        youPath = NavigationPath([YouRoute.banks])
     }
 }
 
