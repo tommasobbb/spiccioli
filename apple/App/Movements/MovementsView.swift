@@ -198,6 +198,7 @@ struct MovementsView: View {
 }
 
 extension Movement {
-    /// The user's title, else who was paid, else the bank's description.
-    var displayTitle: String { title ?? counterparty ?? description }
+    /// The movement's name (Core `name`), else what it is: "Spesa", "Entrata". Rows that know
+    /// the category use it instead (`MovementRow`).
+    var displayTitle: String { name ?? (amount.amount < 0 ? "Spesa" : "Entrata") }
 }

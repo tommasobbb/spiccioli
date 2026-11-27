@@ -19,10 +19,13 @@ struct MovementRow: View {
             ?? split.kind.map { Optional($0).label }
     }
 
+    /// The movement's name; without one (a Spesa rapida without "Dove?"), its category.
+    private var title: String { movement.name ?? meaning ?? movement.displayTitle }
+
     private var notes: [String] {
         [
             accounts.account(id: movement.accountID)?.displayName,
-            meaning,
+            movement.name == nil ? nil : meaning,  // already the title otherwise
             movement.status == .pending ? "In attesa" : nil,
             block.reviewReason.map(\.short),
         ].compactMap { $0 }
@@ -35,7 +38,7 @@ struct MovementRow: View {
     var body: some View {
         MovementRowContent(
             look: categories.look(of: block.splits),
-            title: movement.displayTitle,
+            title: title,
             notes: notes.joined(separator: " · "),
             amount: movement.amount,
             otherAmounts: movement.otherAmounts,
