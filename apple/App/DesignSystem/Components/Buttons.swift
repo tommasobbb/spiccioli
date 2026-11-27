@@ -62,6 +62,29 @@ struct DashedButtonStyle: ButtonStyle {
     }
 }
 
+/// A white 42 pt circle with a small shadow around an ink symbol: a small action next to a title
+/// ("Mese prima" ‹ ›). The label is the symbol; give the button a title for VoiceOver.
+struct IconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(Palette.ink)
+            .frame(width: 42, height: 42)
+            .background(Palette.surface, in: .circle)
+            .smallShadow()
+            .contentShape(.circle)
+            .pressable(configuration.isPressed, enabled: isEnabled)
+    }
+}
+
+extension ButtonStyle where Self == IconButtonStyle {
+    /// `.buttonStyle(.icon)`
+    static var icon: IconButtonStyle { IconButtonStyle() }
+}
+
 extension ButtonStyle where Self == DashedButtonStyle {
     /// `.buttonStyle(.dashed)`
     static var dashed: DashedButtonStyle { DashedButtonStyle() }
