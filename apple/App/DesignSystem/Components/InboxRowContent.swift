@@ -2,7 +2,7 @@ import SpiccioliCore
 import SwiftUI
 
 /// How a movement to look at appears in the Inbox, from plain values (InboxRow reads them from
-/// the models): badge, "Esselunga · -68,40 €" and a note on the left, which opens the movement;
+/// the models): badge, title, then "-68,40 € · Fineco · 26 nov" on the left, which opens it;
 /// on the right the category to change ("Spesa?", or "Scegli" when nothing says what it is)
 /// and ✓, which confirms it.
 struct InboxRowContent: View {
@@ -54,15 +54,16 @@ struct InboxRowContent: View {
         HStack(spacing: Spacing.medium) {
             CategoryBadge(look: look)
             VStack(alignment: .leading, spacing: 2) {
+                Text(title).typeStyle(.strong).lineLimit(1)
+                // The amount first: a long bank name may cut the line, never the amount.
                 HStack(spacing: 0) {
-                    Text("\(title) · ").lineLimit(1)
                     MoneyText(money: amount, tone: isTransfer ? .plain : .flow)
+                        .font(AppFont.text(13, weight: .bold, relativeTo: .caption))
                         .foregroundStyle(isTransfer ? Palette.muted : Palette.ink)
                         .layoutPriority(1)
-                }
-                .typeStyle(.strong)
-                if !notes.isEmpty {
-                    Text(notes).typeStyle(.caption).lineLimit(1)
+                    if !notes.isEmpty {
+                        Text(" · \(notes)").typeStyle(.caption).lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 0)
