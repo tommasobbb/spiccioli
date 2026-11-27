@@ -9,6 +9,8 @@ import SpiccioliStore
 final class AccountsModel {
     private(set) var accounts: [Account] = []
     private(set) var balances: [UUID: Money] = [:]
+    /// When each balance was last seen: the bank's latest, or my last count.
+    private(set) var balanceDates: [UUID: Date] = [:]
     var message: String?
     private let store: LocalStore
     private let engine: SyncEngine
@@ -26,6 +28,18 @@ final class AccountsModel {
     /// Accounts a movement can be typed on now.
     var active: [Account] { accounts.filter { !$0.isArchived } }
 
+    /// The accounts whose balance makes "Saldo dei conti": active, without cash nobody follows.
+    var counted: [Account] { active.filter { !$0.isUntrackedCash } }
+
+    /// Their balances added up: the base currency in one figure, other currencies apart (no
+    /// exchange rates on the device: those are the server's facts).
+    var total: (base: Money, others: [Money])? {
+        try? Balances.total(counted.compactMap { balances[$0.id] }, in: baseCurrency)
+    }
+
+    /// The most recent moment a balance of an active account was seen.
+    var lastUpdate: Date? { active.compactMap { balanceDates[$0.id] }.max() }
+
     func account(id: UUID?) -> Account? {
         id.flatMap { id in accounts.first { $0.id == id } }
     }
@@ -35,6 +49,7 @@ final class AccountsModel {
         await withTaskGroup { group in
             group.addTask { await self.observeAccounts() }
             group.addTask { await self.observeBalances() }
+            group.addTask { await self.observeBalanceDates() }
         }
     }
 
@@ -51,6 +66,14 @@ final class AccountsModel {
     private func observeBalances() async {
         do {
             for try await balances in store.balanceUpdates() { self.balances = balances }
+        } catch {
+            return
+        }
+    }
+
+    private func observeBalanceDates() async {
+        do {
+            for try await dates in store.balanceDateUpdates() { balanceDates = dates }
         } catch {
             return
         }

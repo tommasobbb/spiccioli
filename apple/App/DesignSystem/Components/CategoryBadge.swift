@@ -4,15 +4,18 @@ import SwiftUI
 struct CategoryLook: Hashable {
     let tint: Color
     let symbol: String
+    /// The symbol's colour: ink on a pastel, white on a brand's own colour (Satispay).
+    var symbolColor = Palette.ink
 
     init(_ pastel: CategoryPastel, _ symbol: String) {
         tint = pastel.color
         self.symbol = symbol
     }
 
-    init(tint: Color, symbol: String) {
+    init(tint: Color, symbol: String, symbolColor: Color = Palette.ink) {
         self.tint = tint
         self.symbol = symbol
+        self.symbolColor = symbolColor
     }
 
     /// Not a category: a transfer between my accounts, or a movement not classified yet.
@@ -57,7 +60,7 @@ struct CategoryBadge: View {
     var body: some View {
         Image(systemName: look.symbol)
             .font(.system(size: size.icon, weight: .semibold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(look.symbolColor)
             .frame(width: size.side, height: size.side)
             .background(look.tint, in: .rect(cornerRadius: size.radius))
             .accessibilityHidden(true)

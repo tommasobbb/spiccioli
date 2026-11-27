@@ -148,6 +148,54 @@ struct BalanceTests {
     @Test func aBankAccountWithoutSnapshotsHasNoBalance() {
         #expect(Balances.balance(of: bankAccount, snapshots: [], movements: []) == nil)
     }
+
+    @Test func lastObservedIsTheLatestBookedSnapshot() {
+        let latest = snapshot("900", on: bankAccount, at: day(15))
+        let available = BalanceSnapshot(
+            id: UUID(), accountID: bankAccount.id, amount: eur("950"), type: .available,
+            observedAt: day(20).startOfDay())
+        let observed = Balances.lastObserved(
+            of: bankAccount.id,
+            snapshots: [
+                snapshot("1000", on: bankAccount, at: day(10)), latest, available,
+                snapshot("5", on: cashAccount, at: day(25)),
+            ])
+
+        #expect(observed == latest.observedAt)
+    }
+
+    @Test func neverObservedWithoutSnapshots() {
+        #expect(Balances.lastObserved(of: cashAccount.id, snapshots: []) == nil)
+    }
+}
+
+@Suite("The total of the balances")
+struct BalanceTotalTests {
+    func money(_ amount: String, _ currency: String) -> Money {
+        try! Money(parsing: amount, currency: currency)
+    }
+
+    @Test func onlyEuroAddsUp() throws {
+        let total = try Balances.total([eur("880"), eur("45.50"), eur("-10")], in: "EUR")
+
+        #expect(total.base == eur("915.50"))
+        #expect(total.others.isEmpty)
+    }
+
+    @Test func otherCurrenciesStayApartSortedByCode() throws {
+        let total = try Balances.total(
+            [eur("100"), money("120", "GBP"), money("30", "CHF"), money("5", "GBP")], in: "EUR")
+
+        #expect(total.base == eur("100"))
+        #expect(total.others == [money("30", "CHF"), money("125", "GBP")])
+    }
+
+    @Test func noAccountsIsZero() throws {
+        let total = try Balances.total([], in: "EUR")
+
+        #expect(total.base == eur("0"))
+        #expect(total.others.isEmpty)
+    }
 }
 
 @Suite("Counting the cash")

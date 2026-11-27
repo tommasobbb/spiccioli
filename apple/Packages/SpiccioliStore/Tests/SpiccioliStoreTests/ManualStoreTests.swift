@@ -183,6 +183,17 @@ struct ManualAccountStoreTests {
         #expect(try store.pendingEditCount() == 3)
     }
 
+    @Test func aCountIsWhenTheBalanceWasLastSeen() throws {
+        let store = try storeWithAccounts()
+        #expect(try store.balanceDates()[cashID] == nil)  // never counted
+
+        try store.countCash(accountID: cashID, counted: eur("20"), baseCurrency: "EUR")
+
+        let seen = try #require(try store.balanceDates()[cashID])
+        #expect(abs(seen.timeIntervalSinceNow) < 60)
+        #expect(try store.balanceDates()[bankID] == nil)
+    }
+
     @Test func theCashAccountHasNoNameUntilRenamed() throws {
         let store = try storeWithAccounts()
 

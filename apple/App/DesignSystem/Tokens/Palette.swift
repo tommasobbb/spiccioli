@@ -26,6 +26,14 @@ enum Palette {
     /// Lime: positive only. Money coming in, "saldato", progress, success toasts.
     static let positive = Color(hex: 0xC6F432)
 
+    /// Dark orange: only the text of an action that takes something away ("Esci", "Scollega").
+    /// Not red: red never appears, not even for danger.
+    static let destructive = Color(hex: 0xC2410C)
+
+    /// Satispay's own red, only on its account badge (as in the mockup). We have no other
+    /// brand's colours, so banks are ink (`BankMark`).
+    static let satispay = Color(hex: 0xFF3D3D)
+
     /// Cool white behind every screen.
     static let background = Color(hex: 0xF5F6FA)
     /// Cards and sheets.
