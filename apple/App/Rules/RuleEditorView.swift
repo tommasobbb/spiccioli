@@ -211,17 +211,3 @@ struct RuleEditorView: View {
             #endif
     }
 }
-
-extension View {
-    /// A text field's box: white, a hairline border, the small radius.
-    fileprivate func inputField(height: CGFloat) -> some View {
-        textFieldStyle(.plain)
-            .padding(.horizontal, Spacing.medium)
-            .frame(height: height)
-            .background(Palette.surface, in: .rect(cornerRadius: Radius.small))
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.small)
-                    .strokeBorder(Palette.ink.opacity(0.12))
-            }
-    }
-}

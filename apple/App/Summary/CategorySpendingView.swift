@@ -37,7 +37,9 @@ struct CategorySpendingView: View {
             ForEach(days, id: \.day) { group in
                 Section(group.day.startOfDay().formatted(date: .complete, time: .omitted)) {
                     ForEach(group.lines) { line in
-                        NavigationLink(value: line.block.id) { SummaryLineRow(line: line) }
+                        NavigationLink(value: line.block.id) {
+                            SummaryLineRow(line: line, look: categories.look(of: line.block.splits))
+                        }
                     }
                 }
             }
@@ -64,14 +66,10 @@ struct CashSpendingView: View {
             Section("Prelievi") {
                 ForEach(model.cashLines) { line in
                     NavigationLink(value: line.block.id) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            SummaryLineRow(line: line)
-                            Text(
-                                line.block.movement.date.startOfDay().formatted(
-                                    date: .abbreviated, time: .omitted)
-                            )
-                            .font(.caption).foregroundStyle(.secondary)
-                        }
+                        SummaryLineRow(
+                            line: line, look: CategoryLook(.butter, "banknote"),
+                            context: line.block.movement.date.startOfDay().formatted(
+                                date: .abbreviated, time: .omitted))
                     }
                 }
             }
@@ -80,8 +78,14 @@ struct CashSpendingView: View {
     }
 }
 
+/// A movement behind a line of the summary or of an event, as a movement row: its badge, the
+/// title, then what counts of it. The amount is what counts, signed as money that moved (spending
+/// "−25,00 €", a refund that lowers it "+30,00 €" in lime), like the Movimenti list.
 struct SummaryLineRow: View {
     let line: SummaryLine
+    let look: CategoryLook
+    /// What comes first in the notes: "3 ott · Fineco" in an event; nil where the day is a header.
+    var context: String?
 
     private var movement: Movement { line.block.movement }
 
@@ -97,21 +101,15 @@ struct SummaryLineRow: View {
         return month.map { $0 + " · " + of } ?? of
     }
 
+    private var notes: String {
+        [context, whole, line.isProvisional ? "provvisorio" : nil]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(movement.displayTitle).lineLimit(1)
-                if let whole {
-                    Text(whole).font(.caption).foregroundStyle(.secondary)
-                }
-                if line.isProvisional {
-                    Text("Provvisorio: non so ancora quanto torna")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-            }
-            Spacer()
-            MoneyText(money: line.amount)
-        }
+        MovementRowContent(
+            look: look, title: movement.displayTitle, notes: notes, amount: -line.amount)
     }
 }
 
