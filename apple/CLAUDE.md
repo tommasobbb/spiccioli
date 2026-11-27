@@ -93,8 +93,8 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           (Debug only, from sign-in and Tu) shows them all. Screens use these,
                           never raw colours or fonts. Category looks (pastel + symbol by default
                           key): App/Categories/CategoryLooks.swift.
-                          Most screens are still development UI (system components): they are
-                          restyled one by one; keep logic in the models and packages, not in views.
+                          Every screen is in this style (first launch = Benvenuto + Codice only);
+                          keep logic in the models and packages, not in views.
 project.yml               XcodeGen spec. Edit this, never the generated .xcodeproj (gitignored).
 .swift-format             formatting rules (4 spaces, 100 columns).
 ```

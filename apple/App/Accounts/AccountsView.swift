@@ -216,27 +216,60 @@ private struct NewAccountView: View {
     }
 
     var body: some View {
-        Form {
-            TextField("Nome (es. Buoni Edenred)", text: $name)
-            Picker("Tipo", selection: $type) {
-                ForEach(AccountType.manualChoices, id: \.self) { Text($0.label).tag($0) }
-            }
-            Picker("Valuta", selection: $currency) {
-                ForEach(model.currencyChoices, id: \.self) { code in
-                    Text(Self.currencyLabel(code)).tag(code)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Nome").typeStyle(.label)
+                    TextField("es. Buoni Edenred", text: $name)
+                        .font(AppFont.text(15))
+                        .inputField(height: 44)
                 }
+                .card()
+                VStack(spacing: 0) {
+                    KeyValueRow("Tipo", divider: false) {
+                        Menu {
+                            ForEach(AccountType.manualChoices, id: \.self) { choice in
+                                Button(choice.label) { type = choice }
+                            }
+                        } label: {
+                            Chip(title: type.label, systemImage: type.look.symbol)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    KeyValueRow("Valuta") {
+                        Menu {
+                            ForEach(model.currencyChoices, id: \.self) { code in
+                                Button(Self.currencyLabel(code)) { currency = code }
+                            }
+                        } label: {
+                            Chip(title: currency, systemImage: "chevron.down")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Spacing.regular)
+                .padding(.vertical, Spacing.tight)
+                .card(padding: 0)
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
         }
-        .navigationTitle("Nuovo conto")
+        .background(Palette.background)
+        .safeAreaInset(edge: .bottom) {
+            Button("Aggiungi") {
+                model.create(name: name, type: type, currency: currency)
+                dismiss()
+            }
+            .buttonStyle(.primary(.regular, fullWidth: true))
+            .keyboardShortcut(.defaultAction)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
+            .background(Palette.background)
+        }
+        .screenTitle("Nuovo conto")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Aggiungi") {
-                    model.create(name: name, type: type, currency: currency)
-                    dismiss()
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
         }
     }
 }

@@ -51,46 +51,49 @@ struct TypedMovementView: View {
     @State var draft: TypedDraft
     @Environment(\.dismiss) private var dismiss
 
+    @State private var pickingDay = false
+
     var body: some View {
-        Form {
-            if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
-            }
-            Section {
-                Picker("Segno", selection: $draft.isOutflow) {
-                    Text("Uscita").tag(true)
-                    Text("Entrata").tag(false)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let message = model.message {
+                    Banner(problem: message)
                 }
-                .pickerStyle(.segmented)
-                TextField("Importo (es. 2,50)", text: $draft.amount)
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
-                TextField("Dove / chi", text: $draft.counterparty)
-                DatePicker("Data", selection: $draft.day, displayedComponents: .date)
-                Picker("Conto", selection: $draft.accountID) {
-                    ForEach(accounts.active) { account in
-                        Text(account.displayName).tag(UUID?.some(account.id))
-                    }
+                PillSegmented(selection: $draft.isOutflow, options: [true, false]) {
+                    $0 ? "Uscita" : "Entrata"
                 }
-            }
-            if draft.pieces > 1 {
-                Section("Cos'è") {
-                    Text("Diviso in \(draft.pieces) parti: si cambiano dal movimento.")
-                        .foregroundStyle(.secondary)
-                }
-            } else {
+                amountCard
+                whenAndWhere
+                Text("Cos'è").typeStyle(.section).padding(.top, Spacing.small)
                 whatItIs
-            }
-            if draft.editing != nil {
-                Section {
-                    Button("Elimina movimento", role: .destructive) {
+                if draft.editing != nil {
+                    Button {
                         if let id = draft.editing, model.deleteTyped(id) { dismiss() }
+                    } label: {
+                        ActionRowLabel(
+                            title: "Elimina movimento", systemImage: "trash",
+                            titleColor: Palette.destructive)
                     }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, Spacing.regular)
+                    .card(padding: 0)
+                    .padding(.top, Spacing.small)
                 }
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
         }
-        .navigationTitle(draft.editing == nil ? "Nuovo movimento" : "Modifica")
+        .scrollDismissesKeyboard(.interactively)
+        .background(Palette.background)
+        .safeAreaInset(edge: .bottom) {
+            Button("Salva", action: save)
+                .buttonStyle(.primary(.regular, fullWidth: true))
+                .keyboardShortcut(.defaultAction)
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, Spacing.small)
+                .background(Palette.background)
+        }
+        .screenTitle(draft.editing == nil ? "Nuovo movimento" : "Modifica")
         .onChange(of: draft.kind) { _, kind in
             if categories.category(id: draft.categoryID)?.kind != kind?.categoryKind {
                 draft.categoryID = nil
@@ -98,18 +101,71 @@ struct TypedMovementView: View {
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Salva") {
-                    if model.saveTyped(
-                        draft, account: accounts.account(id: draft.accountID),
-                        category: categories.category(id: draft.categoryID),
-                        baseCurrency: accounts.baseCurrency)
-                    {
-                        dismiss()
-                    }
+        }
+        .sheet(isPresented: $pickingDay) { dayPicker }
+    }
+
+    private func save() {
+        if model.saveTyped(
+            draft, account: accounts.account(id: draft.accountID),
+            category: categories.category(id: draft.categoryID),
+            baseCurrency: accounts.baseCurrency)
+        {
+            dismiss()
+        }
+    }
+
+    private var account: Account? { accounts.account(id: draft.accountID) }
+
+    /// The amount big in the display font, then who or where under it.
+    private var amountCard: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            Text("Importo").typeStyle(.label)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField("0,00", text: $draft.amount)
+                    #if os(iOS)
+                        .keyboardType(.decimalPad)
+                    #endif
+                    .textFieldStyle(.plain)
+                Text(AmountField.symbol(of: account?.currency ?? accounts.baseCurrency))
+                    .foregroundStyle(Palette.muted)
+            }
+            .font(AppFont.display(40).monospacedDigit())
+            .foregroundStyle(Palette.ink)
+            TextField("Dove / chi (es. Bar Sport)", text: $draft.counterparty)
+                .font(AppFont.text(15))
+                .inputField(height: 44)
+        }
+        .card()
+    }
+
+    /// The day and the account, as rows with a chip on the right.
+    private var whenAndWhere: some View {
+        VStack(spacing: 0) {
+            KeyValueRow("Data", divider: false) {
+                Button {
+                    pickingDay = true
+                } label: {
+                    Chip(title: QuickAddView.dayTitle(draft.day), systemImage: "calendar")
                 }
+                .buttonStyle(.plain)
+            }
+            KeyValueRow("Conto") {
+                Menu {
+                    ForEach(accounts.active) { account in
+                        Button(account.displayName) { draft.accountID = account.id }
+                    }
+                } label: {
+                    Chip(
+                        title: account?.displayName ?? "Scegli",
+                        systemImage: account?.type.look.symbol ?? "chevron.down")
+                }
+                .buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, Spacing.regular)
+        .padding(.vertical, Spacing.tight)
+        .card(padding: 0)
     }
 
     /// An expense on cash I don't follow would count the withdrawal twice: the summary skips it.
@@ -118,33 +174,78 @@ struct TypedMovementView: View {
             && accounts.account(id: draft.accountID)?.isUntrackedCash == true
     }
 
-    private var whatItIs: some View {
-        Section {
-            Picker("Natura", selection: $draft.kind) {
-                ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
-            }
-            if let categoryKind = draft.kind?.categoryKind {
-                NavigationLink {
-                    CategoryPicker(
-                        categories: categories, kind: categoryKind, selected: draft.categoryID
-                    ) { draft.categoryID = $0?.id }
-                } label: {
-                    LabeledContent(
-                        "Categoria",
-                        value: categories.category(id: draft.categoryID)?.displayName ?? "Nessuna")
+    @ViewBuilder private var whatItIs: some View {
+        if draft.pieces > 1 {
+            Text("Diviso in \(draft.pieces) parti: si cambiano dal movimento.")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.muted)
+                .card()
+        } else {
+            VStack(spacing: 0) {
+                KeyValueRow("Natura", divider: false) {
+                    Menu {
+                        ForEach(SplitKind?.choices, id: \.self) { kind in
+                            Button(kind.label) { draft.kind = kind }
+                        }
+                    } label: {
+                        Chip(title: draft.kind.label, systemImage: "chevron.down")
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let categoryKind = draft.kind?.categoryKind {
+                    Divider().overlay(Palette.hairline)
+                    categoryRow(categoryKind)
                 }
             }
-        } header: {
-            Text("Cos'è")
-        } footer: {
+            .padding(.horizontal, Spacing.regular)
+            .padding(.vertical, Spacing.tight)
+            .card(padding: 0)
             if isSkippedBySummary {
-                Label(
-                    "Non segui i contanti: questa spesa non conta nel Riepilogo, "
-                        + "perché il prelievo conta già come speso.",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .foregroundStyle(.orange)
+                Banner(
+                    tone: .attention, title: "Non segui i contanti:",
+                    text: "questa spesa non conta nel Riepilogo, perché il prelievo conta già "
+                        + "come speso.")
             }
         }
+    }
+
+    /// The category with its badge; it opens the picker.
+    private func categoryRow(_ kind: CategoryKind) -> some View {
+        let category = categories.category(id: draft.categoryID)
+        return NavigationLink {
+            CategoryPicker(categories: categories, kind: kind, selected: draft.categoryID) {
+                draft.categoryID = $0?.id
+            }
+        } label: {
+            HStack(spacing: Spacing.medium) {
+                CategoryBadge(
+                    look: categories.look(of: draft.categoryID) ?? .unclassified, size: .small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Categoria").typeStyle(.caption)
+                    Text(category?.displayName ?? "Nessuna").typeStyle(.strong)
+                }
+                Spacer()
+                Chevron()
+            }
+            .rowPadding()
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var dayPicker: some View {
+        NavigationStack {
+            DatePicker("Data", selection: $draft.day, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .tint(Palette.accent)
+                .padding(Spacing.screen)
+                .navigationTitle("Quando?")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fatto") { pickingDay = false }
+                    }
+                }
+        }
+        .presentationDetents([.medium])
     }
 }
