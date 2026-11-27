@@ -281,6 +281,12 @@
                     Doodle.coin(size: 36).rotationEffect(.degrees(12))
                 }
                 .card()
+                HStack {
+                    Text("Lisbona").font(AppFont.display(26))
+                    Spacer()
+                    Doodle.plane(width: 110)
+                }
+                .card(.accent)
                 VStack(spacing: 0) {
                     ActionRowLabel(
                         title: "Importa da Satispay", systemImage: "iphone",
