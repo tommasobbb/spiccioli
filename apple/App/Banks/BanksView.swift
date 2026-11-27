@@ -164,10 +164,10 @@ private struct ConnectionCard: View {
             }
             .padding(.bottom, Spacing.small)
             if let end = connection.expiresAt {
-                keyValue("Permesso fino al") { Text(longDate(end)) }
+                KeyValueRow("Permesso fino al") { Text(longDate(end)) }
             }
             ForEach(model.accounts(of: connection)) { account in
-                keyValue(account.displayName) {
+                KeyValueRow(account.displayName) {
                     if let balance = account.balances.first {
                         MoneyText(money: balance.amount)
                     }
@@ -195,21 +195,6 @@ private struct ConnectionCard: View {
         if connection.status == .pending { return "In attesa del consenso" }
         guard let synced = connection.lastSyncedAt else { return "Collegata · mai aggiornata" }
         return "Collegata · aggiornata \(RelativeTime.ago(synced))"
-    }
-
-    private func keyValue<Value: View>(_ key: String, @ViewBuilder value: () -> Value)
-        -> some View
-    {
-        VStack(spacing: 0) {
-            Divider().overlay(Palette.hairline)
-            HStack(spacing: Spacing.medium) {
-                Text(key).foregroundStyle(Palette.muted).lineLimit(1)
-                Spacer(minLength: Spacing.small)
-                value().fontWeight(.semibold).foregroundStyle(Palette.ink)
-            }
-            .font(AppFont.text(14, relativeTo: .subheadline))
-            .padding(.vertical, 10)
-        }
     }
 }
 

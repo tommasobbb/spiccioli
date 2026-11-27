@@ -54,6 +54,31 @@ struct Chevron: View {
     }
 }
 
+/// "Permesso fino al ... 12 marzo 2027": a muted key and its value, under a hairline, inside a
+/// card.
+struct KeyValueRow<Value: View>: View {
+    let key: String
+    @ViewBuilder let value: () -> Value
+
+    init(_ key: String, @ViewBuilder value: @escaping () -> Value) {
+        self.key = key
+        self.value = value
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(Palette.hairline)
+            HStack(spacing: Spacing.medium) {
+                Text(key).foregroundStyle(Palette.muted).lineLimit(1)
+                Spacer(minLength: Spacing.small)
+                value().fontWeight(.semibold).foregroundStyle(Palette.ink)
+            }
+            .font(AppFont.text(14, relativeTo: .subheadline))
+            .padding(.vertical, 10)
+        }
+    }
+}
+
 extension View {
     /// A row inside a list card: 12 pt above and below (the card gives the 16 pt sides).
     func rowPadding() -> some View {
