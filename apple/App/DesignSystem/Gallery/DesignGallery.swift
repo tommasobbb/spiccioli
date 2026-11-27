@@ -218,6 +218,15 @@
                             amount: eur("268.30"))
                     }
                     .card()
+                    MonthColumns(columns: [
+                        MonthColumn(id: 0, label: "giu", value: 248),
+                        MonthColumn(id: 1, label: "lug", value: 302),
+                        MonthColumn(id: 2, label: "ago", value: 190),
+                        MonthColumn(id: 3, label: "set", value: 231),
+                        MonthColumn(id: 4, label: "ott", value: 241),
+                        MonthColumn(id: 5, label: "nov", value: 214.6),
+                    ])
+                    .card()
                 }
             }
         }

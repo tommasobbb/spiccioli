@@ -149,11 +149,6 @@ struct EventDetailView: View {
     let eventID: UUID
     @State private var editing = false
     @State private var suggestions: [Suggestion] = []
-    /// "Tutti e 23": every movement, not only the most recent ones.
-    @State private var showingAllLines = false
-
-    private static let linesShown = 5
-
     var body: some View {
         Group {
             if let event = model.event(id: eventID) {
@@ -190,8 +185,9 @@ struct EventDetailView: View {
                     suggestionsCard
                 }
                 if !summary.lines.isEmpty {
-                    linesHeader(count: summary.lines.count)
-                    linesCard(summary.lines)
+                    SummaryLinesSection(
+                        lines: summary.lines, look: model.look(of:),
+                        accountName: model.accountName(of:))
                 }
                 DividedRows {
                     Button {
@@ -321,48 +317,6 @@ struct EventDetailView: View {
         }
         .padding(.horizontal, Spacing.regular)
         .card(padding: 0)
-    }
-
-    /// "Movimenti", and "Tutti e 23" when there are more than the card shows.
-    private func linesHeader(count: Int) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Movimenti").typeStyle(.section)
-            Spacer()
-            if count > Self.linesShown {
-                Button(showingAllLines ? "Meno" : "Tutti e \(count)") {
-                    withAnimation(.snappy) { showingAllLines.toggle() }
-                }
-                .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
-                .foregroundStyle(Palette.accent)
-            }
-        }
-        .padding(.top, Spacing.small)
-    }
-
-    private func linesCard(_ lines: [SummaryLine]) -> some View {
-        let shown = showingAllLines ? lines : Array(lines.prefix(Self.linesShown))
-        return DividedRows {
-            ForEach(shown) { line in
-                NavigationLink(value: line.block.id) {
-                    SummaryLineRow(
-                        line: line, look: model.look(of: line.block),
-                        context: context(of: line.block.movement))
-                }
-            }
-        }
-        .padding(.horizontal, Spacing.regular)
-        .padding(.vertical, Spacing.tight)
-        .card(padding: 0)
-    }
-
-    /// "3 ott · Fineco".
-    private func context(of movement: Movement) -> String {
-        [
-            movement.date.startOfDay().formatted(.dateTime.day().month(.abbreviated)),
-            model.accountName(of: movement),
-        ]
-        .compactMap { $0 }
-        .joined(separator: " · ")
     }
 }
 
