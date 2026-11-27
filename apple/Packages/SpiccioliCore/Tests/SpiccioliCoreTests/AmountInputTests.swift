@@ -37,7 +37,15 @@ struct AmountInputTests {
 
     @Test func noLeadingZeros() {
         #expect(typing("005").integerPart == "5")
-        #expect(typing("0").isEmpty)
+        #expect(typing("0,05").canonical == "0.05")
+    }
+
+    @Test func aLoneZeroIsAnAmount() {
+        let input = typing("0")
+        #expect(!input.isEmpty)
+        #expect(input.integerPart == "0")
+        #expect(input.decimal == 0)
+        #expect(typing("0<").isEmpty)
     }
 
     @Test func atMostTwoDecimalsAndOneSeparator() {

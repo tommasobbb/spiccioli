@@ -15,7 +15,8 @@ public struct AmountInput: Hashable, Sendable {
     public static let maxIntegerDigits = 7
     public static let maxFractionDigits = 2
 
-    /// The digits before the separator, without leading zeros; "" when nothing is typed yet.
+    /// The digits before the separator, without leading zeros ("0" alone is fine); "" when
+    /// nothing is typed yet.
     public private(set) var integerPart = ""
     /// The digits after the separator; nil while the separator has not been typed.
     public private(set) var fraction: String?
@@ -63,8 +64,12 @@ public struct AmountInput: Hashable, Sendable {
             guard fraction.count < Self.maxFractionDigits else { return }
             self.fraction = fraction + String(digit)
         } else {
+            // A lone "0" is a real count (an empty wallet); the next digit replaces it.
+            if integerPart == "0" {
+                integerPart = String(digit)
+                return
+            }
             guard integerPart.count < Self.maxIntegerDigits else { return }
-            if digit == "0" && integerPart.isEmpty { return }
             integerPart.append(digit)
         }
     }
