@@ -355,6 +355,7 @@
                     Doodle.confetti(width: 160)
                 }
                 .card()
+                Doodle.ring(width: 200).frame(maxWidth: .infinity).card()
                 StepsBar(number: 3, total: 5).card()
             }
         }

@@ -18,6 +18,8 @@ struct AccountsView: View {
     @State private var adding = false
     @State private var pickingFile = false
     @State private var showingArchived = false
+    /// The account whose cash I am counting.
+    @State private var counting: Account?
 
     var body: some View {
         ScrollView {
@@ -49,6 +51,7 @@ struct AccountsView: View {
         .sheet(isPresented: $adding) {
             NavigationStack { NewAccountView(model: model) }
         }
+        .sheet(item: $counting) { CountCashView(model: model, account: $0) }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.satispayExport]) {
             if case .success(let url) = $0 { Task { await imports.receive(url) } }
         }
@@ -148,7 +151,7 @@ struct AccountsView: View {
     }
 
     /// Cash: "Conta" in blue, it is counted most. Meal vouchers: "Conta", quiet. Satispay:
-    /// "Importa". Counting opens the account, where the count is.
+    /// "Importa". Counting opens "Conta i contanti".
     @ViewBuilder
     private func action(for account: Account) -> some View {
         if account.type == .satispay {
@@ -156,11 +159,11 @@ struct AccountsView: View {
         } else if account.isManual, !account.isUntrackedCash,
             account.type == .cash || account.type == .mealVouchers
         {
-            let link = NavigationLink("Conta", value: AccountRoute(accountID: account.id))
+            let count = Button("Conta") { counting = account }
             if account.type == .cash {
-                link.buttonStyle(.primary(.small))
+                count.buttonStyle(.primary(.small))
             } else {
-                link.buttonStyle(.ghost(.small))
+                count.buttonStyle(.ghost(.small))
             }
         }
     }
@@ -250,7 +253,7 @@ struct AccountDetailView: View {
     let model: AccountsModel
     let id: UUID
     @State private var name = ""
-    @State private var counted = ""
+    @State private var counting = false
 
     var body: some View {
         if let account = model.account(id: id) {
@@ -318,20 +321,12 @@ struct AccountDetailView: View {
 
     private func countSection(for account: Account) -> some View {
         Section {
-            TextField("Quanto hai adesso?", text: $counted)
-                #if os(iOS)
-                    .keyboardType(.decimalPad)
-                #endif
-            Button("Conta") {
-                if model.countCash(account, counted: counted) { counted = "" }
-            }
-            .disabled(counted.isEmpty)
-        } header: {
-            Text("Conta")
+            Button("Conta") { counting = true }
+                .sheet(isPresented: $counting) { CountCashView(model: model, account: account) }
         } footer: {
             Text(
                 "Quello che conti diventa il saldo; la differenza da quanto si aspettava "
-                    + "l'app diventa un movimento (una spesa, se ne hai meno).")
+                    + "l'app diventa un movimento, oppure correggi solo il saldo.")
         }
     }
 }

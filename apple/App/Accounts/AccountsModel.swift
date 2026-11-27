@@ -120,17 +120,26 @@ final class AccountsModel {
     /// The cash accounts whose withdrawals the summary counts as spending.
     var untrackedCash: Set<UUID> { Set(accounts.filter(\.isUntrackedCash).map(\.id)) }
 
-    /// Accepts "42,50" or "42.50". False when the amount cannot be read.
-    func countCash(_ account: Account, counted text: String) -> Bool {
-        guard let amount = Self.parseAmount(text),
-            let money = try? Money(amount, currency: account.currency)
-        else {
-            message = "Importo non valido: scrivi per esempio 42,50."
+    /// "Conta i contanti": what I counted becomes the balance; the gap a movement unless
+    /// `recordDifference` is false ("correggi solo il saldo").
+    func countCash(_ account: Account, counted: Decimal, recordDifference: Bool) -> Bool {
+        guard let money = try? Money(counted, currency: account.currency) else {
+            message = "Importo non valido."
             return false
         }
         return edit {
-            try store.countCash(accountID: account.id, counted: money, baseCurrency: baseCurrency)
+            try store.countCash(
+                accountID: account.id, counted: money, baseCurrency: baseCurrency,
+                recordDifference: recordDifference)
         }
+    }
+
+    /// How a count compares with the balance the app expects; nil without a balance.
+    func gap(of account: Account, counted: Decimal) -> CashCount.Gap? {
+        guard let expected = balances[account.id],
+            let money = try? Money(counted, currency: account.currency)
+        else { return nil }
+        return CashCount.Gap(counted: money, expected: expected)
     }
 
     nonisolated static func parseAmount(_ text: String) -> Decimal? {
