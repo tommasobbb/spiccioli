@@ -10,33 +10,49 @@ struct MonthColumn: Identifiable {
 
 /// A few months side by side, each column as tall as its value against the largest, the whole
 /// number above it: the past in cobalt-soft, the last month (the one looked at) in cobalt.
+/// `onAccent` is for a cobalt card (the days of a week): faint white columns with no number,
+/// the largest in lime.
 struct MonthColumns: View {
     let columns: [MonthColumn]
     var height: CGFloat = 96
+    var onAccent = false
 
     var body: some View {
         let largest = columns.map(\.value).max() ?? 0
+        let highlighted =
+            onAccent ? columns.first { $0.value == largest && largest > 0 }?.id : columns.last?.id
         HStack(alignment: .bottom, spacing: 10) {
             ForEach(columns) { column in
-                let isLast = column.id == columns.last?.id
+                let isHighlighted = column.id == highlighted
                 VStack(spacing: 6) {
-                    Text(Self.whole(column.value))
-                        .font(AppFont.text(10.5, weight: .bold, relativeTo: .caption2))
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.ink)
+                    if !onAccent {
+                        Text(Self.whole(column.value))
+                            .font(AppFont.text(10.5, weight: .bold, relativeTo: .caption2))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.ink)
+                    }
                     UnevenRoundedRectangle(
                         topLeadingRadius: 8, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
                         topTrailingRadius: 8
                     )
-                    .fill(isLast ? Palette.accent : Palette.accentSoft)
+                    .fill(fill(highlighted: isHighlighted))
                     .frame(height: max(height * Self.share(of: column.value, in: largest), 4))
                     Text(column.label)
                         .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(onAccent ? Palette.onAccent : Palette.muted)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
             }
+        }
+    }
+
+    private func fill(highlighted: Bool) -> Color {
+        switch (onAccent, highlighted) {
+        case (false, true): Palette.accent
+        case (false, false): Palette.accentSoft
+        case (true, true): Palette.positive
+        case (true, false): Palette.onAccent.opacity(0.35)
         }
     }
 
