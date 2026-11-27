@@ -57,6 +57,44 @@ final class RulesModel {
 
     func draft(of rule: Rule) -> RuleDraft { RuleDraft(rule) }
 
+    /// "Ricordalo": movements like this one mean `kind` and `category` from now on. The rule
+    /// proposes, it does not decide (not sure: the movement stays to review), and goes just
+    /// before the rule that wins for this movement now, so it wins next time. Nothing is
+    /// created when the winning rule already says the same.
+    func remember(_ block: MovementBlock, kind: SplitKind, category: Category?) {
+        var draft = draft(from: block)
+        draft.kind = kind
+        draft.categoryID = category?.id
+        draft.transferAccountID = nil
+        draft.sure = false
+        let new: Rule
+        do {
+            new = try draft.rule()
+        } catch {
+            message = error.message
+            return
+        }
+        do {
+            let all = try store.rules()
+            let engine = RuleEngine(rules: all, categories: try store.categories())
+            if let winner = engine.rule(for: block.movement), winner.kind == new.kind,
+                winner.categoryID == new.categoryID
+            {
+                return
+            }
+            let saved = engine.inserting(new, for: block.movement, among: all)
+            edit { for rule in saved { try store.saveRule(rule) } }
+        } catch {
+            message = "Regola non salvata."
+        }
+    }
+
+    /// Whether "Ricordalo" makes sense: only a clean counterparty (the shop's name) catches
+    /// the next movements, the bank's description changes every time.
+    static func canRemember(_ block: MovementBlock) -> Bool {
+        Rule.cleanText(block.movement.counterparty) != nil
+    }
+
     /// How many movements on this device the rule would catch now.
     func matchCount(of draft: RuleDraft) -> Int? {
         guard let rule = try? draft.rule(), let blocks = try? store.movementBlocks() else {

@@ -97,7 +97,8 @@ struct WeekReviewView: View {
         let new = blocks.filter { $0.movement.review == .new }.map(\.id)
         return Section {
             ForEach(blocks) { block in
-                InboxRow(block: block, model: movements, categories: categories)
+                InboxRow(
+                    block: block, model: movements, categories: categories, accounts: accounts)
             }
         } header: {
             HStack {
@@ -117,7 +118,7 @@ struct WeekReviewView: View {
             ForEach(debt.movementIDs, id: \.self) { id in
                 if let block = model.block(id) {
                     NavigationLink(value: id) {
-                        MovementRow(block: block, categories: categories, inInbox: false)
+                        MovementRow(block: block, categories: categories)
                     }
                 }
             }
