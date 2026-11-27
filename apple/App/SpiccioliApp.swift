@@ -18,7 +18,8 @@ struct SpiccioliApp: App {
     @State private var summary: SummaryModel
     @State private var events: EventsModel
     @State private var weekReview: WeekReviewModel
-    @State private var tab = AppTab.summary
+    @State private var banks: BanksModel
+    @State private var tab = AppTab.home
     @State private var auth: AuthModel
     @Environment(\.scenePhase) private var scenePhase
 
@@ -56,6 +57,7 @@ struct SpiccioliApp: App {
         _imports = State(
             initialValue: SatispayImports(
                 client: client, engine: engine, uploads: uploads))
+        _banks = State(initialValue: BanksModel(client: client))
     }
 
     var body: some Scene {
@@ -82,32 +84,35 @@ struct SpiccioliApp: App {
     }
 
     /// Shown once signed in: its tasks start the syncs, so nothing runs without a token.
+    /// Home · Inbox · Movimenti · Tu: the rarer screens open from Tu.
     private var tabs: some View {
-        // Development screens: system components only, the real design comes later.
         TabView(selection: $tab) {
-            Tab("Riepilogo", systemImage: "chart.bar", value: .summary) {
+            Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
                 SummaryView(
                     model: summary, movements: movements, categories: categories, rules: rules,
                     accounts: accounts, weekReview: weekReview, imports: imports, events: events,
-                    showInbox: { tab = .inbox })
+                    showInbox: { tab = .inbox }
+                )
             }
-            Tab("Inbox", systemImage: "tray", value: .inbox) {
+            Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
                 InboxView(
-                    model: movements, categories: categories, rules: rules, accounts: accounts)
+                    model: movements, categories: categories, rules: rules, accounts: accounts
+                )
             }
             .badge(movements.inboxCount)
-            Tab("Movimenti", systemImage: "list.bullet", value: .movements) {
+            Tab(
+                AppTab.movements.title, systemImage: AppTab.movements.systemImage,
+                value: .movements
+            ) {
                 MovementsView(
-                    model: movements, categories: categories, rules: rules, accounts: accounts)
+                    model: movements, categories: categories, rules: rules, accounts: accounts
+                )
             }
-            Tab("Conti", systemImage: "wallet.bifold", value: .accounts) {
-                AccountsView(model: accounts, imports: imports, auth: auth)
-            }
-            Tab("Categorie", systemImage: "folder", value: .categories) {
-                CategoriesView(model: categories, rules: rules)
-            }
-            Tab("Banche", systemImage: "building.columns", value: .banks) {
-                BanksView(model: BanksModel(client: client))
+            Tab(AppTab.you.title, systemImage: AppTab.you.systemImage, value: .you) {
+                YouView(
+                    accounts: accounts, categories: categories, rules: rules, events: events,
+                    banks: banks, movements: movements, imports: imports, auth: auth
+                )
             }
         }
         .task { await categories.observe() }
@@ -132,7 +137,26 @@ struct SpiccioliApp: App {
     }
 }
 
-/// The app's tabs, so that a screen can open another one (Riepilogo → Inbox).
+/// The app's tabs, so that a screen can open another one (Riepilogo → Inbox). The rarer screens
+/// (accounts, banks, categories, rules, events) open from Tu.
 enum AppTab: Hashable {
-    case summary, inbox, movements, accounts, categories, banks
+    case home, inbox, movements, you
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .inbox: "Inbox"
+        case .movements: "Movimenti"
+        case .you: "Tu"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .home: "house"
+        case .inbox: "tray"
+        case .movements: "list.bullet"
+        case .you: "person.crop.circle"
+        }
+    }
 }

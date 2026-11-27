@@ -7,69 +7,41 @@ struct AccountRoute: Hashable {
     let accountID: UUID
 }
 
-/// Every account with its balance. Manual ones (cash, meal vouchers...) are created and edited
-/// here; banks are linked from the Banche tab, Satispay exports imported from here. "Esci" sits at
-/// the bottom until there is a settings screen.
+/// Every account with its balance, opened from Tu. Manual ones (cash, meal vouchers...) are
+/// created and edited here; banks are linked from Banche, Satispay exports imported from Tu.
 struct AccountsView: View {
     let model: AccountsModel
-    let imports: SatispayImports
-    let auth: AuthModel
     @State private var adding = false
-    @State private var pickingFile = false
-    @State private var signingOut = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let message = model.message {
-                    Text(message).font(.footnote).foregroundStyle(.orange)
-                }
-                section("Banche e file", model.active.filter { !$0.isManual })
-                section("A mano", model.active.filter(\.isManual))
-                let archived = model.accounts.filter(\.isArchived)
-                if !archived.isEmpty {
-                    Section("Archiviati") {
-                        ForEach(archived) { account in
-                            HStack {
-                                Text(account.displayName).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("Ripristina") { model.setArchived(account, false) }
-                            }
+        List {
+            if let message = model.message {
+                Text(message).font(.footnote).foregroundStyle(.orange)
+            }
+            section("Banche e file", model.active.filter { !$0.isManual })
+            section("A mano", model.active.filter(\.isManual))
+            let archived = model.accounts.filter(\.isArchived)
+            if !archived.isEmpty {
+                Section("Archiviati") {
+                    ForEach(archived) { account in
+                        HStack {
+                            Text(account.displayName).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Ripristina") { model.setArchived(account, false) }
                         }
                     }
                 }
-                #if DEBUG
-                    Section {
-                        NavigationLink("Design system") { DesignGallery() }
-                    }
-                #endif
-                Section {
-                    Button("Esci", role: .destructive) { signingOut = true }
-                }
             }
-            .navigationTitle("Conti")
-            .confirmationDialog("Uscire da questo dispositivo?", isPresented: $signingOut) {
-                Button("Esci", role: .destructive) { Task { await auth.signOut() } }
-            } message: {
-                Text(
-                    "Il codice smette di funzionare: per rientrare ne serve uno nuovo. I dati restano."
-                )
-            }
-            .navigationDestination(for: AccountRoute.self) { route in
-                AccountDetailView(model: model, id: route.accountID)
-            }
-            .toolbar {
-                Button("Importa da Satispay", systemImage: "square.and.arrow.down") {
-                    pickingFile = true
-                }
-                Button("Nuovo conto", systemImage: "plus") { adding = true }
-            }
-            .sheet(isPresented: $adding) {
-                NavigationStack { NewAccountView(model: model) }
-            }
-            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.satispayExport]) {
-                if case .success(let url) = $0 { Task { await imports.receive(url) } }
-            }
+        }
+        .navigationTitle("Conti")
+        .navigationDestination(for: AccountRoute.self) { route in
+            AccountDetailView(model: model, id: route.accountID)
+        }
+        .toolbar {
+            Button("Nuovo conto", systemImage: "plus") { adding = true }
+        }
+        .sheet(isPresented: $adding) {
+            NavigationStack { NewAccountView(model: model) }
         }
     }
 

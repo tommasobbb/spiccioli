@@ -3,7 +3,7 @@
     import SwiftUI
 
     /// Every piece of the design system on one screen, to see them together (Debug builds only:
-    /// from the sign-in screen and from Conti).
+    /// from the sign-in screen and from Tu).
     struct DesignGallery: View {
         @State private var toggleOn = true
         @State private var toggleOff = false

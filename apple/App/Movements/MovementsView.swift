@@ -36,7 +36,7 @@ struct MovementsView: View {
                     ContentUnavailableView(
                         "Nessun movimento", systemImage: "tray",
                         description: Text(
-                            "Collega una banca dalla scheda Banche, o segna una spesa con +."))
+                            "Collega una banca da Tu → Banche, o segna una spesa con +."))
                 }
             }
             .navigationTitle("Movimenti")
