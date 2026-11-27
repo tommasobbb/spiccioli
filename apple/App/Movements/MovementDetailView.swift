@@ -108,7 +108,7 @@ struct MovementDetailView: View {
         .sheet(item: $matching) { match in
             NavigationStack {
                 if let split = block.splits.first(where: { $0.id == match.splitID }) {
-                    RefundMatchView(model: model, block: block, split: split)
+                    RefundMatchView(model: model, accounts: accounts, block: block, split: split)
                 }
             }
         }
