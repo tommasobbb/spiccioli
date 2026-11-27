@@ -10,8 +10,9 @@ import SpiccioliStore
 @MainActor
 @Observable
 final class SatispayImports {
-    /// What the last attempt did, for an alert. Nil when there is nothing to say.
-    var note: String?
+    /// What the last attempt did: a toast when it all went well, an alert when something went
+    /// wrong. Nil when there is nothing to say.
+    var outcome: ImportOutcome?
     private let client: SpiccioliClient
     private let engine: SyncEngine
     private let uploads: PendingUploads?
@@ -26,19 +27,23 @@ final class SatispayImports {
     /// A file opened from another app or picked in the file importer.
     func receive(_ url: URL) async {
         guard let uploads else {
-            note = "Cartella dei file in attesa non disponibile: import non possibile."
+            outcome = ImportOutcome(
+                imported: [],
+                problems: ["Cartella dei file in attesa non disponibile: import non possibile."])
             return
         }
         // Files outside the app's own folders are readable only inside this access.
         let scoped = url.startAccessingSecurityScopedResource()
+        var readable = true
         do {
             try uploads.add(try Data(contentsOf: url))
         } catch {
-            note = "File non leggibile."
+            readable = false
+            outcome = ImportOutcome(imported: [], problems: ["File non leggibile."])
         }
         if scoped { url.stopAccessingSecurityScopedResource() }
         LocalData.removeInboxCopy(url)
-        if note == nil { await uploadPending(reportingOffline: true) }
+        if readable { await uploadPending(reportingOffline: true) }
     }
 
     /// Sends the waiting files, oldest first, then syncs to bring their movements here.
@@ -71,9 +76,21 @@ final class SatispayImports {
         } catch {
             problems.append("File in attesa non leggibili.")
         }
-        let lines = sent.map(importMessage) + problems
-        note = lines.isEmpty ? nil : lines.joined(separator: "\n")
+        if !sent.isEmpty || !problems.isEmpty {
+            outcome = ImportOutcome(imported: sent.map(importMessage), problems: problems)
+        }
     }
+}
+
+/// What one import did: a line per file that went up, a line per problem.
+struct ImportOutcome: Equatable {
+    let id = UUID()
+    let imported: [String]
+    let problems: [String]
+
+    var hasProblems: Bool { !problems.isEmpty }
+    /// Every line, for the alert or the week review.
+    var text: String { (imported + problems).joined(separator: "\n") }
 }
 
 /// "Satispay: 11 movimenti nuovi, 1 aggiornato. 2 righe saltate."

@@ -172,8 +172,9 @@ struct WeekReviewView: View {
             .typeStyle(.body)
             .foregroundStyle(Palette.muted)
             .frame(maxWidth: 300)
-            if let note = imports.note {
-                Text(note).typeStyle(.caption).card(.attention)
+            if let outcome = imports.outcome {
+                Banner(tone: outcome.hasProblems ? .attention : .success, title: outcome.text)
+                    .multilineTextAlignment(.leading)
             } else if let last = model.lastSatispayImport {
                 Text("\(Text("Ultimo import:").bold()) \(last)")
                     .typeStyle(.caption)

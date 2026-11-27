@@ -30,6 +30,8 @@ struct SpiccioliApp: App {
     /// floating tab bar goes.
     @State private var safeBottom: CGFloat = 0
     @State private var auth: AuthModel
+    /// The app's toasts, shown over every screen.
+    @State private var toasts = ToastCenter()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -80,15 +82,22 @@ struct SpiccioliApp: App {
             .onOpenURL { url in
                 Task { await imports.receive(url) }
             }
+            // An import that went well is a toast; one with a problem is an alert, to be read.
+            .onChange(of: imports.outcome) { _, outcome in
+                if let outcome, !outcome.hasProblems { toasts.show(outcome.text) }
+            }
             .alert(
                 "Import Satispay",
                 isPresented: Binding(
-                    get: { imports.note != nil }, set: { if !$0 { imports.note = nil } })
+                    get: { imports.outcome?.hasProblems == true },
+                    set: { if !$0 { imports.outcome = nil } })
             ) {
                 Button("OK") {}
             } message: {
-                Text(imports.note ?? "")
+                Text(imports.outcome?.text ?? "")
             }
+            .toastOverlay(toasts)
+            .environment(toasts)
         }
     }
 
