@@ -10,6 +10,7 @@ struct CountCashView: View {
     @State private var input = AmountInput()
     @State private var recordDifference = true
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -24,7 +25,7 @@ struct CountCashView: View {
                 .frame(maxWidth: .infinity)
                 .background { Doodle.ring() }
             if let message = model.message {
-                Text(message).typeStyle(.caption)
+                Banner(problem: message)
             }
             gapCard
             Spacer(minLength: 0)
@@ -110,6 +111,8 @@ struct CountCashView: View {
 
     private func save() {
         if model.countCash(account, counted: input.decimal, recordDifference: recordDifference) {
+            let counted = input.decimal.formatted(.currency(code: account.currency))
+            toasts.show("Saldo aggiornato: \(counted)")
             dismiss()
         }
     }

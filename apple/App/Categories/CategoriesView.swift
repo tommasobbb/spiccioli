@@ -27,7 +27,7 @@ struct CategoriesView: View {
             PillSegmented(selection: $kind, options: CategoryKind.allCases) { $0.label }
                 .bareRow()
             if let message = model.message {
-                Text(message).typeStyle(.caption).bareRow()
+                Banner(problem: message).bareRow()
             }
             Section {
                 ForEach(roots) { root in

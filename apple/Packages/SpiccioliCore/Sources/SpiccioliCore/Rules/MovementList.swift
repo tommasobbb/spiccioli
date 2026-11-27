@@ -31,6 +31,15 @@ public enum MovementList {
             .map { date, blocks in Day(date: date, blocks: blocks, total: total(of: blocks)) }
     }
 
+    /// An account's latest movements, newest day first as in the list, and how many it has in
+    /// all (the account detail shows a few and links to the rest).
+    public static func recent(of blocks: [MovementBlock], account: UUID, limit: Int)
+        -> (blocks: [MovementBlock], count: Int)
+    {
+        let all = days(of: blocks, account: account, search: "").flatMap(\.blocks)
+        return (Array(all.prefix(limit)), all.count)
+    }
+
     /// The sum in the base currency of every split that is not a transfer.
     static func total(of blocks: [MovementBlock]) -> Money {
         let currency = blocks.first?.movement.baseAmount.currency ?? "EUR"

@@ -25,6 +25,7 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           (Chiudi la settimana: the steps to close a Monday–Sunday CalendarWeek,
                           read from the rules above, nothing stored); RecentCategories (the
                           quick add's chips); CashCount (balance + gap, or the balance only);
+                          SyncNotices (sync problems → one banner per kind, offline first);
                           Model/AmountInput (an amount typed on the keypad, key by key). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
@@ -86,7 +87,9 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           charts), Radius/Spacing/shadows, Typography (Bricolage Grotesque + DM Sans,
                           App/Resources/Fonts, listed in Info.plist), components (card, buttons,
                           Chip, Pill, CategoryBadge, MoneyText `.plain`/`.flow`, HeroAmount,
-                          PillSegmented, MovementRowContent), the mascot Spicciolo. DesignGallery
+                          PillSegmented, MovementRowContent, Banner: offline/success/attention/
+                          calm, Toast: a `ToastCenter` in the environment, shown by
+                          `.toastOverlay` on the root), the mascot Spicciolo. DesignGallery
                           (Debug only, from sign-in and Tu) shows them all. Screens use these,
                           never raw colours or fonts. Category looks (pastel + symbol by default
                           key): App/Categories/CategoryLooks.swift.

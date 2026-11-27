@@ -12,6 +12,8 @@ struct InboxView: View {
     let accounts: AccountsModel
     /// Opens the Movimenti tab, from the empty Inbox.
     let showMovements: () -> Void
+    /// "Rinnova" on an expired bank permission opens Banche.
+    let showBanks: () -> Void
     /// The movement whose category I am changing.
     @State private var picking: MovementBlock?
     @State private var confirmingAll = false
@@ -22,8 +24,9 @@ struct InboxView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
+                    SyncNoticesView(notices: model.syncNotices, showBanks: showBanks)
                     if let message = model.message {
-                        Text(message).typeStyle(.caption).card(.attention)
+                        Banner(problem: message)
                     }
                     if model.hasLoaded && model.inboxCount == 0 {
                         empty

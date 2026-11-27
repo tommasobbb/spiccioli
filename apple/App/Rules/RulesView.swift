@@ -11,7 +11,7 @@ struct RulesView: View {
     var body: some View {
         List {
             if let message = model.message {
-                Text(message).typeStyle(.caption).bareRow()
+                Banner(problem: message).bareRow()
             }
             if model.rules.isEmpty {
                 EmptyState(

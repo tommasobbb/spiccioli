@@ -11,6 +11,7 @@
         @State private var filter = "Tutti"
         @State private var tab = AppTab.home
         @State private var typed = AmountInput(Decimal(string: "12.5")!)
+        @Environment(ToastCenter.self) private var toasts
 
         var body: some View {
             ScrollView {
@@ -23,6 +24,7 @@
                     controls
                     keypad
                     cards
+                    alerts
                     movements
                     badges
                     accounts
@@ -360,6 +362,29 @@
             }
         }
 
+        private var alerts: some View {
+            section("Avvisi e stati") {
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    Banner(
+                        tone: .offline, title: "Sei offline.",
+                        text: "Puoi continuare: sincronizzo appena torna la rete.")
+                    Banner(
+                        tone: .success, title: "Satispay: 6 movimenti nuovi.",
+                        text: "2 erano già in Fineco: li ho uniti.")
+                    Banner(
+                        tone: .attention, title: "Revolut: permesso scaduto.",
+                        text: "Non arrivano più movimenti.", actionTitle: "Rinnova", action: {})
+                    Banner(
+                        tone: .calm, title: "Fineco non risponde.",
+                        text: "Riprovo da solo più tardi, non devi fare niente.")
+                    Banner(problem: "Importo non valido.")
+                    Toast(text: "Saldo aggiornato: 38,50 €")
+                    Button("Mostra un toast") { toasts.show("Questo è un toast di conferma") }
+                        .buttonStyle(.primary(.small))
+                }
+            }
+        }
+
         // MARK: Helpers
 
         private func section<Content: View>(
@@ -377,6 +402,6 @@
     }
 
     #Preview {
-        NavigationStack { DesignGallery() }
+        NavigationStack { DesignGallery() }.environment(ToastCenter())
     }
 #endif

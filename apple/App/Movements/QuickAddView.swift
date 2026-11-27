@@ -18,6 +18,7 @@ struct QuickAddView: View {
     @State private var pickingDay = false
     @State private var pickingCategory = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts
 
     init(
         movements: MovementsModel, accounts: AccountsModel, categories: CategoriesModel,
@@ -35,7 +36,7 @@ struct QuickAddView: View {
             header
             amount
             if let message = movements.message {
-                Text(message).typeStyle(.caption).card(.attention, padding: Spacing.medium)
+                Banner(problem: message)
             }
             Text("Pagato con").typeStyle(.label)
             accountChips
@@ -211,12 +212,28 @@ struct QuickAddView: View {
     private func save() {
         var typed = draft
         typed.amount = input.canonical
+        let category = categories.category(id: draft.categoryID)
         if movements.saveTyped(
-            typed, account: account, category: categories.category(id: draft.categoryID),
-            baseCurrency: accounts.baseCurrency)
+            typed, account: account, category: category, baseCurrency: accounts.baseCurrency)
         {
+            toasts.show(
+                Self.savedLine(
+                    what: category?.displayName ?? draft.counterparty, amount: input.decimal,
+                    account: account))
             dismiss()
         }
+    }
+
+    /// The toast after saving: "Salvato: Bar, 12,50 € in contanti", "Salvato: 8,00 € su Fineco".
+    static func savedLine(what: String, amount: Decimal, account: Account?) -> String {
+        let currency = account?.currency ?? "EUR"
+        var line = "Salvato: "
+        if !what.isEmpty { line += "\(what), " }
+        line += amount.formatted(.currency(code: currency))
+        if let account {
+            line += account.type == .cash ? " in contanti" : " su \(account.displayName)"
+        }
+        return line
     }
 
     /// "Oggi", "Ieri", else "24 nov".

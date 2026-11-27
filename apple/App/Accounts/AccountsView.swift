@@ -14,7 +14,10 @@ struct AccountsView: View {
     let model: AccountsModel
     let banks: BanksModel
     let movements: MovementsModel
+    let categories: CategoriesModel
     let imports: SatispayImports
+    /// An account's "Tutti in Movimenti": the Movimenti tab on that account.
+    let showMovements: (UUID) -> Void
     @State private var adding = false
     @State private var pickingFile = false
     @State private var showingArchived = false
@@ -25,7 +28,7 @@ struct AccountsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.caption)
+                    Banner(problem: message)
                 }
                 total
                 group("Si aggiornano da soli", model.active.filter { $0.feed == .bank }) {
@@ -43,7 +46,9 @@ struct AccountsView: View {
         .background(Palette.background)
         .screenTitle("Conti")
         .navigationDestination(for: AccountRoute.self) { route in
-            AccountDetailView(model: model, id: route.accountID)
+            AccountDetailView(
+                model: model, banks: banks, movements: movements, categories: categories,
+                imports: imports, id: route.accountID, showMovements: showMovements)
         }
         .toolbar {
             Button("Nuovo conto", systemImage: "plus") { adding = true }
@@ -117,7 +122,8 @@ struct AccountsView: View {
                     CategoryBadge(look: account.type.look)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title(of: account)).typeStyle(.strong).lineLimit(1)
-                        Text(freshness(of: account)).typeStyle(.caption).lineLimit(1)
+                        Text(freshness(of: account, accounts: model, movements: movements))
+                            .typeStyle(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -135,19 +141,6 @@ struct AccountsView: View {
         }
         let amount = balance.amount.formatted(.currency(code: balance.currency))
         return "\(account.displayName) · \(amount)"
-    }
-
-    private func freshness(of account: Account) -> String {
-        if account.isUntrackedCash { return "il prelievo conta già come speso" }
-        if account.feed == .csv {
-            return movements.lastPaymentDay(on: [account.id])
-                .map { "ultimo: \(RelativeTime.day($0))" } ?? "mai importato"
-        }
-        let counted = account.type == .cash || account.type == .mealVouchers
-        guard let seen = model.balanceDates[account.id] else {
-            return counted ? "mai contati" : "mai aggiornato"
-        }
-        return "\(counted ? "contati" : "aggiornato") \(RelativeTime.ago(seen))"
     }
 
     /// Cash: "Conta" in blue, it is counted most. Meal vouchers: "Conta", quiet. Satispay:
@@ -248,87 +241,22 @@ private struct NewAccountView: View {
     }
 }
 
-/// One account: its balance and, for a manual one, rename, archive and count.
-struct AccountDetailView: View {
-    let model: AccountsModel
-    let id: UUID
-    @State private var name = ""
-    @State private var counting = false
-
-    var body: some View {
-        if let account = model.account(id: id) {
-            form(for: account)
-        } else {
-            ContentUnavailableView("Conto non più disponibile", systemImage: "wallet.bifold")
-        }
+/// How fresh an account's balance is: "contati 12 giorni fa", "aggiornato 10 min fa",
+/// "ultimo: ieri" for an import. Conti and the account detail say it the same way.
+@MainActor
+func freshness(of account: Account, accounts: AccountsModel, movements: MovementsModel)
+    -> String
+{
+    if account.isUntrackedCash { return "il prelievo conta già come speso" }
+    if account.feed == .csv {
+        return movements.lastPaymentDay(on: [account.id])
+            .map { "ultimo: \(RelativeTime.day($0))" } ?? "mai importato"
     }
-
-    private func form(for account: Account) -> some View {
-        Form {
-            if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
-            }
-            Section {
-                LabeledContent("Tipo", value: account.type.label)
-                if account.isUntrackedCash {
-                    // No balance: nobody writes down what is spent from it.
-                } else if let balance = model.balances[account.id] {
-                    LabeledContent("Saldo") {
-                        Text(balance.amount, format: .currency(code: balance.currency))
-                            .monospacedDigit()
-                    }
-                } else {
-                    LabeledContent("Saldo", value: "Non ancora noto")
-                }
-            }
-            if account.isManual {
-                Section("Nome") {
-                    TextField(account.displayName, text: $name)
-                        .onSubmit { model.rename(account, to: name) }
-                }
-                if account.type == .cash {
-                    Section {
-                        Toggle(
-                            "Seguo i contanti",
-                            isOn: Binding(
-                                get: { account.isTracked },
-                                set: { model.setTracked(account, $0) }))
-                    } footer: {
-                        Text(
-                            account.isTracked
-                                ? "Segni le spese in contanti o li conti ogni tanto."
-                                : "Quello che prelevi conta come speso il giorno del prelievo. "
-                                    + "Le spese segnate qui non contano nel Riepilogo; "
-                                    + "rimborsi ed entrate sì.")
-                    }
-                }
-                if !account.isUntrackedCash {
-                    countSection(for: account)
-                }
-                Section {
-                    Button(account.isArchived ? "Ripristina" : "Archivia") {
-                        model.setArchived(account, !account.isArchived)
-                    }
-                } footer: {
-                    Text("Archiviato non compare più tra i conti, ma i suoi movimenti restano.")
-                }
-            }
-        }
-        .navigationTitle(account.displayName)
-        .onAppear { name = account.displayName }
-        .onDisappear { if account.isManual { model.rename(account, to: name) } }
+    let counted = account.type == .cash || account.type == .mealVouchers
+    guard let seen = accounts.balanceDates[account.id] else {
+        return counted ? "mai contati" : "mai aggiornato"
     }
-
-    private func countSection(for account: Account) -> some View {
-        Section {
-            Button("Conta") { counting = true }
-                .sheet(isPresented: $counting) { CountCashView(model: model, account: account) }
-        } footer: {
-            Text(
-                "Quello che conti diventa il saldo; la differenza da quanto si aspettava "
-                    + "l'app diventa un movimento, oppure correggi solo il saldo.")
-        }
-    }
+    return "\(counted ? "contati" : "aggiornato") \(RelativeTime.ago(seen))"
 }
 
 extension UTType {

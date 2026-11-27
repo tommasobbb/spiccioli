@@ -38,7 +38,7 @@ struct MovementDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 hero(block)
                 if let message = model.message {
-                    Text(message).typeStyle(.caption).card(.attention)
+                    Banner(problem: message)
                 }
                 if let reason = block.reviewReason {
                     VStack(alignment: .leading, spacing: Spacing.tight) {

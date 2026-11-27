@@ -23,7 +23,7 @@ struct EventPicker: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.body).card(.attention)
+                    Banner(problem: message)
                 }
                 DividedRows {
                     row("Nessun evento", subtitle: nil, id: nil) { onPick(nil) }

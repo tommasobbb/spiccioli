@@ -73,7 +73,7 @@ struct AdvanceView: View {
                     subtitle: block.subtitle(
                         amount: pieceName == nil ? nil : split.amount, accounts: accounts))
                 if let message = model.message {
-                    Text(message).typeStyle(.caption).card(.attention)
+                    Banner(problem: message)
                 }
                 if split.advance == nil {
                     choices(block, split, paid: paid)

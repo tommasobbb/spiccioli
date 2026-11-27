@@ -12,11 +12,15 @@ struct YouView: View {
     let movements: MovementsModel
     let imports: SatispayImports
     let auth: AuthModel
+    /// The pages open in Tu: the app opens Banche from a banner elsewhere.
+    @Binding var path: NavigationPath
+    /// An account's "Tutti in Movimenti": the Movimenti tab on that account.
+    let showMovements: (UUID) -> Void
     @State private var pickingFile = false
     @State private var signingOut = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Tu").typeStyle(.title)
@@ -94,7 +98,9 @@ struct YouView: View {
     private func destination(_ route: YouRoute) -> some View {
         switch route {
         case .accounts:
-            AccountsView(model: accounts, banks: banks, movements: movements, imports: imports)
+            AccountsView(
+                model: accounts, banks: banks, movements: movements, categories: categories,
+                imports: imports, showMovements: showMovements)
         case .banks: BanksView(model: banks)
         case .categories: CategoriesView(model: categories)
         case .rules: RulesView(model: rules, categories: categories)
@@ -230,6 +236,6 @@ struct YouView: View {
 }
 
 /// The pages Tu opens.
-private enum YouRoute: Hashable {
+enum YouRoute: Hashable {
     case accounts, banks, categories, rules, events
 }

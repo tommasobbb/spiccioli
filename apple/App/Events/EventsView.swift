@@ -21,7 +21,7 @@ struct EventsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.body).card(.attention)
+                    Banner(problem: message)
                 }
                 ForEach(model.trips) { trip in
                     TripSuggestionCard(trip: trip) {
@@ -170,7 +170,7 @@ struct EventDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.body).card(.attention)
+                    Banner(problem: message)
                 }
                 hero(event, summary: summary)
                 if let note = note(event, summary: summary) {
@@ -382,7 +382,7 @@ struct EventFormView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message {
-                    Text(message).typeStyle(.body).card(.attention)
+                    Banner(problem: message)
                 }
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     Text("Nome").typeStyle(.label)

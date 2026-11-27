@@ -110,7 +110,7 @@ struct SplitEditorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let message = model.message {
-                    Text(message).typeStyle(.caption).card(.attention)
+                    Banner(problem: message)
                 }
                 summary(remainder)
                 ForEach($draft.pieces) { $piece in
