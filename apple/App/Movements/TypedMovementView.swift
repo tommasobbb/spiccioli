@@ -20,6 +20,13 @@ struct TypedDraft: Identifiable, Equatable {
 
     init(accountID: UUID?) { self.accountID = accountID }
 
+    /// A new expense on the cash I follow, else on the first manual account. Cash I don't follow
+    /// is no default: what I type there does not count.
+    static func newExpense(accounts: [Account]) -> TypedDraft {
+        let typable = accounts.filter { $0.isManual && !$0.isUntrackedCash }
+        return TypedDraft(accountID: typable.first { $0.key == "cash" }?.id ?? typable.first?.id)
+    }
+
     init(_ block: MovementBlock) {
         editing = block.id
         accountID = block.movement.accountID

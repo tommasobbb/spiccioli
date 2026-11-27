@@ -1,53 +1,51 @@
 import SpiccioliCore
 import SwiftUI
 
-/// The category tree of one kind: reorder, archive, add; tap one to rename or move it.
+/// A category to open (a typed value: the Tu stack also opens movements by UUID).
+struct CategoryRoute: Hashable {
+    let categoryID: UUID
+}
+
+/// The category tree of one kind, opened from Tu: reorder, archive, add; tap one to rename or
+/// move it.
 struct CategoriesView: View {
     let model: CategoriesModel
-    let rules: RulesModel
     @State private var kind = CategoryKind.expense
     @State private var adding = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Picker("Natura", selection: $kind) {
-                    ForEach(CategoryKind.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                if let message = model.message {
-                    Text(message).font(.footnote).foregroundStyle(.orange)
-                }
-                Section {
-                    let roots = model.tree.roots(kind)
-                    ForEach(roots) { root in
-                        NavigationLink(value: root.id) {
-                            CategoryRow(category: root, children: model.tree.children(of: root))
-                        }
-                        .swipeActions { archiveButton(root) }
+        List {
+            Picker("Natura", selection: $kind) {
+                ForEach(CategoryKind.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if let message = model.message {
+                Text(message).font(.footnote).foregroundStyle(.orange)
+            }
+            Section {
+                let roots = model.tree.roots(kind)
+                ForEach(roots) { root in
+                    NavigationLink(value: CategoryRoute(categoryID: root.id)) {
+                        CategoryRow(category: root, children: model.tree.children(of: root))
                     }
-                    .onMove { model.reorder(roots, from: $0, to: $1) }
+                    .swipeActions { archiveButton(root) }
                 }
-                archivedSection
+                .onMove { model.reorder(roots, from: $0, to: $1) }
             }
-            .navigationTitle("Categorie")
-            .navigationDestination(for: UUID.self) { id in
-                CategoryDetailView(model: model, id: id)
-            }
-            .toolbar {
-                #if os(iOS)
-                    EditButton()  // drag to reorder; on the Mac dragging works without it
-                #endif
-                Button("Nuova categoria", systemImage: "plus") { adding = true }
-                NavigationLink {
-                    RulesView(model: rules, categories: model)
-                } label: {
-                    Label("Regole", systemImage: "wand.and.stars")
-                }
-            }
-            .newCategoryAlert(isPresented: $adding) { name in
-                model.create(name: name, kind: kind, under: nil)
-            }
+            archivedSection
+        }
+        .navigationTitle("Categorie")
+        .navigationDestination(for: CategoryRoute.self) { route in
+            CategoryDetailView(model: model, id: route.categoryID)
+        }
+        .toolbar {
+            #if os(iOS)
+                EditButton()  // drag to reorder; on the Mac dragging works without it
+            #endif
+            Button("Nuova categoria", systemImage: "plus") { adding = true }
+        }
+        .newCategoryAlert(isPresented: $adding) { name in
+            model.create(name: name, kind: kind, under: nil)
         }
     }
 
@@ -132,13 +130,15 @@ struct CategoryDetailView: View {
             if category.parentID == nil {
                 Section("Sottocategorie") {
                     ForEach(children) { child in
-                        NavigationLink(child.displayName, value: child.id)
-                            .swipeActions {
-                                Button("Archivia", systemImage: "archivebox") {
-                                    model.setArchived(child, true)
-                                }
-                                .tint(.orange)
+                        NavigationLink(
+                            child.displayName, value: CategoryRoute(categoryID: child.id)
+                        )
+                        .swipeActions {
+                            Button("Archivia", systemImage: "archivebox") {
+                                model.setArchived(child, true)
                             }
+                            .tint(.orange)
+                        }
                     }
                     .onMove { model.reorder(children, from: $0, to: $1) }
                     Button("Aggiungi sottocategoria", systemImage: "plus") { adding = true }
