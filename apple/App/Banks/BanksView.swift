@@ -1,7 +1,9 @@
 import SpiccioliAPI
 import SwiftUI
 
-/// Linked banks, opened from Tu: link, refresh, renew the permission, disconnect.
+/// Linked banks, opened from Tu: link, refresh, renew the permission, disconnect. A bank whose
+/// permission runs out comes first, in an attention card that says what happens and how to fix
+/// it; the banks that work are calm.
 struct BanksView: View {
     let model: BanksModel
     @State private var isChoosingBank = false
@@ -10,38 +12,32 @@ struct BanksView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        List {
-            if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
-            }
-            ForEach(model.connections) { connection in
-                Section {
-                    ConnectionRow(connection: connection)
-                    ForEach(model.accounts(of: connection)) { AccountRow(account: $0) }
-                    Button("Aggiorna ora") { Task { await model.sync(connection) } }
-                    // A pending connection has no consent yet: nothing to renew.
-                    if connection.status != .pending, connection.consent != .active {
-                        Button("Rinnova il permesso") {
-                            Task {
-                                if let url = await model.renewalURL(for: connection) {
-                                    openURL(url)
-                                }
-                            }
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let message = model.message { Text(message).typeStyle(.caption) }
+                if model.connections.isEmpty {
+                    EmptyState(
+                        title: "Nessuna banca",
+                        text: "Collegane una: i movimenti arrivano da soli."
+                    ) {
+                        Button("Collega una banca") { isChoosingBank = true }
+                            .buttonStyle(.primary)
                     }
-                    Button("Scollega", role: .destructive) {
-                        connectionToDisconnect = connection
+                } else {
+                    let toRenew = model.toRenew
+                    ForEach(toRenew) { RenewCard(model: model, connection: $0, disconnect: ask) }
+                    ForEach(model.connections.filter { !toRenew.contains($0) }) { connection in
+                        ConnectionCard(model: model, connection: connection, disconnect: ask)
                     }
+                    Button("Collega un'altra banca", systemImage: "plus") { isChoosingBank = true }
+                        .buttonStyle(.dashed)
                 }
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
         }
-        .overlay {
-            if model.connections.isEmpty {
-                ContentUnavailableView(
-                    "Nessuna banca", systemImage: "building.columns",
-                    description: Text("Tocca + per collegarne una."))
-            }
-        }
+        .background(Palette.background)
+        .screenTitle("Banche")
         .confirmationDialog(
             "Scollegare \(connectionToDisconnect?.institution ?? "la banca")?",
             isPresented: Binding(
@@ -55,10 +51,6 @@ struct BanksView: View {
             }
         } message: { _ in
             Text("I movimenti già scaricati restano; l'app smette di aggiornarli.")
-        }
-        .navigationTitle("Banche")
-        .toolbar {
-            Button("Collega banca", systemImage: "plus") { isChoosingBank = true }
         }
         .sheet(isPresented: $isChoosingBank) {
             InstitutionPicker(model: model) { institution in
@@ -77,47 +69,160 @@ struct BanksView: View {
             if phase == .active { Task { await model.load() } }
         }
     }
+
+    private func ask(_ connection: BankConnection) {
+        connectionToDisconnect = connection
+    }
 }
 
-private struct ConnectionRow: View {
+/// A bank whose permission runs out or ran out: what happens, and the button that renews it.
+private struct RenewCard: View {
+    let model: BanksModel
     let connection: BankConnection
+    let disconnect: (BankConnection) -> Void
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(connection.institution).font(.headline)
-            Text(status).font(.caption).foregroundStyle(.secondary)
-            if let synced = connection.lastSyncedAt {
-                Text("Aggiornata \(synced.formatted(.relative(presentation: .named)))")
-                    .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            HStack(spacing: Spacing.medium) {
+                BankMark(name: connection.institution)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(connection.institution).typeStyle(.cardTitle)
+                    Text(headline).font(AppFont.text(13, weight: .semibold, relativeTo: .caption))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Palette.attention)
             }
+            Text(consequence).typeStyle(.body)
+            Button("Rinnova il permesso") {
+                Task {
+                    if let url = await model.renewalURL(for: connection) { openURL(url) }
+                }
+            }
+            .buttonStyle(.primary(.regular, fullWidth: true))
+            Button {
+                disconnect(connection)
+            } label: {
+                DisconnectLabel()
+            }
+            .buttonStyle(.ghost(.small))
+            .frame(maxWidth: .infinity)
+        }
+        .card(.attention)
+    }
+
+    private var expired: Bool { connection.consent == .expired }
+
+    /// "Il permesso scade tra 5 giorni", "Il permesso scade oggi", "Permesso scaduto".
+    private var headline: String {
+        guard !expired, let end = connection.expiresAt else { return "Permesso scaduto" }
+        let calendar = Calendar.current
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: Date()), to: calendar.startOfDay(for: end)
+            ).day ?? 0
+        switch days {
+        case ...0: return "Il permesso scade oggi"
+        case 1: return "Il permesso scade domani"
+        default: return "Il permesso scade tra \(days) giorni"
         }
     }
 
+    private var consequence: String {
+        let bank = connection.institution
+        let renew = "Rinnovarlo richiede un minuto nell'app della banca."
+        if expired {
+            return "I movimenti di \(bank) non arrivano più. \(renew)"
+        }
+        let day = connection.expiresAt.map { "Dopo il \(longDate($0))" } ?? "Presto"
+        return "\(day) i movimenti di \(bank) smettono di arrivare. \(renew)"
+    }
+}
+
+/// A bank that works: when it last spoke, until when it may, its accounts, refresh and
+/// disconnect.
+private struct ConnectionCard: View {
+    let model: BanksModel
+    let connection: BankConnection
+    let disconnect: (BankConnection) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Spacing.medium) {
+                BankMark(name: connection.institution)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(connection.institution).typeStyle(.cardTitle)
+                    HStack(spacing: 6) {
+                        if connection.status != .pending {
+                            Circle().fill(Palette.positive).frame(width: 9, height: 9)
+                        }
+                        Text(status).typeStyle(.caption).lineLimit(1)
+                    }
+                }
+            }
+            .padding(.bottom, Spacing.small)
+            if let end = connection.expiresAt {
+                keyValue("Permesso fino al") { Text(longDate(end)) }
+            }
+            ForEach(model.accounts(of: connection)) { account in
+                keyValue(account.displayName) {
+                    if let balance = account.balances.first {
+                        MoneyText(money: balance.amount)
+                    }
+                }
+            }
+            HStack(spacing: Spacing.small) {
+                Button("Aggiorna ora", systemImage: "arrow.clockwise") {
+                    Task { await model.sync(connection) }
+                }
+                .buttonStyle(.ghost(.small, fullWidth: true))
+                Button {
+                    disconnect(connection)
+                } label: {
+                    DisconnectLabel()
+                }
+                .buttonStyle(.ghost(.small, fullWidth: true))
+            }
+            .padding(.top, Spacing.medium)
+        }
+        .card()
+    }
+
+    /// "Collegata · aggiornata 10 min fa", or what it still waits for.
     private var status: String {
-        switch (connection.status, connection.consent) {
-        case (.pending, _): "In attesa del consenso"
-        case (_, .expired): "Permesso scaduto"
-        case (_, .expiringSoon), (_, .active):
-            "Permesso fino al "
-                + (connection.expiresAt?.formatted(date: .abbreviated, time: .omitted) ?? "?")
-        default: connection.status.rawValue
+        if connection.status == .pending { return "In attesa del consenso" }
+        guard let synced = connection.lastSyncedAt else { return "Collegata · mai aggiornata" }
+        return "Collegata · aggiornata \(RelativeTime.ago(synced))"
+    }
+
+    private func keyValue<Value: View>(_ key: String, @ViewBuilder value: () -> Value)
+        -> some View
+    {
+        VStack(spacing: 0) {
+            Divider().overlay(Palette.hairline)
+            HStack(spacing: Spacing.medium) {
+                Text(key).foregroundStyle(Palette.muted).lineLimit(1)
+                Spacer(minLength: Spacing.small)
+                value().fontWeight(.semibold).foregroundStyle(Palette.ink)
+            }
+            .font(AppFont.text(14, relativeTo: .subheadline))
+            .padding(.vertical, 10)
         }
     }
 }
 
-private struct AccountRow: View {
-    let account: RemoteAccount
-
+/// "Scollega" in the destructive colour (the Text's own colour wins over the button's ink).
+private struct DisconnectLabel: View {
     var body: some View {
-        HStack {
-            Text(account.displayName)
-            Spacer()
-            if let balance = account.balances.first {
-                Text(balance.amount.amount, format: .currency(code: balance.amount.currency))
-                    .monospacedDigit()
-            }
-        }
+        Text("Scollega").foregroundStyle(Palette.destructive)
     }
+}
+
+/// "12 marzo 2027".
+private func longDate(_ date: Date) -> String {
+    date.formatted(.dateTime.day().month(.wide).year())
 }
 
 private struct InstitutionPicker: View {
@@ -127,9 +232,21 @@ private struct InstitutionPicker: View {
     var body: some View {
         NavigationStack {
             List(model.institutions) { institution in
-                Button(institution.name) { choose(institution) }
+                Button {
+                    choose(institution)
+                } label: {
+                    HStack(spacing: Spacing.medium) {
+                        BankMark(name: institution.name)
+                        Text(institution.name).typeStyle(.strong).foregroundStyle(Palette.ink)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .designRow()
             }
-            .navigationTitle("Scegli la banca")
+            .designList()
+            .screenTitle("Scegli la banca")
             .task { await model.loadInstitutions() }
         }
     }
