@@ -116,6 +116,13 @@
                         Button("Spento") {}.buttonStyle(.primary(.small)).disabled(true)
                     }
                     Button("Nuova categoria", systemImage: "plus") {}.buttonStyle(.dashed)
+                    HStack(spacing: 6) {
+                        Text("Bottoni rotondi accanto a un titolo").typeStyle(.caption)
+                        Spacer()
+                        Button("Mese prima", systemImage: "chevron.left") {}.buttonStyle(.icon)
+                        Button("Mese dopo", systemImage: "chevron.right") {}.buttonStyle(.icon)
+                            .disabled(true)
+                    }
                     HStack {
                         Text("Il + ha l'accento pop").typeStyle(.caption)
                         Spacer()
@@ -190,16 +197,27 @@
                         }
                     }
                     .card(.attention)
-                    HStack(spacing: Spacing.medium) {
-                        VStack(alignment: .leading, spacing: Spacing.tight) {
-                            Pill(title: "Domenica", tone: .attention)
-                            Text("Chiudi la settimana").typeStyle(.cardTitle)
-                            Text("5 passi brevi, 3 minuti").typeStyle(.caption)
-                        }
-                        Spacer()
-                        Spicciolo(mood: .wink, size: 56)
+                    WeekReviewCard(
+                        weekName: "16–22 novembre", pendingCount: 3, isProminent: true
+                    ) {}
+                    WeekReviewCard(
+                        weekName: "16–22 novembre", pendingCount: 0, isProminent: false
+                    ) {}
+                    VStack(alignment: .leading, spacing: 0) {
+                        CategoryBar(segments: [
+                            CategorySegment(id: 0, color: CategoryPastel.cobalt.color, value: 520),
+                            CategorySegment(id: 1, color: CategoryPastel.lime.color, value: 268),
+                            CategorySegment(id: 2, color: CategoryPastel.peach.color, value: 214),
+                            CategorySegment(id: 3, color: CategoryPastel.butter.color, value: 98),
+                        ])
+                        .padding(.bottom, Spacing.small)
+                        LegendRow(
+                            color: CategoryPastel.cobalt.color, title: "Casa", amount: eur("520"))
+                        LegendRow(
+                            color: CategoryPastel.lime.color, title: "Spesa",
+                            amount: eur("268.30"))
                     }
-                    .card(pop: true)
+                    .card()
                 }
             }
         }

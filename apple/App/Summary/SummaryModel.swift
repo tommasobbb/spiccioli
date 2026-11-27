@@ -25,6 +25,18 @@ final class SummaryModel {
             baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash)
     }
 
+    /// How much more (positive) or less (negative) I spent than the month before; nil when the
+    /// month before has no spending to compare with. In euro, not in %: a percentage of almost
+    /// nothing says nothing.
+    var changeFromPreviousMonth: Money? {
+        let previous = Summary.spending(
+            of: movements.blocks, in: month.previous, categories: categories.tree,
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash
+        ).totalExpenses
+        guard previous.amount > 0 else { return nil }
+        return try? summary.totalExpenses.subtracting(previous)
+    }
+
     /// The movements behind a category of the summary, with how much counts there.
     func lines(of categoryID: UUID?) -> [SummaryLine] {
         Summary.lines(
@@ -54,6 +66,16 @@ final class SummaryModel {
     /// "novembre 2026".
     var monthName: String { month.displayName }
 
+    /// "Novembre": the Home's title. The year only when it is not this one.
+    var monthTitle: String {
+        let isThisYear = month.firstDay.year == CalendarDay(Date()).year
+        let name = isThisYear ? month.shortName : monthName
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    /// "ottobre".
+    var previousMonthName: String { month.previous.shortName }
+
     /// The future has no spending yet: no going past this month.
     var isCurrentMonth: Bool { month >= CalendarMonth(containing: CalendarDay(Date())) }
 }
@@ -62,5 +84,10 @@ extension CalendarMonth {
     /// "novembre 2026".
     var displayName: String {
         firstDay.startOfDay().formatted(.dateTime.month(.wide).year())
+    }
+
+    /// "novembre".
+    var shortName: String {
+        firstDay.startOfDay().formatted(.dateTime.month(.wide))
     }
 }

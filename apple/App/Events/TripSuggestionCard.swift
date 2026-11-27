@@ -2,27 +2,37 @@ import SpiccioliCore
 import SwiftUI
 
 /// A trip I did not make an event for: payments in another currency a few days apart
-/// (`TripSuggestions`). "Crea evento" opens the new event's form, "No" breaks the group for good.
+/// (`TripSuggestions`). "Crea evento" opens the new event's form, "Non era un viaggio" breaks the
+/// group for good.
 struct TripSuggestionCard: View {
     let trip: TripProposal
     let onCreate: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Forse un viaggio", systemImage: "airplane").font(.headline)
-            Text("Pagamenti in \(trip.currency) \(trip.daysText)")
-            HStack(spacing: 4) {
-                Text("\(trip.movementIDs.count) pagamenti ·")
-                MoneyText(money: trip.baseTotal)
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            HStack(alignment: .top, spacing: Spacing.medium) {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
+                    Text("Forse un viaggio?").typeStyle(.label).foregroundStyle(Palette.ink)
+                    Text("\(trip.movementIDs.count) spese in \(trip.currency) \(trip.daysText)")
+                        .typeStyle(.cardTitle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 4) {
+                        Text("In tutto")
+                        MoneyText(money: trip.baseTotal)
+                    }
+                    .typeStyle(.caption)
+                }
+                Spacer(minLength: 0)
+                ActionIcon(systemImage: "airplane")
             }
-            .font(.subheadline).foregroundStyle(.secondary)
-            HStack {
-                Button("Crea evento", action: onCreate).buttonStyle(.borderedProminent)
-                Button("No", action: onDismiss).buttonStyle(.bordered)
+            HStack(spacing: Spacing.small) {
+                Button("Non era un viaggio", action: onDismiss).buttonStyle(.ghost(.small))
+                Button("Crea evento", action: onCreate).buttonStyle(.primary(.small))
             }
+            .padding(.top, Spacing.small)
         }
-        .padding(.vertical, 2)
+        .card()
     }
 }
 

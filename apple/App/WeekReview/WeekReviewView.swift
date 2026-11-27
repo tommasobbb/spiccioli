@@ -164,23 +164,65 @@ struct WeekReviewView: View {
     }
 }
 
-/// The way into the ritual, on top of the Riepilogo: put forward on Sunday and Monday, or while
-/// something waits.
+/// The way into the ritual, on the Home. Put forward on Sunday and Monday, or while something
+/// waits: then it is the one card with the neo-brutal accent, the mascot winking. The rest of the
+/// week it is a quiet row. Takes plain values, so the design gallery shows it too.
 struct WeekReviewCard: View {
-    let model: WeekReviewModel
+    let weekName: String
+    let pendingCount: Int
+    let isProminent: Bool
     let open: () -> Void
 
     var body: some View {
-        let pending = model.pendingCount
         Button(action: open) {
-            LabeledContent {
-                if pending > 0 { Text(pending == 1 ? "1 cosa da fare" : "\(pending) cose da fare") }
-            } label: {
-                Label("Chiudi la settimana", systemImage: "checkmark.seal")
-                Text(model.weekName)
-            }
+            if isProminent { prominent } else { quiet }
         }
-        .fontWeight(model.isProminent ? .semibold : .regular)
-        .listRowBackground(model.isProminent ? Color.accentColor.opacity(0.15) : nil)
+        .buttonStyle(.plain)
+    }
+
+    private var pendingText: String? {
+        switch pendingCount {
+        case 0: nil
+        case 1: "1 cosa da fare"
+        default: "\(pendingCount) cose da fare"
+        }
+    }
+
+    private var prominent: some View {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text("\(weekName) · da fare").typeStyle(.label).foregroundStyle(Palette.ink)
+            Text("Chiudi la settimana")
+                .font(AppFont.display(22, relativeTo: .title2))
+                .tracking(-0.2)
+            Text(pendingText ?? "Un'occhiata alla settimana appena finita").typeStyle(.caption)
+            HStack(spacing: 6) {
+                Text("Inizia")
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy))
+            }
+            .font(ButtonSize.small.font)
+            .foregroundStyle(Palette.onAccent)
+            .padding(.horizontal, ButtonSize.small.padding)
+            .frame(height: ButtonSize.small.height)
+            .background(Palette.accent, in: .capsule)
+            .padding(.top, 6)
+        }
+        .padding(.trailing, 96)  // room for the mascot
+        .card(pop: true)
+        .overlay(alignment: .bottomTrailing) {
+            Spicciolo(mood: .wink, size: 92)
+                .padding(.trailing, 6)
+                .offset(y: 6)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var quiet: some View {
+        ActionRowLabel(
+            title: "Chiudi la settimana", systemImage: "checkmark.seal",
+            detail: [weekName, pendingText].compactMap(\.self).joined(separator: " · "),
+            opensPage: true
+        )
+        .padding(.horizontal, Spacing.regular)
+        .card(padding: 0)
     }
 }
