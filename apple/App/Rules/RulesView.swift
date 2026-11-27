@@ -1,7 +1,8 @@
 import SpiccioliCore
 import SwiftUI
 
-/// The rules in the order they are tried: the first one that matches wins.
+/// The rules in the order they are tried: the first one that matches wins. Each reads as a
+/// sentence: "se contiene ESSELUNGA › Spesa".
 struct RulesView: View {
     let model: RulesModel
     let categories: CategoriesModel
@@ -10,39 +11,47 @@ struct RulesView: View {
     var body: some View {
         List {
             if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
+                Text(message).typeStyle(.caption).bareRow()
             }
-            Section {
-                ForEach(model.rules) { rule in
-                    Button {
-                        editing = model.draft(of: rule)
-                    } label: {
-                        RuleRow(rule: rule, model: model, categories: categories)
-                    }
-                    .swipeActions {
-                        Button("Elimina", systemImage: "trash", role: .destructive) {
-                            model.delete(rule)
+            if model.rules.isEmpty {
+                EmptyState(
+                    title: "Nessuna regola",
+                    text: "Crea una regola, o parti da un movimento."
+                ) {
+                    Button("Nuova regola") { editing = model.newDraft() }.buttonStyle(.primary)
+                }
+                .bareRow()
+            } else {
+                Text(
+                    "Le provo dall'alto in basso: vince la prima che corrisponde. "
+                        + "Non toccano i movimenti che hai classificato tu."
+                )
+                .typeStyle(.caption)
+                .bareRow()
+                Section {
+                    ForEach(model.rules) { rule in
+                        Button {
+                            editing = model.draft(of: rule)
+                        } label: {
+                            RuleRow(rule: rule, model: model, categories: categories)
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions {
+                            Button("Elimina", systemImage: "trash", role: .destructive) {
+                                model.delete(rule)
+                            }
                         }
                     }
+                    .onMove { model.reorder(from: $0, to: $1) }
                 }
-                .onMove { model.reorder(from: $0, to: $1) }
-            } footer: {
-                Text(
-                    "Si prova una regola alla volta, dall'alto: vince la prima che corrisponde. "
-                        + "Le regole non toccano i movimenti che hai classificato tu.")
+                .designRow()
             }
         }
-        .overlay {
-            if model.rules.isEmpty {
-                ContentUnavailableView(
-                    "Nessuna regola", systemImage: "wand.and.stars",
-                    description: Text("Crea una regola, o parti da un movimento."))
-            }
-        }
-        .navigationTitle("Regole")
+        .designList()
+        .screenTitle("Regole")
         .toolbar {
             #if os(iOS)
-                EditButton()
+                if !model.rules.isEmpty { EditButton() }
             #endif
             Button("Nuova regola", systemImage: "plus") { editing = model.newDraft() }
         }
@@ -55,37 +64,66 @@ struct RulesView: View {
     }
 }
 
+/// One rule as a sentence: the category it gives, "se contiene" and the text, the other
+/// conditions, what the movement becomes, and whether it asks first.
 private struct RuleRow: View {
     let rule: Rule
     let model: RulesModel
     let categories: CategoriesModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(conditions).foregroundStyle(Color.primary)
-            Text(outcome).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: Spacing.medium) {
+            CategoryBadge(look: look)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rule.text == nil ? "se" : "se contiene").typeStyle(.caption)
+                Text(rule.text ?? otherConditions ?? "qualsiasi movimento")
+                    .typeStyle(.strong)
+                    .lineLimit(2)
+                if rule.text != nil, let otherConditions {
+                    Text(otherConditions).typeStyle(.caption).lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    Text(outcome).lineLimit(1)
+                }
+                .font(AppFont.text(13, weight: .semibold, relativeTo: .caption))
+                .padding(.top, 2)
+            }
+            Spacer(minLength: Spacing.small)
+            Pill(title: rule.sure ? "Sicura" : "Chiede", tone: rule.sure ? .accent : .neutral)
         }
+        .foregroundStyle(Palette.ink)
+        .padding(.vertical, Spacing.tight)
+        .contentShape(.rect)
     }
 
-    private var conditions: String {
+    private var look: CategoryLook {
+        if let look = categories.look(of: rule.categoryID) { return look }
+        return rule.kind == .transfer ? .transfer : .unclassified
+    }
+
+    /// The account, the direction and the amounts: "Fineco · uscita · fino a 30".
+    private var otherConditions: String? {
         var parts: [String] = []
-        if let text = rule.text { parts.append("«\(text)»") }
         if let account = model.account(id: rule.accountID) { parts.append(account.displayName) }
         if rule.direction != .any { parts.append(rule.direction.label.lowercased()) }
         switch (rule.amountMin, rule.amountMax) {
-        case (let low?, let high?): parts.append("da \(low) a \(high)")
-        case (let low?, nil): parts.append("da \(low) in su")
-        case (nil, let high?): parts.append("fino a \(high)")
+        case (let low?, let high?): parts.append("da \(low) a \(high) €")
+        case (let low?, nil): parts.append("da \(low) € in su")
+        case (nil, let high?): parts.append("fino a \(high) €")
         case (nil, nil): break
         }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// "Spesa › Supermercato", or the kind when there is no category ("Giroconto").
     private var outcome: String {
-        let kind = SplitKind?.some(rule.kind).label
-        let category = categories.category(id: rule.categoryID)?.displayName
-        let sure = rule.sure ? "sicura" : nil
-        return ["→ " + kind, category, sure].compactMap { $0 }.joined(separator: " · ")
+        if let category = categories.category(id: rule.categoryID) {
+            let parent = categories.category(id: category.parentID)
+            return [parent?.displayName, category.displayName].compactMap { $0 }
+                .joined(separator: " › ")
+        }
+        return SplitKind?.some(rule.kind).label
     }
 }
 

@@ -53,8 +53,10 @@ struct Pill: View {
         case attention
         /// Cobalt-soft: the app asks or proposes.
         case accent
-        /// White: neutral, provisional.
+        /// White: neutral, provisional (on a coloured card).
         case plain
+        /// Faint grey: neutral on a white card ("Chiede").
+        case neutral
     }
 
     let title: String
@@ -77,6 +79,7 @@ struct Pill: View {
         case .attention: Palette.attention
         case .accent: Palette.accentSoft
         case .plain: Palette.surface
+        case .neutral: Palette.fill
         }
     }
 }

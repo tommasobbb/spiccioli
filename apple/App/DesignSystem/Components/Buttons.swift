@@ -46,6 +46,27 @@ struct GhostButtonStyle: ButtonStyle {
     }
 }
 
+/// A dashed outline, full width: "add another one" at the end of a list ("Nuova categoria").
+struct DashedButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .capsuleButton(size: .regular, fullWidth: true)
+            .foregroundStyle(Palette.ink)
+            .overlay {
+                Capsule().strokeBorder(
+                    Palette.ink.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+            .pressable(configuration.isPressed, enabled: isEnabled)
+    }
+}
+
+extension ButtonStyle where Self == DashedButtonStyle {
+    /// `.buttonStyle(.dashed)`
+    static var dashed: DashedButtonStyle { DashedButtonStyle() }
+}
+
 extension ButtonStyle where Self == PrimaryButtonStyle {
     /// `.buttonStyle(.primary)`
     static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
