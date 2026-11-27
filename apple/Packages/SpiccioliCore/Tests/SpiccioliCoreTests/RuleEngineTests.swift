@@ -281,3 +281,49 @@ struct RuleEngineTests {
         #expect(RuleEngine.matchCount(of: rule(), in: movements) == 2)
     }
 }
+
+@Suite("Placing a new rule")
+struct RuleInsertionTests {
+    let groceries = category("Spesa")
+
+    func engine(_ rules: [Rule]) -> RuleEngine {
+        RuleEngine(rules: rules, categories: [groceries])
+    }
+
+    @Test func withNoMatchingRuleItGoesLast() {
+        let rules = [rule("coop", position: 0), rule("lidl", position: 1)]
+        let new = rule("esselunga", position: 99, category: groceries.id)
+
+        let saved = engine(rules).inserting(new, for: movement().movement, among: rules)
+
+        #expect(saved.map(\.id) == [new.id])
+        #expect(saved.first?.position == 2)
+    }
+
+    @Test func itGoesJustBeforeTheRuleThatMatchesNow() {
+        let coop = rule("coop", position: 0)
+        let wrong = rule("esse", position: 1, kind: .transfer)
+        let lidl = rule("lidl", position: 2)
+        let rules = [coop, wrong, lidl]
+        let new = rule("esselunga", position: 99, category: groceries.id)
+
+        let saved = engine(rules).inserting(new, for: movement().movement, among: rules)
+
+        #expect(saved.map(\.id) == [new.id, wrong.id, lidl.id])
+        #expect(saved.map(\.position) == [1, 2, 3])
+        let after = rules.map { old in saved.first { $0.id == old.id } ?? old } + [saved[0]]
+        #expect(engine(after).rule(for: movement().movement) == saved[0])
+    }
+
+    @Test func anInvalidRuleKeepsItsPlaceInTheOrder() {
+        let broken = rule(nil, position: 0)  // no condition: the engine ignores it
+        let wrong = rule("esse", position: 1, kind: .transfer)
+        let rules = [broken, wrong]
+        let new = rule("esselunga", position: 99)
+
+        let saved = engine(rules).inserting(new, for: movement().movement, among: rules)
+
+        #expect(saved.map(\.id) == [new.id, wrong.id])
+        #expect(saved.map(\.position) == [1, 2])
+    }
+}

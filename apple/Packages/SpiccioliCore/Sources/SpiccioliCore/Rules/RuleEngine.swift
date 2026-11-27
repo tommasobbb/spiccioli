@@ -140,6 +140,26 @@ public struct RuleEngine: Sendable {
         return mutations
     }
 
+    /// Where `new` goes so that it wins for `movement`: just before the first rule that
+    /// classifies it now (a new rule placed after it would never be tried), otherwise after all
+    /// of them. `all` are every rule, invalid ones too, so their order is kept; positions become
+    /// 0, 1, 2... Returns only what must be saved: `new` and the rules whose position changed.
+    public func inserting(_ new: Rule, for movement: Movement, among all: [Rule]) -> [Rule] {
+        var ordered =
+            all
+            .filter { $0.id != new.id }
+            .sorted { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }
+        let winner = rule(for: movement)
+        let index = winner.flatMap { winner in ordered.firstIndex { $0.id == winner.id } }
+        ordered.insert(new, at: index ?? ordered.endIndex)
+        return ordered.enumerated().compactMap { position, rule in
+            guard rule.id == new.id || rule.position != position else { return nil }
+            var placed = rule
+            placed.position = position
+            return placed
+        }
+    }
+
     /// How many of `movements` a rule would match: the editor's preview.
     public static func matchCount(of rule: Rule, in movements: [Movement]) -> Int {
         movements.count { $0.mergedInto == nil && rule.matches($0) }
