@@ -145,12 +145,23 @@ struct MovementDetailView: View {
 
     // MARK: - Top
 
+    /// The movement's name; without one (a Spesa rapida without "Dove?"), its category.
+    private func title(of block: MovementBlock) -> String {
+        if let name = block.movement.name { return name }
+        if block.splits.count == 1,
+            let category = categories.category(id: block.splits.first?.categoryID)
+        {
+            return category.displayName
+        }
+        return block.movement.displayTitle
+    }
+
     /// Badge, name, "sab 22 nov · Fineco", the amount, and what waits on it.
     private func hero(_ block: MovementBlock) -> some View {
         let movement = block.movement
         return VStack(spacing: Spacing.small) {
             CategoryBadge(look: categories.look(of: block.splits), size: .large)
-            Text(movement.displayTitle)
+            Text(title(of: block))
                 .font(AppFont.display(28, relativeTo: .title))
                 .tracking(-0.6)
                 .foregroundStyle(Palette.ink)
