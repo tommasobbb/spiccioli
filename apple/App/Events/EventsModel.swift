@@ -117,6 +117,20 @@ final class EventsModel {
         return categories.category(id: categoryID)?.displayName ?? "Categoria"
     }
 
+    /// The pastel of a category in the breakdown.
+    func look(of categoryID: UUID?) -> CategoryLook {
+        categories.look(of: categoryID) ?? .unclassified
+    }
+
+    /// The badge of a movement in the event's lists.
+    func look(of block: MovementBlock) -> CategoryLook {
+        categories.look(of: block.splits)
+    }
+
+    func accountName(of movement: Movement) -> String? {
+        accounts.account(id: movement.accountID)?.displayName
+    }
+
     /// A new event, saved now and sent at the next sync. Nil when it cannot be saved (no name,
     /// the end before the start): `message` says why.
     @discardableResult
