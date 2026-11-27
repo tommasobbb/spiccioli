@@ -102,7 +102,8 @@ struct SpiccioliApp: App {
             }
             Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
                 InboxView(
-                    model: movements, categories: categories, rules: rules, accounts: accounts
+                    model: movements, categories: categories, rules: rules, accounts: accounts,
+                    showMovements: { tab = .movements }
                 )
                 .floatingTabBarInset()
             }

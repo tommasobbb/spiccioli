@@ -62,19 +62,23 @@ struct DashedButtonStyle: ButtonStyle {
     }
 }
 
-/// A white 42 pt circle with a small shadow around an ink symbol: a small action next to a title
-/// ("Mese prima" ‹ ›). The label is the symbol; give the button a title for VoiceOver.
+/// A round button around a symbol. Regular: a white 42 pt circle with a small shadow and an
+/// ink symbol, a small action next to a title ("Mese prima" ‹ ›). Small: a 34 pt cobalt-soft
+/// circle with a cobalt symbol, the action of a list row (✓ in the Inbox). The label is the
+/// symbol; give the button a title for VoiceOver.
 struct IconButtonStyle: ButtonStyle {
+    var size = ButtonSize.regular
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let isSmall = size == .small
         configuration.label
             .labelStyle(.iconOnly)
-            .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(Palette.ink)
-            .frame(width: 42, height: 42)
-            .background(Palette.surface, in: .circle)
-            .smallShadow()
+            .font(.system(size: isSmall ? 14 : 16, weight: .bold))
+            .foregroundStyle(isSmall ? Palette.accent : Palette.ink)
+            .frame(width: isSmall ? 34 : 42, height: isSmall ? 34 : 42)
+            .background(isSmall ? Palette.accentSoft : Palette.surface, in: .circle)
+            .shadow(color: Palette.ink.opacity(isSmall ? 0 : 0.1), radius: 2, y: 1)  // smallShadow
             .contentShape(.circle)
             .pressable(configuration.isPressed, enabled: isEnabled)
     }
@@ -83,6 +87,9 @@ struct IconButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == IconButtonStyle {
     /// `.buttonStyle(.icon)`
     static var icon: IconButtonStyle { IconButtonStyle() }
+
+    /// `.buttonStyle(.icon(.small))`: the cobalt-soft action of a list row.
+    static func icon(_ size: ButtonSize) -> IconButtonStyle { IconButtonStyle(size: size) }
 }
 
 extension ButtonStyle where Self == DashedButtonStyle {

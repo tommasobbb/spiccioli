@@ -2,13 +2,11 @@ import SpiccioliCore
 import SwiftUI
 
 /// One movement in a list: title, what it is, amount (and under it, in small, the shop's amount
-/// or the value in euro when the money moved in another currency). In the Inbox it also says the day (the
-/// list is not grouped by day there) and "Da classificare" when nothing says what it is yet.
-/// It reads the models; MovementRowContent draws it.
+/// or the value in euro when the money moved in another currency). It reads the models;
+/// MovementRowContent draws it. (The Inbox has its own row: InboxRow.)
 struct MovementRow: View {
     let block: MovementBlock
     let categories: CategoriesModel
-    var inInbox = false
 
     private var movement: Movement { block.movement }
 
@@ -22,9 +20,7 @@ struct MovementRow: View {
 
     private var notes: [String] {
         [
-            inInbox
-                ? movement.date.startOfDay().formatted(.dateTime.day().month(.abbreviated)) : nil,
-            meaning ?? (inInbox ? SplitKind?.none.label : nil),
+            meaning,
             movement.status == .pending ? "In attesa" : nil,
             block.reviewReason.map(\.short),
         ].compactMap { $0 }

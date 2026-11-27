@@ -243,6 +243,19 @@
                         amount: eur("200.00"), isTransfer: true)
                 }
                 .card(padding: Spacing.regular)
+                VStack(spacing: 0) {
+                    InboxRowContent(
+                        look: CategoriesModel.defaultLooks["groceries"]!, title: "Esselunga",
+                        amount: eur("-68.40"), notes: "Fineco · 26 nov",
+                        guess: .suggested("Spesa?")
+                    ) {}
+                    Divider().overlay(Palette.hairline)
+                    InboxRowContent(
+                        look: .unclassified, title: "Amazon", amount: eur("-56.00"),
+                        notes: "Fineco · 26 nov", guess: .choose
+                    ) {}
+                }
+                .card(padding: Spacing.regular)
             }
         }
 
