@@ -52,10 +52,7 @@ struct MovementsView: View {
                 }
                 .keyboardShortcut("r")
                 Button("Nuovo movimento", systemImage: "plus") {
-                    // Cash I don't follow is no default: what I type there does not count.
-                    let typable = accounts.active.filter { $0.isManual && !$0.isUntrackedCash }
-                    typing = TypedDraft(
-                        accountID: typable.first { $0.key == "cash" }?.id ?? typable.first?.id)
+                    typing = .newExpense(accounts: accounts.active)
                 }
                 .keyboardShortcut("n")
             }
