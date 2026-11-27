@@ -139,9 +139,13 @@ struct CategoriesView: View {
             addingUnder = root
             adding = true
         } label: {
-            Label("Sottocategoria", systemImage: "plus")
-                .font(AppFont.text(15, weight: .bold))
-                .foregroundStyle(Palette.accent)
+            // An HStack, not a Label: a List gives a Label's icon a wide column of its own.
+            HStack(spacing: 6) {
+                Image(systemName: "plus").fontWeight(.bold)
+                Text("Sottocategoria")
+            }
+            .font(AppFont.text(15, weight: .bold))
+            .foregroundStyle(Palette.accent)
         }
         .buttonStyle(.plain)
         .padding(.leading, Self.indent)
