@@ -82,8 +82,10 @@ struct SplitsDraft: Identifiable, Equatable {
     }
 }
 
-/// Split a movement into pieces that mean different things: a −202 € withdrawal is 200 € moved
-/// to Cash and 2 € of fee. The pieces must add up to the movement (rule 1).
+/// Ripartisci: split a movement into pieces that mean different things (a −202 € withdrawal is
+/// 200 € moved to Cash and 2 € of fee). The bar on top says at once whether it adds up: "Da
+/// ripartire" turns lime at zero (rule 1). Each piece is a card: category, amount, and chips
+/// for its nature, event and months.
 struct SplitEditorView: View {
     let model: MovementsModel
     let categories: CategoriesModel
@@ -95,198 +97,307 @@ struct SplitEditorView: View {
     @Environment(EventsModel.self) private var events
     @Environment(\.dismiss) private var dismiss
 
+    /// One colour per piece, in order, for the bar and the piece's square (charts may use the
+    /// category pastels).
+    private static let colors: [CategoryPastel] = [
+        .cobalt, .lime, .butter, .mint, .lilac, .rose, .peach,
+    ]
+
+    private var currency: String { block.movement.amount.currency }
+
     var body: some View {
         let remainder = model.remainder(of: draft, in: block)
-        Form {
-            if let message = model.message {
-                Text(message).font(.footnote).foregroundStyle(.orange)
-            }
-            Section {
-                LabeledContent("Importo") { amount(block.movement.amount) }
-                LabeledContent("Da ripartire") {
-                    if let remainder {
-                        amount(remainder)
-                            .foregroundStyle(remainder.amount == 0 ? .green : .orange)
-                    } else {
-                        Text("Importo non valido").foregroundStyle(.orange)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let message = model.message {
+                    Text(message).typeStyle(.caption).card(.attention)
                 }
-            }
-            ForEach($draft.pieces) { $piece in
-                Section {
-                    pieceEditor($piece)
-                } header: {
-                    Text("Parte \(index(of: piece) + 1)")
-                } footer: {
-                    if draft.pieces.count > 1 {
-                        Button("Togli questa parte", role: .destructive) {
-                            draft.pieces.removeAll { $0.id == piece.id }
-                        }
-                        .font(.footnote)
-                    }
+                summary(remainder)
+                ForEach($draft.pieces) { $piece in
+                    pieceCard($piece)
                 }
-            }
-            Section {
                 Button("Aggiungi una parte", systemImage: "plus") {
                     let rest = remainder.map { $0.amount == 0 ? "" : PieceDraft.text(of: $0) }
-                    draft.pieces.append(PieceDraft(amount: rest ?? ""))
+                    withAnimation(.snappy) { draft.pieces.append(PieceDraft(amount: rest ?? "")) }
                 }
-            }
-        }
-        .navigationTitle("Ripartisci")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
+                .buttonStyle(.dashed)
                 Button("Salva") {
                     if model.editSplits(draft, of: block, categories: categories.tree) {
                         dismiss()
                     }
                 }
+                .buttonStyle(.primary(.regular, fullWidth: true))
                 .disabled(remainder?.amount != 0)
+                .padding(.top, Spacing.small)
             }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.vertical, Spacing.small)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Palette.background)
+        .screenTitle("Ripartisci")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
         }
     }
 
-    @ViewBuilder
-    private func pieceEditor(_ piece: Binding<PieceDraft>) -> some View {
-        TextField("Importo (es. 2,50)", text: piece.amount)
-            #if os(iOS)
-                .keyboardType(.decimalPad)
-            #endif
-        Picker("Natura", selection: piece.kind) {
-            ForEach(SplitKind?.choices, id: \.self) { Text($0.label).tag($0) }
-        }
-        .onChange(of: piece.wrappedValue.kind) { _, kind in
-            if categories.category(id: piece.wrappedValue.categoryID)?.kind != kind?.categoryKind {
-                piece.wrappedValue.categoryID = nil
+    // MARK: - The top card
+
+    /// The movement, a bar of its pieces, and what is left to split.
+    private func summary(_ remainder: Money?) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            HStack {
+                Text(block.movement.displayTitle).typeStyle(.strong).lineLimit(1)
+                Spacer()
+                MoneyText(money: block.movement.amount, tone: .flow)
+                    .font(AppFont.text(15, weight: .bold))
             }
-            if kind != .transfer {
-                piece.wrappedValue.transferAccountID = nil
-                piece.wrappedValue.arrived = ""
-            }
-            if kind != .expense && kind != .refund { piece.wrappedValue.eventID = nil }
-            if kind == .transfer || kind == nil { piece.wrappedValue.accrual = nil }
-        }
-        if piece.wrappedValue.kind == .transfer {
-            Picker(
-                block.movement.amount.isNegative ? "Verso il conto" : "Dal conto",
-                selection: piece.transferAccountID
-            ) {
-                Text("Da dire").tag(UUID?.none)
-                ForEach(accounts.active.filter { $0.id != block.movement.accountID }) { account in
-                    Text(account.displayName).tag(UUID?.some(account.id))
-                }
-            }
-            .onChange(of: piece.wrappedValue.transferAccountID) { _, target in
-                // Prefilled from the receipt when the bank says it; I can always change it.
-                let suggested = accounts.account(id: target).flatMap {
-                    draft.pieces.count == 1 ? Transfers.suggestedAmount(for: block, to: $0) : nil
-                }
-                piece.wrappedValue.arrived = suggested.map(PieceDraft.text(of:)) ?? ""
-            }
-            if let target = accounts.account(id: piece.wrappedValue.transferAccountID),
-                Transfers.asksWhatArrived(on: target, from: block.movement)
-            {
-                LabeledContent("Arrivati") {
-                    HStack {
-                        TextField("Quanto (es. 100)", text: piece.arrived)
-                            .multilineTextAlignment(.trailing)
-                            #if os(iOS)
-                                .keyboardType(.decimalPad)
-                            #endif
-                        Text(target.currency).foregroundStyle(.secondary)
+            bar
+            HStack {
+                Text("Da ripartire").typeStyle(.strong)
+                Spacer()
+                if let remainder {
+                    if remainder.amount == 0 {
+                        Pill(title: "✓ \(format(remainder))", tone: .positive)
+                    } else {
+                        MoneyText(money: remainder).font(AppFont.text(15, weight: .bold))
                     }
-                }
-                if piece.wrappedValue.arrived.isEmpty {
-                    Text(
-                        "Scrivi quanto è arrivato: finché manca, \(target.displayName) non si muove."
-                    )
-                    .font(.footnote).foregroundStyle(.orange)
+                } else {
+                    Pill(title: "Importo non valido", tone: .attention)
                 }
             }
         }
-        if let categoryKind = piece.wrappedValue.kind?.categoryKind {
+        .card()
+    }
+
+    /// Each piece's share of the movement, in its colour; what is not split stays empty.
+    private var bar: some View {
+        let total = abs(block.movement.amount.amount)
+        let sizes = draft.pieces.map { AccountsModel.parseAmount($0.amount).map(abs) ?? 0 }
+        return GeometryReader { proxy in
+            HStack(spacing: 2) {
+                ForEach(Array(sizes.enumerated()), id: \.offset) { index, size in
+                    let share =
+                        total > 0 ? min(1, NSDecimalNumber(decimal: size / total).doubleValue) : 0
+                    Self.colors[index % Self.colors.count].color
+                        .frame(width: max(0, proxy.size.width * share - 2))
+                }
+            }
+        }
+        .frame(height: 14)
+        .background(Palette.fill)
+        .clipShape(.capsule)
+        .animation(.snappy, value: sizes)
+    }
+
+    // MARK: - A piece
+
+    private func pieceCard(_ piece: Binding<PieceDraft>) -> some View {
+        let index = index(of: piece.wrappedValue)
+        let value = piece.wrappedValue
+        return VStack(alignment: .leading, spacing: Spacing.medium) {
+            HStack(spacing: Spacing.small) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Self.colors[index % Self.colors.count].color)
+                    .frame(width: 12, height: 12)
+                Text("Parte \(index + 1)").typeStyle(.strong)
+                Spacer()
+                if draft.pieces.count > 1 {
+                    Button("Togli") {
+                        withAnimation(.snappy) { draft.pieces.removeAll { $0.id == value.id } }
+                    }
+                    .font(AppFont.text(13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: Spacing.medium) {
+                categoryButton(piece)
+                Spacer(minLength: Spacing.small)
+                AmountField(text: piece.amount, currency: currency)
+            }
+            FlowLayout {
+                kindMenu(piece)
+                if value.kind == .transfer {
+                    accountMenu(piece)
+                }
+                if value.kind == .expense || value.kind == .refund {
+                    eventChip(piece)
+                }
+                if value.kind != nil && value.kind != .transfer {
+                    accrualChip(piece)
+                }
+            }
+            if value.kind == .transfer {
+                arrived(piece)
+            }
+        }
+        .card()
+    }
+
+    /// Badge and category: opens the picker when the nature has categories.
+    @ViewBuilder
+    private func categoryButton(_ piece: Binding<PieceDraft>) -> some View {
+        let value = piece.wrappedValue
+        let label = HStack(spacing: 10) {
+            CategoryBadge(look: look(of: value), size: .small)
+            Text(name(of: value)).typeStyle(.strong).lineLimit(2)
+        }
+        if let categoryKind = value.kind?.categoryKind {
             NavigationLink {
                 CategoryPicker(
-                    categories: categories, kind: categoryKind,
-                    selected: piece.wrappedValue.categoryID
+                    categories: categories, kind: categoryKind, selected: value.categoryID
                 ) { piece.wrappedValue.categoryID = $0?.id }
             } label: {
-                LabeledContent(
-                    "Categoria",
-                    value: categories.category(id: piece.wrappedValue.categoryID)?.displayName
-                        ?? "Nessuna")
+                label.contentShape(.rect)
             }
-        }
-        if piece.wrappedValue.kind == .expense || piece.wrappedValue.kind == .refund {
-            NavigationLink {
-                EventPicker(model: events, selected: piece.wrappedValue.eventID) {
-                    piece.wrappedValue.eventID = $0?.id
-                }
-            } label: {
-                LabeledContent(
-                    "Evento", value: events.event(id: piece.wrappedValue.eventID)?.name ?? "Nessuno"
-                )
-            }
-        }
-        if piece.wrappedValue.kind != nil && piece.wrappedValue.kind != .transfer {
-            accrualEditor(piece)
+            .buttonStyle(.plain)
+        } else {
+            label
         }
     }
 
-    /// Competenza: the yearly car tax paid in March counts on twelve months in the summary.
+    private func name(of piece: PieceDraft) -> String {
+        if let path = categories.path(of: piece.categoryID) { return path }
+        switch piece.kind {
+        case .transfer: return "Giroconto"
+        case nil: return "Da classificare"
+        default: return "Scegli la categoria"
+        }
+    }
+
+    private func look(of piece: PieceDraft) -> CategoryLook {
+        categories.look(of: [
+            Split(
+                id: piece.id, amount: block.movement.amount, kind: piece.kind,
+                classifiedBy: .user, categoryID: piece.categoryID)
+        ])
+    }
+
+    /// "Spesa ⌄": the nature. What no longer fits the new one goes (category, account, event,
+    /// months).
+    private func kindMenu(_ piece: Binding<PieceDraft>) -> some View {
+        Menu {
+            ForEach(SplitKind?.choices, id: \.self) { kind in
+                Button(kind.label) { setKind(kind, of: piece) }
+            }
+        } label: {
+            Chip(title: piece.wrappedValue.kind.label, systemImage: "chevron.down")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func setKind(_ kind: SplitKind?, of piece: Binding<PieceDraft>) {
+        var value = piece.wrappedValue
+        value.kind = kind
+        if categories.category(id: value.categoryID)?.kind != kind?.categoryKind {
+            value.categoryID = nil
+        }
+        if kind != .transfer {
+            value.transferAccountID = nil
+            value.arrived = ""
+        }
+        if kind != .expense && kind != .refund { value.eventID = nil }
+        if kind == .transfer || kind == nil { value.accrual = nil }
+        piece.wrappedValue = value
+    }
+
+    /// "Verso Revolut": the other account of a transfer piece.
+    private func accountMenu(_ piece: Binding<PieceDraft>) -> some View {
+        let outflow = block.movement.amount.isNegative
+        let target = accounts.account(id: piece.wrappedValue.transferAccountID)
+        return Menu {
+            Button("Da dire") { setTarget(nil, of: piece) }
+            ForEach(accounts.active.filter { $0.id != block.movement.accountID }) { account in
+                Button(account.displayName) { setTarget(account.id, of: piece) }
+            }
+        } label: {
+            Chip(
+                title: target.map { (outflow ? "Verso " : "Da ") + $0.displayName }
+                    ?? (outflow ? "Verso il conto" : "Dal conto"),
+                systemImage: "arrow.left.arrow.right",
+                style: target == nil ? .dashed : .soft)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Prefilled from the receipt when the bank says it; I can always change it.
+    private func setTarget(_ target: UUID?, of piece: Binding<PieceDraft>) {
+        piece.wrappedValue.transferAccountID = target
+        let suggested = accounts.account(id: target).flatMap {
+            draft.pieces.count == 1 ? Transfers.suggestedAmount(for: block, to: $0) : nil
+        }
+        piece.wrappedValue.arrived = suggested.map(PieceDraft.text(of:)) ?? ""
+    }
+
+    /// "Arrivati" on a manual account in another currency, and why it matters while empty.
     @ViewBuilder
-    private func accrualEditor(_ piece: Binding<PieceDraft>) -> some View {
-        let paidIn = CalendarMonth(containing: block.movement.date)
-        Toggle(
-            "Su più mesi",
-            isOn: Binding(
-                get: { piece.wrappedValue.accrual != nil },
-                set: { on in
-                    piece.wrappedValue.accrual = on ? Accrual(start: paidIn, months: 12) : nil
-                }))
-        if let accrual = piece.wrappedValue.accrual {
-            Picker(
-                "Dal mese",
-                selection: Binding(
-                    get: { accrual.start }, set: { piece.wrappedValue.accrual?.start = $0 })
-            ) {
-                ForEach(startChoices(around: paidIn, keeping: accrual.start), id: \.self) {
-                    Text($0.displayName).tag($0)
-                }
+    private func arrived(_ piece: Binding<PieceDraft>) -> some View {
+        if let target = accounts.account(id: piece.wrappedValue.transferAccountID),
+            Transfers.asksWhatArrived(on: target, from: block.movement)
+        {
+            HStack {
+                Text("Arrivati").typeStyle(.strong)
+                Spacer()
+                AmountField(text: piece.arrived, currency: target.currency)
             }
-            Stepper(
-                "\(accrual.months) mesi",
-                value: Binding(
-                    get: { accrual.months }, set: { piece.wrappedValue.accrual?.months = $0 }),
-                in: Accrual.allowedMonths)
-            Text(accrualPreview(accrual, amount: piece.wrappedValue.amount))
-                .font(.footnote).foregroundStyle(.secondary)
+            if piece.wrappedValue.arrived.isEmpty {
+                Text("Scrivi quanto è arrivato: finché manca, \(target.displayName) non si muove.")
+                    .typeStyle(.caption)
+                    .padding(Spacing.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.attentionTint, in: .rect(cornerRadius: Radius.small))
+            }
         }
     }
 
-    /// A year before and after the payment, and the start already chosen if it is further.
-    private func startChoices(around month: CalendarMonth, keeping start: CalendarMonth)
-        -> [CalendarMonth]
-    {
-        Set((-12...12).map { month.adding(months: $0) } + [start]).sorted()
+    /// "Evento" dashed while there is none; the event's name once chosen.
+    private func eventChip(_ piece: Binding<PieceDraft>) -> some View {
+        let event = events.event(id: piece.wrappedValue.eventID)
+        return NavigationLink {
+            EventPicker(model: events, selected: piece.wrappedValue.eventID) {
+                piece.wrappedValue.eventID = $0?.id
+            }
+        } label: {
+            Chip(
+                title: event?.name ?? "Evento", systemImage: "airplane",
+                style: event == nil ? .dashed : .soft)
+        }
+        .buttonStyle(.plain)
     }
 
-    /// "12,12 € al mese, da marzo 2026 a febbraio 2027" (the first month's part).
-    private func accrualPreview(_ accrual: Accrual, amount: String) -> String {
-        let range = "da \(accrual.start.displayName) a \(accrual.end.displayName)"
-        guard let size = AccountsModel.parseAmount(amount),
-            let part = accrual.part(of: size, in: accrual.start)
-        else { return range.prefix(1).uppercased() + range.dropFirst() }
-        let currency = block.movement.amount.currency
-        return part.formatted(.currency(code: currency)) + " al mese, " + range
+    /// "Su più mesi" dashed while it counts in its month only; "12 mesi" once spread.
+    private func accrualChip(_ piece: Binding<PieceDraft>) -> some View {
+        let value = piece.wrappedValue
+        let index = index(of: value)
+        let size = AccountsModel.parseAmount(value.amount).map(abs) ?? 0
+        let money = (try? Money(size, currency: currency)) ?? block.movement.amount
+        let signed = block.movement.amount.isNegative ? -money : money
+        return NavigationLink {
+            AccrualView(
+                look: look(of: value),
+                title: "\(block.movement.displayTitle) · Parte \(index + 1)",
+                subtitle: block.subtitle(amount: signed, accounts: accounts),
+                amount: money, paidIn: CalendarMonth(containing: block.movement.date),
+                current: value.accrual
+            ) { accrual in
+                // Written into the draft: it is saved with the other pieces.
+                piece.wrappedValue.accrual = accrual
+                return true
+            }
+        } label: {
+            Chip(
+                title: value.accrual.map { "\($0.months) mesi" } ?? "Su più mesi",
+                systemImage: "calendar", style: value.accrual == nil ? .dashed : .soft)
+        }
+        .buttonStyle(.plain)
     }
 
     private func index(of piece: PieceDraft) -> Int {
         draft.pieces.firstIndex { $0.id == piece.id } ?? 0
     }
 
-    private func amount(_ money: Money) -> some View {
-        Text(money.amount, format: .currency(code: money.currency)).monospacedDigit()
+    private func format(_ money: Money) -> String {
+        money.amount.formatted(.currency(code: money.currency))
     }
 }

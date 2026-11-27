@@ -118,7 +118,7 @@ struct WeekReviewView: View {
             ForEach(debt.movementIDs, id: \.self) { id in
                 if let block = model.block(id) {
                     NavigationLink(value: id) {
-                        MovementRow(block: block, categories: categories)
+                        MovementRow(block: block, categories: categories, accounts: accounts)
                     }
                 }
             }

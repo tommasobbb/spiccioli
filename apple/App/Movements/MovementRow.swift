@@ -1,12 +1,13 @@
 import SpiccioliCore
 import SwiftUI
 
-/// One movement in a list: title, what it is, amount (and under it, in small, the shop's amount
+/// One movement in a list: title, its account and what it is ("Fineco · Spesa"), amount (and under it, in small, the shop's amount
 /// or the value in euro when the money moved in another currency). It reads the models;
 /// MovementRowContent draws it. (The Inbox has its own row: InboxRow.)
 struct MovementRow: View {
     let block: MovementBlock
     let categories: CategoriesModel
+    let accounts: AccountsModel
 
     private var movement: Movement { block.movement }
 
@@ -20,6 +21,7 @@ struct MovementRow: View {
 
     private var notes: [String] {
         [
+            accounts.account(id: movement.accountID)?.displayName,
             meaning,
             movement.status == .pending ? "In attesa" : nil,
             block.reviewReason.map(\.short),

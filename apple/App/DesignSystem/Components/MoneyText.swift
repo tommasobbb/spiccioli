@@ -42,9 +42,11 @@ struct MoneyText: View {
 struct HeroAmount: View {
     let money: Money
     var size: CGFloat = 58
+    /// "+30,00 €" / "−68,40 €": money that moved, sign always shown.
+    var signed = false
 
     var body: some View {
-        let (whole, rest) = Self.parts(of: money)
+        let (whole, rest) = Self.parts(of: money, signed: signed)
         let big = AppFont.display(size, relativeTo: .largeTitle).monospacedDigit()
         let small = AppFont.display(size / 2, relativeTo: .largeTitle).monospacedDigit()
         Text("\(Text(whole).font(big).tracking(-size * 0.04))\(Text(rest).font(small))")
@@ -54,8 +56,12 @@ struct HeroAmount: View {
     }
 
     /// "1.284,50 €" → ("1.284", ",50 €"): split at the locale's decimal separator.
-    static func parts(of money: Money, locale: Locale = .current) -> (String, String) {
-        let formatted = money.amount.formatted(.currency(code: money.currency).locale(locale))
+    static func parts(of money: Money, locale: Locale = .current, signed: Bool = false)
+        -> (String, String)
+    {
+        let currency = Decimal.FormatStyle.Currency(code: money.currency, locale: locale)
+        let formatted = money.amount.formatted(
+            signed ? currency.sign(strategy: .always()) : currency)
         let separator = locale.decimalSeparator ?? ","
         guard let range = formatted.range(of: separator, options: .backwards) else {
             return (formatted, "")
