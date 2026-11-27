@@ -32,11 +32,10 @@ final class MovementsModel {
         self.message = message
     }
 
-    /// Movements grouped by payment day, newest day first (the store keeps them in that order).
-    var days: [(day: CalendarDay, blocks: [MovementBlock])] {
-        Dictionary(grouping: blocks, by: \.movement.date)
-            .sorted { $0.key > $1.key }
-            .map { (day: $0.key, blocks: $0.value) }
+    /// Movements grouped by payment day, newest day first, each day with its total; only one
+    /// account's when `account` is set, only those matching `search` when it is not empty.
+    func days(account: UUID? = nil, search: String = "") -> [MovementList.Day] {
+        MovementList.days(of: blocks, account: account, search: search)
     }
 
     func block(id: UUID) -> MovementBlock? {
