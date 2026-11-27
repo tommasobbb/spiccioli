@@ -213,7 +213,8 @@ struct MovementDetailView: View {
                 if let categoryKind = split.kind?.categoryKind {
                     NavigationLink {
                         CategoryPicker(
-                            categories: categories, kind: categoryKind, selected: split.categoryID
+                            categories: categories, kind: categoryKind, selected: split.categoryID,
+                            remember: .rule(for: block, as: split.kind, in: rules)
                         ) { model.classify(id, as: split.kind, category: $0) }
                     } label: {
                         LabeledContent("Categoria", value: category?.displayName ?? "Nessuna")
