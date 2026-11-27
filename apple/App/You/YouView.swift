@@ -18,31 +18,35 @@ struct YouView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: Spacing.regular) {
-                    NavigationLink(value: YouRoute.accounts) { accountsCard }
-                    LazyVGrid(columns: Self.grid, spacing: Spacing.regular) {
-                        tile(
-                            .banks, "Banche", detail: "Collega e rinnova",
-                            systemImage: "building.columns")
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Tu").typeStyle(.title)
+                        .padding(.top, Spacing.tight)
+                    NavigationLink(value: YouRoute.accounts) { balanceCard }
+                    LazyVGrid(columns: Self.grid, spacing: Spacing.medium) {
+                        banksTile
                         tile(
                             .categories, "Categorie",
                             detail: count(mainCategories, "principale", "principali"),
                             systemImage: "folder")
                         tile(
-                            .rules, "Regole", detail: count(rules.rules.count, "regola", "regole"),
-                            systemImage: "wand.and.stars")
+                            .rules, "Regole", detail: count(rules.rules.count, "attiva", "attive"),
+                            systemImage: "sparkles")
                         tile(
                             .events, "Eventi", detail: count(activeEvents, "evento", "eventi"),
-                            systemImage: "suitcase")
+                            systemImage: "airplane")
                     }
                     actions
                 }
                 .buttonStyle(.plain)  // links keep the cards' colours, not the tint
                 .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.regular)
+                .padding(.vertical, Spacing.small)
             }
             .background(Palette.background)
-            .navigationTitle("Tu")
+            .navigationTitle("Tu")  // the back button's menu and the Mac's window
+            #if os(iOS)
+                // The title is in the page, as in the mockup: no bar on the root.
+                .toolbar(.hidden, for: .navigationBar)
+            #endif
             .navigationDestination(for: YouRoute.self) { destination($0) }
             // An event opens its detail, whose movements open by id (as in the Riepilogo).
             .navigationDestination(for: EventRoute.self) { route in
@@ -65,11 +69,13 @@ struct YouView: View {
             }
             // The rules' count; the Regole screen follows them on its own as well.
             .task { await rules.observe() }
+            // The banks tile says which permission to renew.
+            .task { await banks.load() }
         }
     }
 
     private static let grid = [
-        GridItem(.flexible(), spacing: Spacing.regular), GridItem(.flexible()),
+        GridItem(.flexible(), spacing: Spacing.medium), GridItem(.flexible()),
     ]
 
     private var mainCategories: Int {
@@ -77,6 +83,12 @@ struct YouView: View {
     }
 
     private var activeEvents: Int { events.events.count { !$0.isArchived } }
+
+    /// The day of the last Satispay movement: the export imported last.
+    private var lastSatispay: CalendarDay? {
+        movements.lastPaymentDay(
+            on: Set(accounts.accounts.filter { $0.type == .satispay }.map(\.id)))
+    }
 
     @ViewBuilder
     private func destination(_ route: YouRoute) -> some View {
@@ -92,45 +104,79 @@ struct YouView: View {
 
     // MARK: Cards
 
-    /// The accent card on top: accounts are what the rest is about.
-    private var accountsCard: some View {
-        let manual = accounts.active.count(where: \.isManual)
-        return HStack(alignment: .center, spacing: Spacing.medium) {
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                Text("Conti")
-                    .font(TypeStyle.label.font).tracking(TypeStyle.label.tracking)
-                    .textCase(.uppercase)
-                    .opacity(0.8)
-                // White from the card, so the type roles' fonts without their ink colour.
-                Text(count(accounts.active.count, "conto attivo", "conti attivi"))
-                    .font(TypeStyle.section.font).tracking(TypeStyle.section.tracking)
-                Text("\(manual) a mano")
-                    .font(TypeStyle.caption.font)
-                    .opacity(0.8)
+    /// The accent card on top: what all the accounts hold, and how fresh that is.
+    private var balanceCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Saldo dei conti")
+                .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                .opacity(0.85)
+            if let total = accounts.total {
+                HeroAmount(money: total.base, size: 44)
+                    .padding(.top, Spacing.tight)
+                if let others = OtherCurrencies.line(total.others) {
+                    Text(others)
+                        .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                        .opacity(0.85)
+                        .padding(.top, Spacing.tight)
+                }
             }
-            Spacer()
-            Image(systemName: "wallet.bifold")
-                .font(.system(size: 22, weight: .semibold))
-                .frame(width: 48, height: 48)
-                .background(Palette.onAccent.opacity(0.18), in: .circle)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .bold))
-                .opacity(0.8)
+            Text("\(freshness) \(Image(systemName: "chevron.right"))")
+                .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                .padding(.top, 6)
         }
+        .padding(.trailing, 48)  // clear of the coin
         .card(.accent)
+        .overlay(alignment: .topTrailing) {
+            Doodle.coin(size: 36)
+                .rotationEffect(.degrees(12))
+                .padding(.top, Spacing.regular)
+                .padding(.trailing, Spacing.screen)
+        }
+    }
+
+    /// "5 conti · aggiornato 10 min fa".
+    private var freshness: String {
+        let accountCount = count(accounts.active.count, "conto", "conti")
+        guard let last = accounts.lastUpdate else { return accountCount }
+        return "\(accountCount) · aggiornato \(RelativeTime.ago(last))"
+    }
+
+    /// Banks: how many are linked, or which permission to renew (with an orange count).
+    private var banksTile: some View {
+        let renew = banks.toRenew
+        let detail =
+            switch renew.count {
+            case 0:
+                banks.connections.isEmpty
+                    ? "Nessuna collegata"
+                    : count(banks.connections.count, "collegata", "collegate")
+            case 1: "\(renew[0].institution) da rinnovare"
+            default: "\(renew.count) da rinnovare"
+            }
+        return tile(
+            .banks, "Banche", detail: detail, systemImage: "building.columns",
+            attention: renew.count)
     }
 
     private func tile(
-        _ route: YouRoute, _ title: String, detail: String, systemImage: String
+        _ route: YouRoute, _ title: String, detail: String, systemImage: String,
+        attention: Int = 0
     ) -> some View {
         NavigationLink(value: route) {
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                ActionIcon(systemImage: systemImage)
-                Spacer(minLength: Spacing.medium)
-                Text(title).typeStyle(.cardTitle)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 22, weight: .medium))
+                        .frame(height: 24)
+                    Spacer()
+                    if attention > 0 { Pill(title: "\(attention)", tone: .attention) }
+                }
+                Text(title)
+                    .font(AppFont.text(13.5, weight: .bold, relativeTo: .subheadline))
+                    .padding(.top, 10)
                 Text(detail).typeStyle(.caption).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            .foregroundStyle(Palette.ink)
             .card()
         }
     }
@@ -138,8 +184,14 @@ struct YouView: View {
     /// Rarer actions, one per row.
     private var actions: some View {
         VStack(spacing: 0) {
-            actionRow("Importa da Satispay", systemImage: "square.and.arrow.down") {
+            Button {
                 pickingFile = true
+            } label: {
+                ActionRowLabel(
+                    title: "Importa da Satispay", systemImage: "iphone",
+                    detail: lastSatispay.map { "Ultimo: \(RelativeTime.day($0))" }
+                        ?? "Mai importato",
+                    opensPage: true)
             }
             #if DEBUG
                 Divider().overlay(Palette.hairline)
@@ -151,17 +203,24 @@ struct YouView: View {
                 }
             #endif
             Divider().overlay(Palette.hairline)
-            actionRow("Esci", systemImage: "rectangle.portrait.and.arrow.right") {
+            Button {
                 signingOut = true
+            } label: {
+                ActionRowLabel(
+                    title: Self.signOutTitle, systemImage: "rectangle.portrait.and.arrow.right",
+                    titleColor: Palette.destructive)
             }
         }
-        .card(padding: Spacing.small)
+        .padding(.horizontal, Spacing.regular)  // separators start at the text's edge
+        .card(padding: 0)
     }
 
-    private func actionRow(
-        _ title: String, systemImage: String, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) { ActionRowLabel(title: title, systemImage: systemImage) }
+    private static var signOutTitle: String {
+        #if os(macOS)
+            "Esci da questo Mac"
+        #else
+            "Esci da questo iPhone"
+        #endif
     }
 
     /// "1 regola", "3 regole".
@@ -181,31 +240,42 @@ private struct ActionIcon: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(Palette.accent)
-            .frame(width: 36, height: 36)
-            .background(Palette.accentSoft, in: .rect(cornerRadius: Radius.small - 2))
+            .frame(width: 38, height: 38)
+            .background(Palette.accentSoft, in: .rect(cornerRadius: 12))
     }
 }
 
+/// A row of the actions card: icon, title, an optional line under it, and a chevron when it
+/// opens something.
 private struct ActionRowLabel: View {
     let title: String
     let systemImage: String
-    /// A chevron for a page; an action (import, sign out) has none.
+    var detail: String?
+    var titleColor = Palette.ink
     var opensPage = false
 
     var body: some View {
         HStack(spacing: Spacing.medium) {
             ActionIcon(systemImage: systemImage)
-            Text(title).typeStyle(.strong)
-            Spacer()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).foregroundStyle(titleColor).typeStyle(.strong)
+                if let detail {
+                    Text(detail)
+                        .font(AppFont.text(12.5, weight: .medium, relativeTo: .caption))
+                        .foregroundStyle(Palette.muted)
+                }
+            }
+            Spacer(minLength: 0)
             if opensPage {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 20)
             }
         }
-        .padding(Spacing.small)
+        .padding(.vertical, Spacing.medium)
         .contentShape(.rect)
     }
 }
