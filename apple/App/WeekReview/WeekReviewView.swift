@@ -11,7 +11,7 @@ struct WeekReviewView: View {
     let rules: RulesModel
     let accounts: AccountsModel
     let imports: SatispayImports
-    @State private var current: WeekReviewStep.Kind = .inbox
+    @State private var current: WeekReviewStep.Kind = .satispay
     @State private var pickingFile = false
     @Environment(\.dismiss) private var dismiss
 
@@ -84,8 +84,8 @@ struct WeekReviewView: View {
             ForEach(debts) { debt in
                 openDebt(debt)
             }
-        case .summary(let summary):
-            weekSummary(summary)
+        case .summary(let spending):
+            weekSummary(spending.summary)
         case .done:
             ContentUnavailableView(
                 "Settimana chiusa", systemImage: "checkmark.seal",

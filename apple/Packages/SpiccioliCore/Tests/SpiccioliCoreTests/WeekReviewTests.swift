@@ -75,7 +75,7 @@ struct WeekReviewTests {
         let result = steps(blocks, suggestions: [suggestion])
 
         #expect(
-            result.map(\.kind) == [.inbox, .suggestions, .satispay, .openDebts, .summary, .done])
+            result.map(\.kind) == [.satispay, .suggestions, .inbox, .openDebts, .summary, .done])
     }
 
     @Test func theInboxStepKeepsOlderWeeksButNotTheNextOne() {
@@ -101,11 +101,31 @@ struct WeekReviewTests {
             imported,
         ]
 
-        guard case .summary(let summary) = steps(blocks).first else {
+        guard case .summary(let spending) = steps(blocks).first else {
             Issue.record("no summary step")
             return
         }
-        #expect(summary.totalExpenses == eur("50.00"))
+        #expect(spending.summary.totalExpenses == eur("50.00"))
+    }
+
+    @Test func theSummaryGoesDayByDayAndLooksAtTheWeekBefore() {
+        let blocks = [
+            arrived([expense("-10.00")], on: day(9)),
+            arrived([expense("-5.00")], on: day(15)),
+            arrived([expense("-20.00")], on: day(16)),
+            arrived([expense("-7.00")], on: day(16)),
+            arrived([expense("-30.00")], on: day(22)),
+            imported,
+        ]
+
+        guard case .summary(let spending) = steps(blocks).first else {
+            Issue.record("no summary step")
+            return
+        }
+        let zero = eur("0.00")
+        #expect(
+            spending.days == [eur("27.00"), zero, zero, zero, zero, zero, eur("30.00")])
+        #expect(spending.previousExpenses == eur("15.00"))
     }
 
     @Test func openAdvancesAreRemindedSettledOnesAreNot() {
@@ -142,8 +162,8 @@ struct WeekReviewTests {
         ])
 
         #expect(result.map(\.kind) == [.summary, .done])
-        if case .summary(let summary) = result.first {
-            #expect(summary.totalExpenses == eur("30.00"))
+        if case .summary(let spending) = result.first {
+            #expect(spending.summary.totalExpenses == eur("30.00"))
         }
     }
 
@@ -156,6 +176,42 @@ struct WeekReviewTests {
         #expect(steps([sunday]).map(\.kind) == [.satispay, .done])
         #expect(steps([elsewhere]).map(\.kind) == [.satispay, .done])
         #expect(steps([monday]).map(\.kind) == [.done])
+    }
+
+    @Test func theLastSatispayArrivalIsTheLatestDayAMovementCameFromTheServer() {
+        let older = arrived([expense("-1.00")], on: day(2), account: satispay.id, arrived: day(9))
+        let newer = arrived([expense("-1.00")], on: day(3), account: satispay.id, arrived: day(16))
+        let bank = arrived([expense("-1.00")], on: day(3), arrived: day(20))
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+
+        let last = WeekReview.lastSatispayArrival(
+            in: [older, newer, bank], accounts: [satispay], calendar: utc)
+
+        #expect(last == day(16))
+        #expect(WeekReview.lastSatispayArrival(in: [bank], accounts: [satispay]) == nil)
+    }
+
+    @Test func thePositionIsCountedOnThePlanMadeAtTheStart() {
+        let plan: [WeekReviewStep.Kind] = [.satispay, .inbox, .summary, .done]
+
+        #expect(WeekReview.position(of: .satispay, in: plan) == (1, 3))
+        #expect(WeekReview.position(of: .inbox, in: plan) == (2, 3))
+        #expect(WeekReview.position(of: .summary, in: plan) == (3, 3))
+        // A suggestion arrived meanwhile: it takes the number of the step after it.
+        #expect(WeekReview.position(of: .suggestions, in: plan) == (2, 3))
+        #expect(WeekReview.position(of: .done, in: plan) == (3, 3))
+        // Something new after the last planned step: the total grows.
+        #expect(WeekReview.position(of: .openDebts, in: [.satispay, .done]) == (2, 2))
+    }
+
+    @Test func theOpenItemsAreTheMovementsAndTheSuggestions() {
+        let new = arrived([expense("-5.00")], on: day(20), review: .new)
+        let suggestion = Suggestion(.merge, UUID(), UUID())
+        let result = steps([new], suggestions: [suggestion, Suggestion(.merge, UUID(), UUID())])
+
+        #expect(WeekReview.openItems(in: result) == 3)
+        #expect(WeekReview.openItems(in: [.satispay, .done]) == 0)
     }
 
     @Test func itStandsOutOnSundayAndMondayOrWhenSomethingWaits() {
