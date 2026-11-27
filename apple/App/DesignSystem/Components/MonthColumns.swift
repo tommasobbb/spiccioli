@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// One column of `MonthColumns`: the month's short name and how much.
+struct MonthColumn: Identifiable {
+    let id: AnyHashable
+    /// "nov".
+    let label: String
+    let value: Decimal
+}
+
+/// A few months side by side, each column as tall as its value against the largest, the whole
+/// number above it: the past in cobalt-soft, the last month (the one looked at) in cobalt.
+struct MonthColumns: View {
+    let columns: [MonthColumn]
+    var height: CGFloat = 96
+
+    var body: some View {
+        let largest = columns.map(\.value).max() ?? 0
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(columns) { column in
+                let isLast = column.id == columns.last?.id
+                VStack(spacing: 6) {
+                    Text(Self.whole(column.value))
+                        .font(AppFont.text(10.5, weight: .bold, relativeTo: .caption2))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 8, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
+                        topTrailingRadius: 8
+                    )
+                    .fill(isLast ? Palette.accent : Palette.accentSoft)
+                    .frame(height: max(height * Self.share(of: column.value, in: largest), 4))
+                    Text(column.label)
+                        .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
+                        .foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// "214": the column says the size, the card's big number says the cents.
+    private static func whole(_ value: Decimal) -> String {
+        value.formatted(.number.precision(.fractionLength(0)))
+    }
+
+    /// The column's height as a share of the largest, 0...1. Only a length on screen: money
+    /// stays a Decimal.
+    private static func share(of value: Decimal, in largest: Decimal) -> CGFloat {
+        guard largest > 0, value > 0 else { return 0 }
+        return CGFloat(NSDecimalNumber(decimal: value / largest).doubleValue)
+    }
+}

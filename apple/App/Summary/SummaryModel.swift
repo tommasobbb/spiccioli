@@ -53,9 +53,28 @@ final class SummaryModel {
 
     /// The category's total this month, or nil when nothing was spent there.
     func total(of categoryID: UUID?) -> CategoryTotal? {
-        let expenses = summary.expenses
-        return expenses.first { $0.categoryID == categoryID }
-            ?? expenses.flatMap(\.children).first { $0.categoryID == categoryID }
+        summary.total(of: categoryID)
+    }
+
+    /// The category in the six months up to this one, and the average of the months before.
+    func history(of categoryID: UUID?) -> CategoryHistory {
+        Summary.history(
+            of: movements.blocks, categoryID: categoryID, endingIn: month,
+            categories: categories.tree, baseCurrency: baseCurrency,
+            untrackedCash: accounts.untrackedCash)
+    }
+
+    func look(of categoryID: UUID?) -> CategoryLook {
+        categories.look(of: categoryID) ?? .unclassified
+    }
+
+    /// The badge of a movement in a list.
+    func look(of block: MovementBlock) -> CategoryLook {
+        categories.look(of: block.splits)
+    }
+
+    func accountName(of movement: Movement) -> String? {
+        accounts.account(id: movement.accountID)?.displayName
     }
 
     func name(of categoryID: UUID?) -> String {
