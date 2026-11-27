@@ -9,6 +9,7 @@
         @State private var toggleOff = false
         @State private var direction = "Uscita"
         @State private var filter = "Tutti"
+        @State private var tab = AppTab.home
 
         var body: some View {
             ScrollView {
@@ -22,6 +23,7 @@
                     cards
                     movements
                     badges
+                    tabBar
                     mascot
                 }
                 .padding(.horizontal, Spacing.screen)
@@ -232,6 +234,14 @@
                     CategoryBadge(look: .unclassified)
                 }
                 .card()
+            }
+        }
+
+        private var tabBar: some View {
+            section("Barra delle schede") {
+                FloatingTabBar(selection: $tab, inboxCount: 3) {}
+                    .padding(.top, 18)  // the + rises above the pill
+                Text("Solo iPhone: il Mac usa le schede di sistema.").typeStyle(.caption)
             }
         }
 
