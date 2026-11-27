@@ -139,8 +139,7 @@ public enum Balances {
         of account: Account, snapshots: [BalanceSnapshot], movements: [Movement],
         calendar: Calendar = .current
     ) -> Money? {
-        let last = snapshots.filter { $0.accountID == account.id && $0.type == .booked }
-            .max { ($0.observedAt, $0.id.uuidString) < ($1.observedAt, $1.id.uuidString) }
+        let last = lastSnapshot(of: account.id, snapshots: snapshots)
         guard last != nil || account.isManual else { return nil }
         let start = last.map { CalendarDay($0.observedAt, calendar: calendar) }
         var total = last?.amount.amount ?? 0
@@ -151,6 +150,34 @@ public enum Balances {
             total += movement.amount.amount
         }
         return try? Money(total, currency: account.currency)
+    }
+
+    /// When the balance of `accountID` was last seen (by the bank, or counted by me): the most
+    /// recent booked snapshot. Nil when it never was.
+    public static func lastObserved(of accountID: UUID, snapshots: [BalanceSnapshot]) -> Date? {
+        lastSnapshot(of: accountID, snapshots: snapshots)?.observedAt
+    }
+
+    /// All the balances in one figure without exchange rates (those are the server's facts):
+    /// the sum of those in `base`, and a sum for each other currency, sorted by code.
+    public static func total(_ balances: [Money], in base: String) throws(MoneyError) -> (
+        base: Money, others: [Money]
+    ) {
+        var sums: [String: Decimal] = [:]
+        for balance in balances { sums[balance.currency, default: 0] += balance.amount }
+        let baseTotal = try Money(sums.removeValue(forKey: base) ?? 0, currency: base)
+        let others = try sums.keys.sorted().map { code throws(MoneyError) in
+            try Money(sums[code]!, currency: code)
+        }
+        return (baseTotal, others)
+    }
+
+    /// The latest booked snapshot of an account (ties: the largest id, as on every device).
+    private static func lastSnapshot(of accountID: UUID, snapshots: [BalanceSnapshot])
+        -> BalanceSnapshot?
+    {
+        snapshots.filter { $0.accountID == accountID && $0.type == .booked }
+            .max { ($0.observedAt, $0.id.uuidString) < ($1.observedAt, $1.id.uuidString) }
     }
 }
 
