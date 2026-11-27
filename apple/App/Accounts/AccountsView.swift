@@ -201,13 +201,6 @@ struct AccountsView: View {
     }
 }
 
-extension View {
-    /// A row inside a list card: 12 pt above and below (the card gives the 16 pt sides).
-    fileprivate func rowPadding() -> some View {
-        padding(.vertical, Spacing.medium)
-    }
-}
-
 private struct NewAccountView: View {
     /// "USD · dollaro statunitense": the code, then its name in the device's language.
     static func currencyLabel(_ code: String) -> String {

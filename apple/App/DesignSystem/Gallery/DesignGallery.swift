@@ -115,6 +115,7 @@
                         Button("No") {}.buttonStyle(.ghost(.small))
                         Button("Spento") {}.buttonStyle(.primary(.small)).disabled(true)
                     }
+                    Button("Nuova categoria", systemImage: "plus") {}.buttonStyle(.dashed)
                     HStack {
                         Text("Il + ha l'accento pop").typeStyle(.caption)
                         Spacer()
@@ -145,6 +146,7 @@
                         Pill(title: "Da vedere", tone: .attention)
                         Pill(title: "Chiede", tone: .accent)
                         Pill(title: "Provvisorio", tone: .plain)
+                        Pill(title: "Chiede", tone: .neutral)
                     }
                 }
             }
@@ -246,6 +248,19 @@
                     BankMark(name: "Revolut")
                     Spacer()
                     Doodle.coin(size: 36).rotationEffect(.degrees(12))
+                }
+                .card()
+                VStack(spacing: 0) {
+                    ActionRowLabel(
+                        title: "Importa da Satispay", systemImage: "iphone",
+                        detail: "Ultimo: domenica 16 nov", opensPage: true)
+                    Divider().overlay(Palette.hairline)
+                    ActionRowLabel(title: "Categorie", systemImage: "folder", opensPage: true)
+                }
+                .padding(.horizontal, Spacing.regular)
+                .card(padding: 0)
+                EmptyState(title: "Nessuna banca", text: "Collegane una per vedere i movimenti.") {
+                    Button("Collega una banca") {}.buttonStyle(.primary)
                 }
                 .card()
                 // The Text's own colour wins over the one typeStyle puts around it.
