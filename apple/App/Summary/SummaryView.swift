@@ -76,11 +76,12 @@ struct SummaryView: View {
                 // The title is in the page, as in the mockup: no bar on the root.
                 .toolbar(.hidden, for: .navigationBar)
             #endif
-            .sheet(isPresented: $reviewingWeek) {
-                WeekReviewView(
-                    model: weekReview, movements: movements, categories: categories,
-                    rules: rules, accounts: accounts, imports: imports)
-            }
+            // The ritual takes the whole screen on the iPhone; the Mac has no full-screen cover.
+            #if os(iOS)
+                .fullScreenCover(isPresented: $reviewingWeek) { weekReviewView }
+            #else
+                .sheet(isPresented: $reviewingWeek) { weekReviewView }
+            #endif
             .sheet(item: $creatingTrip) { trip in
                 NavigationStack {
                     EventFormView(
@@ -143,6 +144,12 @@ struct SummaryView: View {
             }
         }
         .padding(.top, Spacing.tight)
+    }
+
+    private var weekReviewView: some View {
+        WeekReviewView(
+            model: weekReview, movements: movements, categories: categories, rules: rules,
+            accounts: accounts, imports: imports)
     }
 
     // MARK: Hero

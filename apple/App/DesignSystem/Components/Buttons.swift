@@ -46,6 +46,23 @@ struct GhostButtonStyle: ButtonStyle {
     }
 }
 
+/// Lime capsule with ink text: the one happy ending ("Torna alla home" when the week is
+/// closed). Lime means positive, so it is never an ordinary action.
+struct PositiveButtonStyle: ButtonStyle {
+    var size = ButtonSize.regular
+    var fullWidth = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .capsuleButton(size: size, fullWidth: fullWidth)
+            .foregroundStyle(Palette.ink)
+            .background(Palette.positive, in: .capsule)
+            .shadow(color: Palette.ink.opacity(size == .regular ? 0.25 : 0), radius: 9, y: 8)
+            .pressable(configuration.isPressed, enabled: isEnabled)
+    }
+}
+
 /// A dashed outline, full width: "add another one" at the end of a list ("Nuova categoria").
 struct DashedButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -112,6 +129,12 @@ extension ButtonStyle where Self == GhostButtonStyle {
 
     static func ghost(_ size: ButtonSize, fullWidth: Bool = false) -> GhostButtonStyle {
         GhostButtonStyle(size: size, fullWidth: fullWidth)
+    }
+}
+
+extension ButtonStyle where Self == PositiveButtonStyle {
+    static func positive(_ size: ButtonSize, fullWidth: Bool = false) -> PositiveButtonStyle {
+        PositiveButtonStyle(size: size, fullWidth: fullWidth)
     }
 }
 

@@ -14,6 +14,113 @@ enum Doodle {
         PlaneDoodle(trail: trail).frame(width: width, height: width * 0.55)
             .accessibilityHidden(true)
     }
+
+    /// A four-pointed sparkle, lime by default (hero cards, around the mascot).
+    static func sparkle(size: CGFloat = 26, fill: Color = Palette.positive) -> some View {
+        SparkleDoodle(fill: fill).frame(width: size, height: size).accessibilityHidden(true)
+    }
+
+    /// A white receipt with a torn edge (next to the mascot asking about Satispay).
+    static func receipt(size: CGFloat = 34) -> some View {
+        ReceiptDoodle().frame(width: size, height: size * 1.15).accessibilityHidden(true)
+    }
+
+    /// Lime, orange and white confetti in a wide strip (the week closed).
+    static func confetti(width: CGFloat = 300) -> some View {
+        ConfettiDoodle().frame(width: width, height: width * 0.28).accessibilityHidden(true)
+    }
+}
+
+private struct SparkleDoodle: View {
+    let fill: Color
+
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 24 × 24 box: four curved points meeting at (12, 12).
+            context.scaleBy(x: canvas.width / 24, y: canvas.height / 24)
+            var path = Path()
+            path.move(to: CGPoint(x: 12, y: 1.5))
+            path.addCurve(
+                to: CGPoint(x: 22.5, y: 12), control1: CGPoint(x: 13, y: 8.5),
+                control2: CGPoint(x: 15.5, y: 11))
+            path.addCurve(
+                to: CGPoint(x: 12, y: 22.5), control1: CGPoint(x: 15.5, y: 13),
+                control2: CGPoint(x: 13, y: 15.5))
+            path.addCurve(
+                to: CGPoint(x: 1.5, y: 12), control1: CGPoint(x: 11, y: 15.5),
+                control2: CGPoint(x: 8.5, y: 13))
+            path.addCurve(
+                to: CGPoint(x: 12, y: 1.5), control1: CGPoint(x: 8.5, y: 11),
+                control2: CGPoint(x: 11, y: 8.5))
+            path.closeSubpath()
+            context.fill(path, with: .color(fill))
+            context.stroke(
+                path, with: .color(Palette.ink),
+                style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
+        }
+    }
+}
+
+private struct ReceiptDoodle: View {
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 26 × 30 box: a zigzag bottom edge, three lines of text.
+            context.scaleBy(x: canvas.width / 26, y: canvas.height / 30)
+            let edge: [CGPoint] = [
+                .init(x: 4, y: 2), .init(x: 22, y: 2), .init(x: 22, y: 28), .init(x: 19, y: 25.5),
+                .init(x: 16, y: 28), .init(x: 13, y: 25.5), .init(x: 10, y: 28),
+                .init(x: 7, y: 25.5), .init(x: 4, y: 28),
+            ]
+            var paper = Path()
+            paper.addLines(edge)
+            paper.closeSubpath()
+            context.fill(paper, with: .color(Palette.surface))
+            context.stroke(
+                paper, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round)
+            )
+            var lines = Path()
+            for (y, end) in [(8.0, 18.0), (12.5, 18.0), (17.0, 14.0)] {
+                lines.move(to: CGPoint(x: 8, y: y))
+                lines.addLine(to: CGPoint(x: end, y: y))
+            }
+            context.stroke(
+                lines, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        }
+    }
+}
+
+private struct ConfettiDoodle: View {
+    /// x, y and turn in degrees, as in the mockup; every third piece is a dot.
+    private static let pieces: [(CGFloat, CGFloat, Double)] = [
+        (14, 20, 18), (60, 8, -24), (110, 30, 40), (170, 10, -10), (230, 26, 30),
+        (280, 12, -35), (30, 70, 50), (260, 64, -15), (200, 52, 20), (90, 58, -40),
+    ]
+    private static let colors = [
+        Palette.positive, Palette.attention, Palette.surface, Palette.positive, Palette.surface,
+        Palette.attention,
+    ]
+
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 300 × 84 box.
+            context.scaleBy(x: canvas.width / 300, y: canvas.height / 84)
+            for (index, (x, y, turn)) in Self.pieces.enumerated() {
+                let piece: Path
+                if index % 3 == 0 {
+                    piece = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
+                } else {
+                    // A 12 × 6 strip with its top-left corner at (x, y), turned around it.
+                    let strip = Path(
+                        roundedRect: CGRect(x: 0, y: 0, width: 12, height: 6), cornerRadius: 1.5)
+                    piece = strip.applying(
+                        CGAffineTransform(rotationAngle: turn * .pi / 180)
+                            .concatenating(CGAffineTransform(translationX: x, y: y)))
+                }
+                context.fill(piece, with: .color(Self.colors[index % Self.colors.count]))
+                context.stroke(piece, with: .color(Palette.ink), lineWidth: 1.5)
+            }
+        }
+    }
 }
 
 private struct PlaneDoodle: View {

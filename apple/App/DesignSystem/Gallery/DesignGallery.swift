@@ -116,6 +116,8 @@
                         Button("Spento") {}.buttonStyle(.primary(.small)).disabled(true)
                     }
                     Button("Nuova categoria", systemImage: "plus") {}.buttonStyle(.dashed)
+                    Button("Torna alla home (solo a settimana chiusa)") {}
+                        .buttonStyle(.positive(.regular, fullWidth: true))
                     HStack(spacing: 6) {
                         Text("Bottoni rotondi accanto a un titolo").typeStyle(.caption)
                         Spacer()
@@ -335,6 +337,14 @@
                         .card(padding: Spacing.small)
                     }
                 }
+                HStack(spacing: Spacing.medium) {
+                    Doodle.sparkle()
+                    Doodle.receipt()
+                    Spacer()
+                    Doodle.confetti(width: 160)
+                }
+                .card()
+                StepsBar(number: 3, total: 5).card()
             }
         }
 
