@@ -23,6 +23,7 @@
                     cards
                     movements
                     badges
+                    accounts
                     tabBar
                     mascot
                 }
@@ -58,6 +59,7 @@
                     swatch("ink", "testo", Palette.ink)
                     swatch("muted", "testo secondario", Palette.muted)
                     swatch("surface", "card", Palette.surface)
+                    swatch("destructive", "esci, scollega", Palette.destructive)
                 }
                 HStack(spacing: 6) {
                     ForEach(CategoryPastel.allCases, id: \.self) { pastel in
@@ -234,6 +236,21 @@
                     CategoryBadge(look: .unclassified)
                 }
                 .card()
+            }
+        }
+
+        private var accounts: some View {
+            section("Conti") {
+                HStack(spacing: Spacing.medium) {
+                    BankMark(name: "Fineco")
+                    BankMark(name: "Revolut")
+                    Spacer()
+                    Doodle.coin(size: 36).rotationEffect(.degrees(12))
+                }
+                .card()
+                // The Text's own colour wins over the one typeStyle puts around it.
+                Text("Esci da questo iPhone").foregroundStyle(Palette.destructive)
+                    .typeStyle(.strong)
             }
         }
 
