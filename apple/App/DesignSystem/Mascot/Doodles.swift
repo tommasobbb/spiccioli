@@ -55,7 +55,8 @@ private struct SparkleDoodle: View {
             path.closeSubpath()
             context.fill(path, with: .color(fill))
             context.stroke(
-                path, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
+                path, with: .color(Palette.ink),
+                style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
         }
     }
 }
@@ -75,7 +76,8 @@ private struct ReceiptDoodle: View {
             paper.closeSubpath()
             context.fill(paper, with: .color(Palette.surface))
             context.stroke(
-                paper, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                paper, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round)
+            )
             var lines = Path()
             for (y, end) in [(8.0, 18.0), (12.5, 18.0), (17.0, 14.0)] {
                 lines.move(to: CGPoint(x: 8, y: y))
