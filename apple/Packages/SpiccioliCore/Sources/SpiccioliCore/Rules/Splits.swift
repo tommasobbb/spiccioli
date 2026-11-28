@@ -224,7 +224,7 @@ extension MovementBlock {
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
         case .upsertCategory, .upsertPerson, .upsertEvent, .deleteEvent, .upsertRule, .deleteRule,
-            .upsertAccount,
+            .upsertAccount, .renameAccount,
             .deleteMovement,
             .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unlinkTransfer,
             .unmergeMovements, .setTrackingStart:

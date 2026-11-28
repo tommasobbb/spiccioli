@@ -248,9 +248,18 @@ public final class LocalStore: Sendable {
 
     static func visibleAccounts(_ db: Database) throws -> [Account] {
         var accounts = try Account.fetchAll(db)
-        for case .upsertAccount(_, let account) in try Outbox.all(db) {
-            accounts.removeAll { $0.id == account.id }
-            accounts.append(account)
+        for mutation in try Outbox.all(db) {
+            switch mutation {
+            case .upsertAccount(_, let account):
+                accounts.removeAll { $0.id == account.id }
+                accounts.append(account)
+            case .renameAccount(_, let accountID, let name):
+                if let i = accounts.firstIndex(where: { $0.id == accountID }) {
+                    accounts[i].name = name
+                }
+            default:
+                continue
+            }
         }
         return accounts.sorted {
             ($0.feed.order, $0.name ?? $0.key ?? "", $0.id.uuidString)
@@ -523,6 +532,17 @@ public final class LocalStore: Sendable {
                 account.isTracked || account.type == .cash
             else { throw StoreError.invalidAccount }
             try Outbox.enqueue(.upsertAccount(id: UUID.v7(), account: account), db)
+        }
+    }
+
+    /// Any account's name, bank and Satispay ones too: blank = the default name.
+    public func renameAccount(_ accountID: UUID, to name: String?) throws {
+        try writer.write { db in
+            guard try Self.visibleAccounts(db).contains(where: { $0.id == accountID }) else {
+                throw StoreError.invalidAccount
+            }
+            let name = Category.cleanName(name)
+            try Outbox.enqueue(.renameAccount(id: UUID.v7(), accountID: accountID, name: name), db)
         }
     }
 
@@ -964,6 +984,11 @@ public final class LocalStore: Sendable {
                     continue
                 case .upsertAccount(_, let account):
                     try account.save(db)
+                    continue
+                case .renameAccount(_, let accountID, let name):
+                    try db.execute(
+                        sql: "UPDATE accounts SET name = ? WHERE id = ?",
+                        arguments: [name, accountID])
                     continue
                 case .addBalanceSnapshot(_, let snapshot):
                     try snapshot.save(db)

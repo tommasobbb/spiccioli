@@ -24,6 +24,11 @@ actor FakeServer: ChangesRemote {
     private var beforePull: (@Sendable () async throws -> Void)?
 
     func goOffline() { offline = true }
+
+    func seed(_ account: Account) {
+        version += 1
+        accounts.append(Synced(account, version: version, deletedAt: nil))
+    }
     func goOnline() { offline = false }
     /// The next push is applied, then the answer never reaches the device.
     func loseTheNextResponse() { loseNextResponse = true }
@@ -146,6 +151,14 @@ actor FakeServer: ChangesRemote {
         case .upsertAccount(_, let account):
             accounts.removeAll { $0.value.id == account.id }
             accounts.append(Synced(account, version: stamp, deletedAt: nil))
+            return MutationResult(id: mutation.id, outcome: .applied)
+        case .renameAccount(_, let accountID, let name):
+            guard let i = accounts.firstIndex(where: { $0.value.id == accountID }) else {
+                return MutationResult(id: mutation.id, outcome: .rejected, rejection: "not_found")
+            }
+            var account = accounts[i].value
+            account.name = name
+            accounts[i] = Synced(account, version: stamp, deletedAt: nil)
             return MutationResult(id: mutation.id, outcome: .applied)
         case .addBalanceSnapshot(_, let snapshot):
             balances.append(Synced(snapshot, version: stamp, deletedAt: nil))
@@ -468,6 +481,23 @@ struct CategorySyncTests {
         try await macEngine.sync()
 
         #expect(try mac.accounts().first { $0.id == cash.id }?.isTracked == false)
+        #expect(try phone.pendingEditCount() == 0)
+    }
+
+    @Test func aBankAccountRenamedOnOneDeviceIsRenamedOnTheOther() async throws {
+        let server = FakeServer()
+        await server.seed(bank())
+        let (phone, phoneEngine) = try device(server)
+        let (mac, macEngine) = try device(server)
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        try phone.renameAccount(bankID, to: "Revolut CHF")
+        try await phoneEngine.sync()
+        try await macEngine.sync()
+
+        #expect(try mac.accounts().first { $0.id == bankID }?.name == "Revolut CHF")
+        #expect(try phone.accounts().first { $0.id == bankID }?.name == "Revolut CHF")
         #expect(try phone.pendingEditCount() == 0)
     }
 }

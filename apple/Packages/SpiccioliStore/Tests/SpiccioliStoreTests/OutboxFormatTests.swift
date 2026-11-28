@@ -698,6 +698,12 @@ enum OutboxSamples {
         stored(
             "set tracking start, every movement", "set_tracking_start", "preferences", "{}",
             .setTrackingStart(id: id(41), day: nil)),
+        stored(
+            "rename account", "rename_account", "account", #"{"name":"Revolut CHF"}"#,
+            .renameAccount(id: id(42), accountID: id(63), name: "Revolut CHF")),
+        stored(
+            "rename account, default name", "rename_account", "account", "{}",
+            .renameAccount(id: id(43), accountID: id(63), name: nil)),
     ]
 
     private static func stored(

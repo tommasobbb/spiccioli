@@ -390,6 +390,10 @@ extension Mutation {
                     name: account.name, accountType: mirrorKnown(account.type),
                     archived: account.isArchived, tracked: account.isTracked,
                     currency: account.currency))
+        case .renameAccount(let id, let accountID, let name):
+            .renameAccount(
+                .init(
+                    _type: .renameAccount, id: apiID(id), accountId: apiID(accountID), name: name))
         case .upsertManualMovement(let id, let block, let base):
             .upsertManualMovement(
                 .init(
