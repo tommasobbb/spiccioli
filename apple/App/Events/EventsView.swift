@@ -150,7 +150,9 @@ struct EventsView: View {
 struct EventDetailView: View {
     let model: EventsModel
     let eventID: UUID
+    @Environment(\.dismiss) private var dismiss
     @State private var editing = false
+    @State private var confirmingDelete = false
     @State private var suggestions: [Suggestion] = []
     var body: some View {
         Group {
@@ -166,6 +168,15 @@ struct EventDetailView: View {
         }
         .task(id: eventID) {
             await model.followSuggestions(for: eventID) { suggestions = $0 }
+        }
+    }
+
+    /// What deleting leaves behind: the spending stays, only the event goes.
+    private static func deleteMessage(movements: Int) -> String {
+        switch movements {
+        case 0: "Non ha spese: sparisce e basta."
+        case 1: "La spesa resta, ma senza evento. Non si può annullare."
+        default: "Le \(movements) spese restano, ma senza evento. Non si può annullare."
         }
     }
 
@@ -202,6 +213,23 @@ struct EventDetailView: View {
                             detail: event.isArchived
                                 ? "Torna tra gli eventi da scegliere"
                                 : "Non si sceglie più per nuove spese")
+                    }
+                    Button {
+                        confirmingDelete = true
+                    } label: {
+                        ActionRowLabel(
+                            title: "Elimina evento", systemImage: "trash",
+                            titleColor: Palette.destructive)
+                    }
+                    .confirmationDialog(
+                        "Eliminare \(event.name)?", isPresented: $confirmingDelete,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Elimina evento", role: .destructive) {
+                            if model.delete(event) { dismiss() }
+                        }
+                    } message: {
+                        Text(Self.deleteMessage(movements: summary.lines.count))
                     }
                 }
                 .padding(.horizontal, Spacing.regular)

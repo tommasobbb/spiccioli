@@ -1,4 +1,5 @@
-"""Events: a trip or a project that pieces of spending belong to. The device creates them."""
+"""Events: a trip or a project that pieces of spending belong to. The device creates them.
+Archiving hides an event from new spending; deleting it also takes it off every split."""
 
 import datetime as dt
 from collections.abc import Collection
@@ -7,9 +8,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from spiccioli.db.models import Event, User
+from spiccioli.db.models import Event, Split, User
 from spiccioli.domain.categories import clean_name
-from spiccioli.services.mutations import MutationResult, Rejection, UpsertEvent
+from spiccioli.services.mutations import DeleteEvent, MutationResult, Rejection, UpsertEvent
 
 
 def upsert_event(
@@ -36,6 +37,38 @@ def upsert_event(
         event.archived_at = now
     session.flush()  # a split later in the batch may name it
     return MutationResult.applied(mutation.id)
+
+
+def delete_event(
+    session: Session, user: User, mutation: DeleteEvent, *, now: dt.datetime
+) -> MutationResult:
+    """Deleting twice is fine: the event is gone either way. The splits that had it lose it in
+    the same transaction, so no device can be left with a split pointing at a deleted event."""
+    event = session.get(Event, mutation.event_id)
+    if event is None or event.user_id != user.id:
+        return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+    if event.deleted_at is None:
+        event.deleted_at = now
+    # One by one, not a bulk UPDATE: the flush listener must stamp each split and its movement
+    # with a new version, or the devices would never download the change.
+    for split in session.scalars(
+        select(Split).where(
+            Split.user_id == user.id, Split.event_id == event.id, Split.deleted_at.is_(None)
+        )
+    ):
+        split.event_id = None
+    return MutationResult.applied(mutation.id)
+
+
+def movements_with_event(session: Session, user: User, event_id: UUID) -> list[UUID]:
+    """The movements with a live split in `event_id`."""
+    return list(
+        session.scalars(
+            select(Split.movement_id)
+            .where(Split.user_id == user.id, Split.event_id == event_id, Split.deleted_at.is_(None))
+            .distinct()
+        )
+    )
 
 
 def live_event_ids(session: Session, user: User, ids: Collection[UUID]) -> set[UUID]:

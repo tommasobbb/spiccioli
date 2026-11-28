@@ -201,6 +201,13 @@ extension MovementBlock {
             }
             return self
         }
+        if case .deleteEvent(_, let eventID) = mutation {  // it can change any block
+            var block = self
+            for index in block.splits.indices where block.splits[index].eventID == eventID {
+                block.splits[index].eventID = nil
+            }
+            return block
+        }
         guard mutation.movementID == movement.id else { return self }
         var block = self
         switch mutation {
@@ -216,7 +223,7 @@ extension MovementBlock {
             block.splits = whole.splits
         case .mergeMovements(_, let survivorID, _):
             block.movement.mergedInto = survivorID
-        case .upsertCategory, .upsertPerson, .upsertEvent, .upsertRule, .deleteRule,
+        case .upsertCategory, .upsertPerson, .upsertEvent, .deleteEvent, .upsertRule, .deleteRule,
             .upsertAccount,
             .deleteMovement,
             .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unlinkTransfer,

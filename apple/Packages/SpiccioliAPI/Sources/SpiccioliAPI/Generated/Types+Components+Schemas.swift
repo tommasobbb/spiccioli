@@ -506,6 +506,41 @@ extension Components {
                 case expectedShare = "expected_share"
             }
         }
+        /// The event goes away; the splits that had it are left without one.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DeleteEventIn`.
+        internal struct DeleteEventIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DeleteEventIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case deleteEvent = "delete_event"
+            }
+            /// - Remark: Generated from `#/components/schemas/DeleteEventIn/type`.
+            internal var _type: Components.Schemas.DeleteEventIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/DeleteEventIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DeleteEventIn/event_id`.
+            internal var eventId: Swift.String
+            /// Creates a new `DeleteEventIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - eventId:
+            internal init(
+                _type: Components.Schemas.DeleteEventIn._TypePayload,
+                id: Swift.String,
+                eventId: Swift.String
+            ) {
+                self._type = _type
+                self.id = id
+                self.eventId = eventId
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case eventId = "event_id"
+            }
+        }
         /// Only a movement I typed and not reconciled yet, or a generated half.
         ///
         /// - Remark: Generated from `#/components/schemas/DeleteMovementIn`.
@@ -920,6 +955,8 @@ extension Components {
             internal enum MutationsPayloadPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/AddBalanceSnapshotIn`.
                 case addBalanceSnapshot(Components.Schemas.AddBalanceSnapshotIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteEventIn`.
+                case deleteEvent(Components.Schemas.DeleteEventIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteMovementIn`.
                 case deleteMovement(Components.Schemas.DeleteMovementIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/DeleteRuleIn`.
@@ -968,6 +1005,8 @@ extension Components {
                     switch discriminator {
                     case "add_balance_snapshot":
                         self = .addBalanceSnapshot(try .init(from: decoder))
+                    case "delete_event":
+                        self = .deleteEvent(try .init(from: decoder))
                     case "delete_movement":
                         self = .deleteMovement(try .init(from: decoder))
                     case "delete_rule":
@@ -1015,6 +1054,8 @@ extension Components {
                 internal func encode(to encoder: any Swift.Encoder) throws {
                     switch self {
                     case let .addBalanceSnapshot(value):
+                        try value.encode(to: encoder)
+                    case let .deleteEvent(value):
                         try value.encode(to: encoder)
                     case let .deleteMovement(value):
                         try value.encode(to: encoder)
@@ -2704,7 +2745,7 @@ extension Components {
                 case archived
             }
         }
-        /// The whole event, new or changed. Last writer wins. Archived, never deleted.
+        /// The whole event, new or changed. Last writer wins. Archived ones stay on their splits.
         ///
         /// - Remark: Generated from `#/components/schemas/UpsertEventIn`.
         internal struct UpsertEventIn: Codable, Hashable, Sendable {

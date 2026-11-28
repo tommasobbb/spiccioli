@@ -332,7 +332,7 @@ public struct Preferences: Hashable, Sendable {
 
 /// A trip or a project (Amsterdam, the new kitchen) that expenses and refunds belong to. Its
 /// total counts my share (`Events`). The dates are optional and only shown: the total counts
-/// every split in the event, whatever its day. Archived, never deleted: splits keep it.
+/// every split in the event, whatever its day. Archived, splits keep it; deleted, they lose it.
 public struct Event: Identifiable, Hashable, Sendable {
     public let id: UUID
     public var name: String

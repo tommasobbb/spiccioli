@@ -30,7 +30,7 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
                           own. People are synced on their own (`upsertPerson`), events too
-                          (`upsertEvent`): a split's `eventID`, only on an expense or a refund;
+                          (`upsertEvent`; `deleteEvent` also clears it from every split): a split's `eventID`, only on an expense or a refund;
                           Events counts an event's total (my share) with the summary's Tally;
                           EventSuggestions proposes the expenses paid in its days (pair = movement
                           + event, kind `event`), asked only in the event's detail, not the Inbox.

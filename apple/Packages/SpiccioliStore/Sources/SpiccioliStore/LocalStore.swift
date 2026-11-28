@@ -203,6 +203,8 @@ public final class LocalStore: Sendable {
                 blocks[whole.id] = blocks[whole.id]?.applying(mutation) ?? whole
             case .deleteMovement(_, let movementID):
                 blocks[movementID] = nil
+            case .deleteEvent:
+                blocks = blocks.mapValues { $0.applying(mutation) }
             case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                 blocks[a] = blocks[a]?.applying(mutation)
                 blocks[b] = blocks[b]?.applying(mutation)
@@ -310,11 +312,18 @@ public final class LocalStore: Sendable {
 
     static func visibleEvents(_ db: Database) throws -> [Event] {
         var events = try Event.fetchAll(db)
-        for case .upsertEvent(_, let event) in try Outbox.all(db) {
-            if let position = events.firstIndex(where: { $0.id == event.id }) {
-                events[position] = event
-            } else {
-                events.append(event)
+        for mutation in try Outbox.all(db) {
+            switch mutation {
+            case .upsertEvent(_, let event):
+                if let position = events.firstIndex(where: { $0.id == event.id }) {
+                    events[position] = event
+                } else {
+                    events.append(event)
+                }
+            case .deleteEvent(_, let eventID):
+                events.removeAll { $0.id == eventID }
+            default:
+                continue
             }
         }
         return Events.sorted(events)
@@ -616,6 +625,16 @@ public final class LocalStore: Sendable {
                 throw StoreError.invalidRule(error)
             }
             try Outbox.enqueue(.upsertRule(id: UUID.v7(), rule: rule), db)
+        }
+    }
+
+    /// The event goes away; the splits that have it stay, without an event.
+    public func deleteEvent(id: UUID) throws {
+        try writer.write { db in
+            guard try Self.visibleEvents(db).contains(where: { $0.id == id }) else {
+                throw StoreError.eventNotFound
+            }
+            try Outbox.enqueue(.deleteEvent(id: UUID.v7(), eventID: id), db)
         }
     }
 
@@ -935,6 +954,13 @@ public final class LocalStore: Sendable {
                     continue
                 case .deleteRule(_, let ruleID):
                     try delete("rules", ruleID, db)
+                    continue
+                case .deleteEvent(_, let eventID):
+                    // As the server did: its new block versions come with the next pull.
+                    try db.execute(
+                        sql: "UPDATE splits SET event_id = NULL WHERE event_id = ?",
+                        arguments: [eventID])
+                    try delete("events", eventID, db)
                     continue
                 case .upsertAccount(_, let account):
                     try account.save(db)

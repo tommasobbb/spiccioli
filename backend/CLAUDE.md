@@ -23,7 +23,7 @@ services/   use cases: connections (authorize, callback, renew, disconnect), syn
             mutations (what devices push + the answers) and push (applies a batch in order;
             a split's advance with its debtors, a refund's allocations and sender come inside
             `replace_splits`), people (free names the device creates: `upsert_person`),
-            events (trips the device creates, archived never deleted: `upsert_event`),
+            events (trips the device creates, archived or deleted: `upsert_event`, `delete_event` takes a deleted one off its splits),
             preferences (one synced row per user, made here; one mutation per field:
             `set_tracking_start`, the first payment day the app shows: meaning, only synced),
             suggestions (my "no"s, kept and synced: merge, refund, transfer, event = a movement

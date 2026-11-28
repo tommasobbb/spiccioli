@@ -68,6 +68,63 @@ struct EventStoreTests {
         #expect(try store.movementBlocks().first?.splits[0].eventID == trip.id)
     }
 
+    /// A store with one coffee whose split is an expense in "Amsterdam".
+    private func coffeeInATrip() throws -> (LocalStore, Event, MovementBlock) {
+        let store = try LocalStore.inMemory()
+        let trip = try store.createEvent(named: "Amsterdam")
+        var block = coffee()
+        block.splits[0].kind = .expense
+        block.splits[0].eventID = trip.id
+        try store.apply(withEvents(page(1, [block]), [trip]))
+        let pushed = try store.pendingMutations()
+        try store.acknowledge(
+            pushed: pushed, results: pushed.map { MutationResult(id: $0.id, outcome: .applied) })
+        return (store, trip, block)
+    }
+
+    @Test func aDeletedEventGoesAndItsSplitsStayWithoutIt() throws {
+        let (store, trip, block) = try coffeeInATrip()
+
+        try store.deleteEvent(id: trip.id)
+
+        #expect(try store.events().isEmpty)
+        let splits = try #require(try store.movementBlocks().first { $0.id == block.id }).splits
+        #expect(splits.map(\.eventID) == [nil])
+        #expect(splits.map(\.kind) == [.expense])
+        #expect(try store.pendingMutations().map(\.target) == [.event(trip.id)])
+    }
+
+    @Test func onceTheServerTakesTheDeleteTheTablesForgetTheEvent() throws {
+        let (store, trip, block) = try coffeeInATrip()
+        try store.deleteEvent(id: trip.id)
+        let pushed = try store.pendingMutations()
+
+        try store.acknowledge(
+            pushed: pushed, results: [MutationResult(id: pushed[0].id, outcome: .applied)])
+
+        #expect(try store.pendingMutations().isEmpty)
+        #expect(try store.events().isEmpty)
+        let splits = try #require(try store.movementBlocks().first { $0.id == block.id }).splits
+        #expect(splits.map(\.eventID) == [nil])
+    }
+
+    @Test func aSplitCanBeEditedRightAfterItsEventIsDeleted() throws {
+        let (store, trip, block) = try coffeeInATrip()
+        try store.deleteEvent(id: trip.id)
+        var splits = try #require(try store.movementBlocks().first { $0.id == block.id }).splits
+        splits[0].kind = .refund
+
+        try store.replaceSplits(splits, movementID: block.id)
+
+        #expect(try store.movementBlocks().first { $0.id == block.id }?.splits[0].kind == .refund)
+    }
+
+    @Test func anEventIDoNotHaveCannotBeDeleted() throws {
+        let store = try LocalStore.inMemory()
+
+        #expect(throws: StoreError.eventNotFound) { try store.deleteEvent(id: UUID.v7()) }
+    }
+
     @Test func aSplitCannotNameAnEventIDoNotHave() throws {
         let store = try LocalStore.inMemory()
         let block = coffee()

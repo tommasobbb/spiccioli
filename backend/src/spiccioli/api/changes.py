@@ -13,6 +13,7 @@ from spiccioli.api.schemas import (
     AllocationIn,
     ChangesOut,
     DebtorIn,
+    DeleteEventIn,
     DeleteMovementIn,
     DeleteRuleIn,
     DismissSuggestionIn,
@@ -73,6 +74,7 @@ from spiccioli.domain.advances import Advance, Allocation, Debtor
 from spiccioli.services.changes import MergedPart, pull_changes
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
+    DeleteEvent,
     DeleteMovement,
     DeleteRule,
     DismissSuggestion,
@@ -182,6 +184,8 @@ def _mutation(m: MutationIn) -> Mutation:
                 m.transfer_account_id,
                 m.sure,
             )
+        case DeleteEventIn():
+            return DeleteEvent(m.id, m.event_id)
         case DeleteRuleIn():
             return DeleteRule(m.id, m.rule_id)
         case UpsertAccountIn():
