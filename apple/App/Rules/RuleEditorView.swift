@@ -20,11 +20,13 @@ struct RuleEditorView: View {
                 )
                 .typeStyle(.caption)
                 .padding(.horizontal, Spacing.tight)
-                // The mockup's arrow points right: turned to point down at "Allora".
-                Doodle.arrow(size: 60)
-                    .rotationEffect(.degrees(62))
+                // Straight down at "Allora": the mockup's doodle, turned, looked crooked.
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(Palette.ink)
                     .padding(.vertical, Spacing.small)
                     .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
                 then
                 preview
             }
