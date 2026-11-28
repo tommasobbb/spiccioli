@@ -54,7 +54,7 @@ struct SummaryView: View {
                     }
                     WeekReviewCard(
                         weekName: weekReview.weekName, pendingCount: weekReview.pendingCount,
-                        isProminent: weekReview.isProminent
+                        isProminent: weekReview.isProminent, isClosed: weekReview.isClosed
                     ) { reviewingWeek = true }
                     tiles
                     ForEach(events.trips) { trip in

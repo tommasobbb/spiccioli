@@ -102,8 +102,11 @@ struct WeekReviewView: View {
         case .satispay:
             Button("Importa il file", systemImage: "doc") { pickingFile = true }
                 .buttonStyle(.primary(.regular, fullWidth: true))
-            Button("Non l'ho usato, avanti") { advance(from: .satispay) }
-                .buttonStyle(.ghost(.regular, fullWidth: true))
+            Button("Non l'ho usato, avanti") {
+                model.markWithoutSatispay()
+                advance(from: .satispay)
+            }
+            .buttonStyle(.ghost(.regular, fullWidth: true))
         case .suggestions(let suggestions):
             Button("Conferma tutti e avanti") { confirmingSuggestions = true }
                 .buttonStyle(.primary(.regular, fullWidth: true))
@@ -407,6 +410,7 @@ struct WeekReviewView: View {
         .padding(.horizontal, Spacing.screen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.accent)
+        .onAppear { model.close() }
         .safeAreaInset(edge: .bottom) {
             Button("Torna alla home") { dismiss() }
                 .buttonStyle(.positive(.regular, fullWidth: true))
@@ -428,11 +432,13 @@ struct WeekReviewView: View {
 
 /// The way into the ritual, on the Home. Put forward on Sunday and Monday, or while something
 /// waits: then it is the one card with the neo-brutal accent, the mascot winking. The rest of the
-/// week it is a quiet row. Takes plain values, so the design gallery shows it too.
+/// week it is a quiet row, and once the week is closed it says so until the next one. Takes plain
+/// values, so the design gallery shows it too.
 struct WeekReviewCard: View {
     let weekName: String
     let pendingCount: Int
     let isProminent: Bool
+    var isClosed = false
     let open: () -> Void
 
     var body: some View {
@@ -480,8 +486,11 @@ struct WeekReviewCard: View {
 
     private var quiet: some View {
         ActionRowLabel(
-            title: "Chiudi la settimana", systemImage: "checkmark.seal",
-            detail: [weekName, pendingText].compactMap(\.self).joined(separator: " · "),
+            title: isClosed ? "Settimana chiusa" : "Chiudi la settimana",
+            systemImage: isClosed ? "checkmark.seal.fill" : "checkmark.seal",
+            detail: isClosed
+                ? "\(weekName) ✓"
+                : [weekName, pendingText].compactMap(\.self).joined(separator: " · "),
             opensPage: true
         )
         .padding(.horizontal, Spacing.regular)

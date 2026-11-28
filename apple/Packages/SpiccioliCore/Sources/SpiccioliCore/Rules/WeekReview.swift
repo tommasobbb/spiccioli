@@ -10,12 +10,14 @@ import Foundation
 //   settle; then the suggestions, the Inbox, who owes me, and the summary as the reward.
 // - Inbox: what is still to look at up to that Sunday, older weeks too, so nothing stays behind.
 // - Satispay: asked unless a Satispay movement arrived from the server since the week's Monday
-//   (an import on Monday brings last week's payments). An import that only changed movements
-//   already there does not count: it is a hint, not a record.
+//   (an import on Monday brings last week's payments), or I said I did not use it that week
+//   (`ClosedWeeks`). An import that only changed movements already there does not count: it is a
+//   hint, not a record.
 // - Open debts: every open advance, whatever its week (`Advances.openDebts`).
 // - Summary: the week's spending, counted like the monthly one (`Summary`), day by day and
 //   against the week before.
-// No streak and no reminders yet (v2): nothing remembers that a week was closed.
+// A closed week (`ClosedWeeks`, on the device) is no longer put forward on the Home.
+// No streak and no reminders yet (v2).
 
 public enum WeekReview {
     /// The week to close on `today`.
@@ -28,14 +30,18 @@ public enum WeekReview {
     /// `suggestions` are the open ones (`Suggestions.suggestions`); `calendar` says on which day
     /// a movement arrived. `window`: the Inbox and the spending leave out the movements paid
     /// before its start; who owes me still counts them (a November debt is still open).
+    /// `withoutSatispay`: I said I did not use Satispay this week.
     public static func steps(
         of blocks: [MovementBlock], suggestions: [Suggestion], accounts: [Account],
         week: CalendarWeek, categories: CategoryTree, baseCurrency: String,
-        calendar: Calendar = .current, window: TrackingWindow = .always
+        calendar: Calendar = .current, window: TrackingWindow = .always,
+        withoutSatispay: Bool = false
     ) -> [WeekReviewStep] {
         var steps: [WeekReviewStep] = []
         let lastSatispay = lastSatispayArrival(in: blocks, accounts: accounts, calendar: calendar)
-        if (lastSatispay.map { $0 < week.monday }) ?? true { steps.append(.satispay) }
+        if !withoutSatispay, (lastSatispay.map { $0 < week.monday }) ?? true {
+            steps.append(.satispay)
+        }
         if !suggestions.isEmpty { steps.append(.suggestions(suggestions)) }
         let inbox = Inbox.movements(in: window.shown(blocks))
             .filter { $0.movement.date <= week.sunday }
@@ -105,9 +111,12 @@ public enum WeekReview {
     }
 
     /// Whether to put the ritual forward: on Sunday and Monday, or while movements or
-    /// suggestions wait.
-    public static func isProminent(on today: CalendarDay, steps: [WeekReviewStep]) -> Bool {
-        today.weekday == 7 || today.weekday == 1
+    /// suggestions wait. Never once the week is closed: the Inbox shows what still waits.
+    public static func isProminent(
+        on today: CalendarDay, steps: [WeekReviewStep], closed: Bool = false
+    ) -> Bool {
+        guard !closed else { return false }
+        return today.weekday == 7 || today.weekday == 1
             || steps.contains { $0.kind == .inbox || $0.kind == .suggestions }
     }
 }
