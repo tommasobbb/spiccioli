@@ -57,16 +57,24 @@ struct TrackingStartView: View {
     }
 
     private var calendarCard: some View {
-        // `in: ...Date()` is a range open on the left (Python: no lower bound, up to today):
-        // a start in the future would hide everything.
-        DatePicker("Traccio da", selection: $day, in: ...Date(), displayedComponents: .date)
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .tint(Palette.accent)
-            .card()
+        // `in: ...last` is a range open on the left (Python: no lower bound, up to `last`).
+        DatePicker(
+            "Traccio da", selection: $day, in: ...Self.lastChoice, displayedComponents: .date
+        )
+        .datePickerStyle(.graphical)
+        .labelsHidden()
+        .tint(Palette.accent)
+        .card()
+    }
+
+    /// Up to the 1st of next month: on 28 November I can already start from 1 December. Later
+    /// than that would only hide everything for weeks.
+    private static var lastChoice: Date {
+        CalendarMonth(containing: CalendarDay(Date())).next.firstDay.startOfDay()
     }
 
     /// "12 movimenti prima di questa data non si vedono. I saldi dei conti non cambiano."
+    /// A start after today adds that until then nothing shows.
     private var sentence: String {
         let hidden = model.hiddenCount(before: chosen)
         let movements =
@@ -75,7 +83,9 @@ struct TrackingStartView: View {
             case 1: "1 movimento prima di questa data non si vede."
             default: "\(hidden) movimenti prima di questa data non si vedono."
             }
-        return "\(movements) I saldi dei conti non cambiano."
+        let untilThen =
+            chosen > CalendarDay(Date()) ? " Fino ad allora non vedrai nessun movimento." : ""
+        return "\(movements)\(untilThen) I saldi dei conti non cambiano."
     }
 
     private func save(_ start: CalendarDay?) {
