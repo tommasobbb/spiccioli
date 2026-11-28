@@ -1,7 +1,7 @@
 """Bank sync: gate → balances → transactions → ingest → record the run.
 
 Every attempt leaves a SyncRun, blocked ones included; only runs that reached the
-bank (`fetched`) count toward the daily limit.
+bank (`fetched`) without the user present (`psu_present`) count toward the daily limit.
 """
 
 import datetime as dt
@@ -15,15 +15,23 @@ from sqlalchemy.orm import Session, sessionmaker
 from spiccioli.crypto import Cipher, MissingEncryptionKeyError, UnreadableSecretError
 from spiccioli.db.models import Account, BalanceSnapshot, Connection, SourceRecord, SyncRun
 from spiccioli.domain.account import ConnectionStatus
-from spiccioli.domain.consent import consent_status
+from spiccioli.domain.consent import ConsentStatus, consent_status
 from spiccioli.domain.rates import MissingRateError
 from spiccioli.domain.sync_policy import (
+    Fetch,
+    SyncBlock,
     SyncOutcome,
     SyncTrigger,
     fetch_from,
     sync_block,
 )
-from spiccioli.providers.base import BankProvider, ProviderError, SessionExpiredError
+from spiccioli.providers.base import (
+    BankProvider,
+    ProviderError,
+    PsuContext,
+    PsuHeadersRefusedError,
+    SessionExpiredError,
+)
 from spiccioli.services.errors import ConnectionNotActiveError
 from spiccioli.services.ingest import IngestResult, ingest_rows
 
@@ -39,10 +47,13 @@ def sync_connection(
     *,
     now: dt.datetime,
     initial_history_days: int,
+    psu: PsuContext | None = None,
 ) -> SyncRun:
+    """`psu` only for pull to refresh: the user is present, so the fetch skips the daily limit."""
     if connection.status is not ConnectionStatus.ACTIVE or connection.expires_at is None:
         raise ConnectionNotActiveError
     _lock(session, connection)
+    consent = consent_status(connection.expires_at, now)
 
     run = SyncRun(
         user_id=connection.user_id,
@@ -50,16 +61,12 @@ def sync_connection(
         trigger=trigger,
         started_at=now,
         fetched=False,
+        psu_present=psu is not None,
         outcome=SyncOutcome.SUCCESS,
     )
     session.add(run)
 
-    block = sync_block(
-        trigger,
-        consent_status(connection.expires_at, now),
-        _recent_fetches(session, connection, now),
-        now,
-    )
+    block = _block(session, connection, trigger, consent, now, user_present=psu is not None)
     if block is not None:
         run.outcome, run.block, run.finished_at = SyncOutcome.BLOCKED, block, now
         return run
@@ -81,26 +88,23 @@ def sync_connection(
     run.fetched = True
 
     try:
-        for account in connection.accounts:
-            if account.deleted_at is not None or account.provider_uid is None:
-                continue
-            try:
-                result, skipped = _sync_account(
-                    session,
-                    provider,
-                    session_id,
-                    account,
-                    _account_from(session, account, run.date_from, now, initial_history_days),
-                    now=now,
-                )
-            except MissingRateError as error:
-                # Better late than at a wrong rate: the account waits for the next run.
-                logger.warning("account skipped: no %s rate for %s", error.currency, error.on)
-                continue
-            run.new_movements += result.new
-            run.updated_movements += result.updated
-            run.removed_movements += result.removed
-            run.skipped_rows += skipped
+        try:
+            _sync_accounts(
+                session, provider, session_id, connection, run, psu, initial_history_days
+            )
+        except PsuHeadersRefusedError:
+            # Likely a private IP in local development, or a bank that wants more headers.
+            # The bank answers this on the first call, so starting over repeats nothing.
+            logger.warning("connection %s: PSU headers refused, fetching without", connection.id)
+            run.fetched = run.psu_present = False  # not yet: the policy must not count this run
+            block = _block(session, connection, trigger, consent, now, user_present=False)
+            if block is not None:
+                run.outcome, run.block, run.finished_at = SyncOutcome.BLOCKED, block, now
+                return run
+            run.fetched = True
+            _sync_accounts(
+                session, provider, session_id, connection, run, None, initial_history_days
+            )
     except SessionExpiredError:
         connection.status = ConnectionStatus.REVOKED
         run.outcome, run.error = SyncOutcome.FAILED, "session expired or revoked"
@@ -112,20 +116,74 @@ def sync_connection(
     return run
 
 
+def _block(
+    session: Session,
+    connection: Connection,
+    trigger: SyncTrigger,
+    consent: ConsentStatus,
+    now: dt.datetime,
+    *,
+    user_present: bool,
+) -> SyncBlock | None:
+    return sync_block(
+        trigger,
+        consent,
+        _recent_fetches(session, connection, now),
+        now,
+        user_present=user_present,
+    )
+
+
+def _sync_accounts(
+    session: Session,
+    provider: BankProvider,
+    session_id: str,
+    connection: Connection,
+    run: SyncRun,
+    psu: PsuContext | None,
+    initial_history_days: int,
+) -> None:
+    now, date_from = run.started_at, run.date_from
+    assert date_from is not None
+    for account in connection.accounts:
+        if account.deleted_at is not None or account.provider_uid is None:
+            continue
+        try:
+            result, skipped = _sync_account(
+                session,
+                provider,
+                session_id,
+                account,
+                _account_from(session, account, date_from, now, initial_history_days),
+                psu,
+                now=now,
+            )
+        except MissingRateError as error:
+            # Better late than at a wrong rate: the account waits for the next run.
+            logger.warning("account skipped: no %s rate for %s", error.currency, error.on)
+            continue
+        run.new_movements += result.new
+        run.updated_movements += result.updated
+        run.removed_movements += result.removed
+        run.skipped_rows += skipped
+
+
 def _sync_account(
     session: Session,
     provider: BankProvider,
     session_id: str,
     account: Account,
     date_from: dt.date,
+    psu: PsuContext | None,
     *,
     now: dt.datetime,
 ) -> tuple[IngestResult, int]:
     """Transactions first: ingest raises MissingRateError before writing anything, and then the
     account's balances are not saved either."""
-    page = provider.fetch_transactions(session_id, account.provider_uid or "", date_from)
+    uid = account.provider_uid or ""
+    page = provider.fetch_transactions(session_id, uid, date_from, psu)
     result = ingest_rows(session, account, page.rows, date_from=date_from, now=now)
-    for balance in provider.fetch_balances(session_id, account.provider_uid or ""):
+    for balance in provider.fetch_balances(session_id, uid, psu):
         session.add(
             BalanceSnapshot(
                 user_id=account.user_id,
@@ -211,18 +269,18 @@ def sync_due_connections(
     return report
 
 
-def _recent_fetches(
-    session: Session, connection: Connection, now: dt.datetime
-) -> list[dt.datetime]:
-    return list(
-        session.scalars(
-            select(SyncRun.started_at).where(
+def _recent_fetches(session: Session, connection: Connection, now: dt.datetime) -> list[Fetch]:
+    """The last day's runs that read the bank; the policy tells which ones count."""
+    return [
+        Fetch(at=at, user_present=user_present)
+        for at, user_present in session.execute(
+            select(SyncRun.started_at, SyncRun.psu_present).where(
                 SyncRun.connection_id == connection.id,
                 SyncRun.fetched.is_(True),
                 SyncRun.started_at > now - dt.timedelta(days=1),
             )
         )
-    )
+    ]
 
 
 def _lock(session: Session, connection: Connection) -> None:

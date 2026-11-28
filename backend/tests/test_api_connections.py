@@ -1,5 +1,6 @@
 """The connection flow through HTTP, with the fake provider."""
 
+import datetime as dt
 import logging
 from urllib.parse import parse_qs, urlparse
 
@@ -7,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from spiccioli.api.deps import get_now
-from spiccioli.providers.base import ProviderError
+from spiccioli.providers.base import ProviderError, PsuContext
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
 from tests.conftest import NOW
 
@@ -23,6 +24,12 @@ def connect(client: TestClient) -> str:
     assert "collegata" in callback.text
     connection_id: str = response.json()["connection_id"]
     return connection_id
+
+
+def two_minutes_later(client: TestClient) -> None:
+    """Pull to refresh waits a minute after the sync that follows connecting."""
+    later = NOW + dt.timedelta(minutes=2)
+    client.app.dependency_overrides[get_now] = lambda: later  # type: ignore[attr-defined]
 
 
 def bank_accounts(client: TestClient) -> list[dict[str, object]]:
@@ -46,9 +53,32 @@ def test_full_flow_connect_list_sync(client: TestClient, provider: FakeProvider)
     movements = client.get("/v1/changes").json()["movements"]
     assert sorted(m["amount"] for m in movements) == ["-32.10", "1500.00"]
 
+    two_minutes_later(client)
     run = client.post(f"/v1/connections/{connection_id}/sync").json()
     assert run["outcome"] == "success"
     assert run["new_movements"] == 0
+
+
+@pytest.mark.parametrize(
+    ("headers", "ip"),
+    [
+        ({"X-Forwarded-For": "203.0.113.7, 10.0.0.1"}, "203.0.113.7"),
+        ({"Fly-Client-IP": "198.51.100.2", "X-Forwarded-For": "203.0.113.7"}, "198.51.100.2"),
+        ({}, "testclient"),  # the socket's peer, as TestClient names it
+    ],
+)
+def test_pull_to_refresh_sends_the_user_ip_and_agent_to_the_bank(
+    client: TestClient, provider: FakeProvider, headers: dict[str, str], ip: str
+) -> None:
+    connection_id = connect(client)
+    two_minutes_later(client)
+
+    response = client.post(
+        f"/v1/connections/{connection_id}/sync", headers=headers | {"User-Agent": "Spiccioli/1"}
+    )
+
+    assert response.json()["outcome"] == "success"
+    assert provider.psu_seen[-1] == PsuContext(ip=ip, user_agent="Spiccioli/1")
 
 
 def test_unknown_state_says_the_link_was_already_used(client: TestClient) -> None:

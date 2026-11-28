@@ -432,7 +432,8 @@ class DismissedSuggestion(SyncedMixin, Base):
 
 
 class SyncRun(OwnedMixin, Base):
-    """Every sync attempt, run or blocked. Fetches count toward the daily bank limit."""
+    """Every sync attempt, run or blocked. Fetches without the user present count toward the
+    daily bank limit."""
 
     __tablename__ = "sync_runs"
     __table_args__ = (
@@ -444,6 +445,8 @@ class SyncRun(OwnedMixin, Base):
     outcome: Mapped[SyncOutcome] = mapped_column(enum_column(SyncOutcome, "sync_outcome"))
     block: Mapped[SyncBlock | None] = mapped_column(enum_column(SyncBlock, "sync_block"))
     fetched: Mapped[bool]  # did it call the bank? only these count toward the limit
+    # did the bank accept the headers saying the user is present? those fetches don't count
+    psu_present: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     error: Mapped[str | None] = mapped_column(String(200))  # never contains bank data
     date_from: Mapped[dt.date | None] = mapped_column(Date)
     new_movements: Mapped[int] = mapped_column(Integer, default=0)
