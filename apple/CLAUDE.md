@@ -43,11 +43,17 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           (`Split.transferAmount`, in that account's currency): no half without it;
                           `Transfers.suggestedAmount` reads it from the bank's original amount.
                           Two bank halves in two currencies are suggested within 3% of base value.
+                          TrackingWindow ("Traccio da…", `Preferences.trackingStart`): the only place
+                          that cuts by payment day; lists, Inbox, Summary/Events/WeekReview (`window:`)
+                          and suggestions (shown if one movement is tracked) leave older movements
+                          out, while Advances, balances and lookups always see every movement.
 Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works offline. Tables hold
                           the server's truth only; edits wait in `outbox` and are laid over the
                           tables when reading (LocalStore). Advances are columns of `splits`,
                           allocations rows of `refund_allocations`, debtors of `advance_debtors`
                           (both deleted with their split); `people` holds the names.
+                          `preferences`: one row at most (v15); its outbox target is a fixed id, so
+                          one tracking start waits at most; `visibleBlocks`/balances ignore it.
                           An outbox row targets a movement, a category, a person, an event, a
                           rule, an account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
