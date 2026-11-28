@@ -90,8 +90,12 @@ private struct RefreshBanks: ViewModifier {
     @Environment(ToastCenter.self) private var toasts
 
     func body(content: Content) -> some View {
-        content.refreshable {
-            if let toast = SyncNoticesView.toast(for: await model.refresh()) { toasts.show(toast) }
-        }
+        content
+            .refreshable {
+                if let toast = SyncNoticesView.toast(for: await model.refresh()) {
+                    toasts.show(toast)
+                }
+            }
+            .pullSpinner(spinning: model.isRefreshing)
     }
 }
