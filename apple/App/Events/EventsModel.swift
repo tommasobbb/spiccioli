@@ -82,7 +82,7 @@ final class EventsModel {
     func summary(of event: Event) -> EventSummary {
         Events.summary(
             of: event, blocks: movements.blocks, categories: categories.tree,
-            baseCurrency: accounts.baseCurrency)
+            baseCurrency: accounts.baseCurrency, window: movements.window)
     }
 
     /// Follows the expenses that may belong to an event (paid in its days, `EventSuggestions`)

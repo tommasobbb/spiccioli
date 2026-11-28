@@ -95,12 +95,12 @@ final class RulesModel {
         Rule.cleanText(block.movement.counterparty) != nil
     }
 
-    /// How many movements on this device the rule would catch now.
+    /// How many movements on this device the rule would catch now, among those shown.
     func matchCount(of draft: RuleDraft) -> Int? {
-        guard let rule = try? draft.rule(), let blocks = try? store.movementBlocks() else {
-            return nil
-        }
-        return RuleEngine.matchCount(of: rule, in: blocks.map(\.movement))
+        guard let rule = try? draft.rule(), let blocks = try? store.movementBlocks(),
+            let window = try? store.trackingWindow()
+        else { return nil }
+        return RuleEngine.matchCount(of: rule, in: window.shown(blocks).map(\.movement))
     }
 
     /// True when saved; otherwise `message` says why.

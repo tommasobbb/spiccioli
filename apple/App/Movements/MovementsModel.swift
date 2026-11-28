@@ -8,7 +8,17 @@ import SpiccioliStore
 /// device's pending edits on top), editing them offline, and syncing with the server.
 @Observable @MainActor
 final class MovementsModel {
-    private(set) var blocks: [MovementBlock] = []
+    /// Every movement, also those before the tracking start: for lookups, advances, balances.
+    private(set) var blocks: [MovementBlock] = [] {
+        didSet { shown = window.shown(blocks) }
+    }
+    /// The first payment day the app shows ("Traccio da…", synced across devices).
+    var window: TrackingWindow {
+        didSet { shown = window.shown(blocks) }
+    }
+    /// The movements to look at: those paid from the tracking start on. Lists, the Inbox and
+    /// counts read these.
+    private(set) var shown: [MovementBlock] = []
     /// What the app asks me to confirm: doubtful merges, transfers between my accounts,
     /// refunds of an open advance.
     private(set) var suggestions: [Suggestion] = []
@@ -32,12 +42,14 @@ final class MovementsModel {
         self.engine = engine
         self.client = client
         self.message = message
+        // Read now, not observed later: no flash of the old movements at launch.
+        window = (try? store.trackingWindow()) ?? .always
     }
 
     /// Movements grouped by payment day, newest day first, each day with its total; only one
     /// account's when `account` is set, only those matching `search` when it is not empty.
     func days(account: UUID? = nil, search: String = "") -> [MovementList.Day] {
-        MovementList.days(of: blocks, account: account, search: search)
+        MovementList.days(of: shown, account: account, search: search)
     }
 
     func block(id: UUID) -> MovementBlock? {
@@ -45,7 +57,7 @@ final class MovementsModel {
     }
 
     /// The Inbox's movements: not seen yet, the ones to look at again first.
-    var inbox: [MovementBlock] { Inbox.movements(in: blocks) }
+    var inbox: [MovementBlock] { Inbox.movements(in: shown) }
 
     /// The latest payment day on these accounts (for Satispay: the last export imported).
     func lastPaymentDay(on accountIDs: Set<UUID>) -> CalendarDay? {
@@ -55,7 +67,7 @@ final class MovementsModel {
     }
 
     /// What "Conferma tutti" would confirm: the new ones, not those to look at again.
-    var confirmable: [MovementBlock] { Inbox.confirmable(in: blocks) }
+    var confirmable: [MovementBlock] { Inbox.confirmable(in: shown) }
 
     /// What the Inbox asks of me: movements to look at and suggestions to answer.
     var inboxCount: Int { inbox.count + suggestions.count }

@@ -192,6 +192,7 @@ struct SpiccioliApp: App {
         .task { await movements.observe() }
         .task { await movements.observeSuggestions() }
         .task { await movements.observePeople() }
+        .task { await movements.observeTrackingWindow() }
         .task { await events.observe() }
         .task { await events.observeTrips() }
         // The split editor picks events: it is opened from many screens, so they get the

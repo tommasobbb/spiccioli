@@ -30,7 +30,7 @@ final class WeekReviewModel {
         WeekReview.steps(
             of: movements.blocks, suggestions: movements.suggestions,
             accounts: accounts.accounts, week: week, categories: categories.tree,
-            baseCurrency: accounts.baseCurrency)
+            baseCurrency: accounts.baseCurrency, window: movements.window)
     }
 
     var isProminent: Bool { WeekReview.isProminent(on: today, steps: steps) }

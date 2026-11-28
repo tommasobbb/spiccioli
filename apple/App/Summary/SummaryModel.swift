@@ -22,7 +22,8 @@ final class SummaryModel {
     var summary: SpendingSummary {
         Summary.spending(
             of: movements.blocks, in: month, categories: categories.tree,
-            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash)
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window)
     }
 
     /// How much more (positive) or less (negative) I spent than the month before; nil when the
@@ -31,7 +32,8 @@ final class SummaryModel {
     var changeFromPreviousMonth: Money? {
         let previous = Summary.spending(
             of: movements.blocks, in: month.previous, categories: categories.tree,
-            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window
         ).totalExpenses
         guard previous.amount > 0 else { return nil }
         return try? summary.totalExpenses.subtracting(previous)
@@ -41,14 +43,15 @@ final class SummaryModel {
     func lines(of categoryID: UUID?) -> [SummaryLine] {
         Summary.lines(
             of: movements.blocks, in: month, categoryID: categoryID, categories: categories.tree,
-            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash)
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window)
     }
 
     /// The withdrawals behind the "Contanti" line (cash I don't follow).
     var cashLines: [SummaryLine] {
         Summary.cashLines(
             of: movements.blocks, in: month, untrackedCash: accounts.untrackedCash,
-            baseCurrency: baseCurrency)
+            baseCurrency: baseCurrency, window: movements.window)
     }
 
     /// The category's total this month, or nil when nothing was spent there.
@@ -61,7 +64,7 @@ final class SummaryModel {
         Summary.history(
             of: movements.blocks, categoryID: categoryID, endingIn: month,
             categories: categories.tree, baseCurrency: baseCurrency,
-            untrackedCash: accounts.untrackedCash)
+            untrackedCash: accounts.untrackedCash, window: movements.window)
     }
 
     func look(of categoryID: UUID?) -> CategoryLook {
