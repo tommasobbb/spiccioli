@@ -112,6 +112,9 @@ struct EventsView: View {
         .overlay(alignment: .topTrailing) {
             Doodle.plane(width: 120).padding(.top, 18)
         }
+        .overlay(alignment: .bottomTrailing) {
+            Doodle.sparkle(size: 28).padding(.trailing, 26).padding(.bottom, 22)
+        }
     }
 
     /// Every other event going on: a white card, the same order of things as the featured one.

@@ -24,7 +24,7 @@ struct TripSuggestionCard: View {
                     .typeStyle(.caption)
                 }
                 Spacer(minLength: 0)
-                ActionIcon(systemImage: "airplane")
+                Doodle.plane(width: 80, trail: Palette.ink).opacity(0.9)
             }
             HStack(spacing: Spacing.small) {
                 Button("Non era un viaggio", action: onDismiss).buttonStyle(.ghost(.small))

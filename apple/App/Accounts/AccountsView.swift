@@ -68,6 +68,11 @@ struct AccountsView: View {
             VStack(spacing: Spacing.tight) {
                 Text("In tutto").typeStyle(.label)
                 HeroAmount(money: total.base, size: 46).foregroundStyle(Palette.ink)
+                    .overlay(alignment: .topTrailing) {
+                        // As on Tu's accounts card.
+                        Doodle.coin(size: 32).rotationEffect(.degrees(12)).offset(x: 34, y: -14)
+                    }
+                Doodle.squiggle(width: 56)
                 if let others = OtherCurrencies.line(total.others) {
                     Text(others).typeStyle(.caption)
                 }

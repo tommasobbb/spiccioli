@@ -80,6 +80,9 @@ struct CategorySpendingView: View {
             }
         }
         .card()
+        .overlay(alignment: .topTrailing) {
+            Doodle.sparkle(size: 22).padding(.top, 14).padding(.trailing, 16)
+        }
     }
 
     /// "↓ 24 € sotto la media" in lime (spending less is good news), "↑ 40 € sopra la media"

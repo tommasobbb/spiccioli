@@ -20,9 +20,10 @@ struct RuleEditorView: View {
                 )
                 .typeStyle(.caption)
                 .padding(.horizontal, Spacing.tight)
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Palette.ink)
+                // The mockup's arrow points right: turned to point down at "Allora".
+                Doodle.arrow(size: 60)
+                    .rotationEffect(.degrees(62))
+                    .padding(.vertical, Spacing.small)
                     .frame(maxWidth: .infinity)
                 then
                 preview
