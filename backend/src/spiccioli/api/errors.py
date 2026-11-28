@@ -1,5 +1,7 @@
 """Service and provider errors → HTTP responses. Only here do errors become status codes."""
 
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -13,6 +15,8 @@ from spiccioli.services.errors import (
     NotFoundError,
     UnsupportedFileError,
 )
+
+logger = logging.getLogger(__name__)
 
 _STATUS: list[tuple[type[Exception], int, str]] = [
     (NotAuthenticatedError, status.HTTP_401_UNAUTHORIZED, "not_authenticated"),
@@ -37,6 +41,10 @@ def _handler(code: int, slug: str):  # type: ignore[no-untyped-def]
     headers = {"WWW-Authenticate": "Bearer"} if code == status.HTTP_401_UNAUTHORIZED else None
 
     async def handle(request: Request, error: Exception) -> JSONResponse:
+        # A server-side failure must be readable in the logs, not only by the app.
+        # Messages carry codes, never data (see the provider client), so they are safe to log.
+        if code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+            logger.warning("%s %s → %d %s: %s", request.method, request.url.path, code, slug, error)
         return JSONResponse(
             status_code=code, content={"error": slug, "detail": str(error)}, headers=headers
         )
