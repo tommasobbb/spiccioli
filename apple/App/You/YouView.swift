@@ -2,7 +2,7 @@ import SpiccioliCore
 import SwiftUI
 
 /// The things opened now and then, gathered off the tab bar: accounts, banks, categories, rules,
-/// events, the Satispay import and signing out.
+/// events, the tracking start, the Satispay import and signing out.
 struct YouView: View {
     let accounts: AccountsModel
     let categories: CategoriesModel
@@ -105,6 +105,7 @@ struct YouView: View {
         case .categories: CategoriesView(model: categories)
         case .rules: RulesView(model: rules, categories: categories)
         case .events: EventsView(model: events)
+        case .trackingStart: TrackingStartView(model: movements)
         }
     }
 
@@ -190,6 +191,12 @@ struct YouView: View {
     /// Rarer actions, one per row.
     private var actions: some View {
         VStack(spacing: 0) {
+            NavigationLink(value: YouRoute.trackingStart) {
+                ActionRowLabel(
+                    title: "Traccio da", systemImage: "calendar",
+                    detail: movements.trackingStartText ?? "Da sempre", opensPage: true)
+            }
+            Divider().overlay(Palette.hairline)
             Button {
                 pickingFile = true
             } label: {
@@ -237,5 +244,5 @@ struct YouView: View {
 
 /// The pages Tu opens.
 enum YouRoute: Hashable {
-    case accounts, banks, categories, rules, events
+    case accounts, banks, categories, rules, events, trackingStart
 }
