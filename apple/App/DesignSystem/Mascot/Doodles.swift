@@ -31,6 +31,18 @@ enum Doodle {
             .accessibilityHidden(true)
     }
 
+    /// A wavy hand-drawn line, ink by default (under a number, at the edge of a hero card).
+    static func squiggle(width: CGFloat = 70, color: Color = Palette.ink) -> some View {
+        SquiggleDoodle(color: color).frame(width: width, height: width * 0.25)
+            .accessibilityHidden(true)
+    }
+
+    /// A curved hand-drawn arrow pointing up and right, ink by default (towards what to do next).
+    static func arrow(size: CGFloat = 60, color: Color = Palette.ink) -> some View {
+        ArrowDoodle(color: color).frame(width: size, height: size * 0.6)
+            .accessibilityHidden(true)
+    }
+
     /// Lime, orange and white confetti in a wide strip (the week closed).
     static func confetti(width: CGFloat = 300) -> some View {
         ConfettiDoodle().frame(width: width, height: width * 0.28).accessibilityHidden(true)
@@ -198,6 +210,50 @@ private struct RingDoodle: View {
                 control2: CGPoint(x: 4, y: 32))
             context.stroke(
                 path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        }
+    }
+}
+
+private struct SquiggleDoodle: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 80 × 20 box: waves 12 wide, crests at y 3 and 21 in turn; the last
+            // one runs past the right edge and is cut, as in the mockup.
+            context.scaleBy(x: canvas.width / 80, y: canvas.height / 20)
+            var path = Path()
+            path.move(to: CGPoint(x: 3, y: 12))
+            for wave in 0..<7 {
+                let start = 3 + CGFloat(wave) * 12
+                path.addQuadCurve(
+                    to: CGPoint(x: start + 12, y: 12),
+                    control: CGPoint(x: start + 6, y: wave.isMultiple(of: 2) ? 3 : 21))
+            }
+            context.stroke(
+                path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        }
+    }
+}
+
+private struct ArrowDoodle: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, canvas in
+            // The mockup's 60 × 36 box: one curve, then the two strokes of the head at (52, 12).
+            context.scaleBy(x: canvas.width / 60, y: canvas.height / 36)
+            let tip = CGPoint(x: 52, y: 12)
+            var path = Path()
+            path.move(to: CGPoint(x: 4, y: 30))
+            path.addCurve(to: tip, control1: CGPoint(x: 14, y: 6), control2: CGPoint(x: 34, y: 2))
+            path.move(to: tip)
+            path.addLine(to: CGPoint(x: 43, y: 10))
+            path.move(to: tip)
+            path.addLine(to: CGPoint(x: 49, y: 20))
+            context.stroke(
+                path, with: .color(color),
+                style: StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
         }
     }
 }
