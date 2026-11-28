@@ -167,7 +167,7 @@ struct WeekReviewView: View {
                 .font(AppFont.display(32, relativeTo: .largeTitle))
                 .tracking(-1)
             Text(
-                "Nell'app Satispay esporta i movimenti e aprili con Spiccioli. Ci metti 20 secondi."
+                "Nell'app Satispay esporta i movimenti e aprili con spiccioli. Ci metti 20 secondi."
             )
             .typeStyle(.body)
             .foregroundStyle(Palette.muted)
