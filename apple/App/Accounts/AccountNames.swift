@@ -3,8 +3,9 @@ import SpiccioliAPI
 import SpiccioliCore
 
 extension Account {
-    /// The user's name, else the translation of the key of an account the server made.
-    var displayName: String { name ?? accountName(forKey: key) ?? "Conto" }
+    /// The user's name, else the translation of the key of an account the server made, else
+    /// its type (a bank account whose name I cleared).
+    var displayName: String { name ?? accountName(forKey: key) ?? type.label }
 }
 
 extension RemoteAccount {

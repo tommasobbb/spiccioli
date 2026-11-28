@@ -161,6 +161,19 @@ struct ManualAccountStoreTests {
         #expect(throws: StoreError.invalidAccount) { try store.saveAccount(changed) }
     }
 
+    @Test func anyAccountCanBeRenamedAndBlankIsTheDefaultName() throws {
+        let store = try storeWithAccounts()
+
+        try store.renameAccount(bankID, to: " Revolut CHF ")
+        #expect(try store.accounts().first { $0.id == bankID }?.name == "Revolut CHF")
+        #expect(try store.pendingEditCount() == 1)
+
+        try store.renameAccount(bankID, to: "  ")  // replaces the one waiting
+        #expect(try store.accounts().first { $0.id == bankID }?.name == nil)
+        #expect(try store.pendingEditCount() == 1)
+        #expect(throws: StoreError.invalidAccount) { try store.renameAccount(UUID(), to: "X") }
+    }
+
     @Test func onlyCashCanBeLeftUntracked() throws {
         let store = try storeWithAccounts()
         var vouchers = try store.createAccount(name: "Buoni", type: .mealVouchers, currency: "EUR")

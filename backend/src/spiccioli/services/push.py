@@ -47,7 +47,7 @@ from spiccioli.domain.movement import (
     check_transfer_amount,
 )
 from spiccioli.domain.rates import CENT, MissingRateError, to_base
-from spiccioli.services.accounts import add_balance_snapshot, upsert_account
+from spiccioli.services.accounts import add_balance_snapshot, rename_account, upsert_account
 from spiccioli.services.changes import splits_versions
 from spiccioli.services.events import (
     delete_event,
@@ -69,6 +69,7 @@ from spiccioli.services.mutations import (
     MutationResult,
     Outcome,
     Rejection,
+    RenameAccount,
     ReplaceSplits,
     SetReview,
     SetTitle,
@@ -124,6 +125,8 @@ class _Batch:
                 return delete_rule(self.session, self.user, mutation, now=self.now)
             case UpsertAccount():
                 return upsert_account(self.session, self.user, mutation, now=self.now)
+            case RenameAccount():
+                return rename_account(self.session, self.user, mutation)
             case AddBalanceSnapshot():
                 return add_balance_snapshot(self.session, self.user, mutation, now=self.now)
             case UpsertManualMovement():

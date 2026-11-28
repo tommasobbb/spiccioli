@@ -115,6 +115,7 @@ enum Outbox {
         case upsertRule = "upsert_rule"
         case deleteRule = "delete_rule"
         case upsertAccount = "upsert_account"
+        case renameAccount = "rename_account"
         case upsertManualMovement = "upsert_manual_movement"
         case upsertGeneratedMovement = "upsert_generated_movement"
         case deleteMovement = "delete_movement"
@@ -138,6 +139,7 @@ enum Outbox {
             case .upsertRule: self = .upsertRule
             case .deleteRule: self = .deleteRule
             case .upsertAccount: self = .upsertAccount
+            case .renameAccount: self = .renameAccount
             case .upsertManualMovement: self = .upsertManualMovement
             case .upsertGeneratedMovement: self = .upsertGeneratedMovement
             case .deleteMovement: self = .deleteMovement
@@ -193,7 +195,7 @@ enum Outbox {
         var baseSplitsVersion: Int64?
         var splits: [SplitPayload]?
         var category: CategoryPayload?
-        /// A person's name (the id is the target).
+        /// A person's or an account's name (the id is the target).
         var name: String?
         var event: EventPayload?
         var rule: RulePayload?
@@ -233,6 +235,8 @@ enum Outbox {
             break
         case .upsertAccount(_, let account):
             payload.account = AccountPayload(account)
+        case .renameAccount(_, _, let name):
+            payload.name = name
         case .upsertManualMovement(_, let block, let base),
             .upsertGeneratedMovement(_, let block, let base):
             payload.baseSplitsVersion = base
@@ -287,6 +291,8 @@ enum Outbox {
             return .deleteRule(id: id, ruleID: target)
         case .upsertAccount:
             return .upsertAccount(id: id, account: try required(p.account).account(id: target))
+        case .renameAccount:
+            return .renameAccount(id: id, accountID: target, name: p.name)
         case .upsertManualMovement, .upsertGeneratedMovement:
             let generated = kind == .upsertGeneratedMovement
             let base = try required(p.baseSplitsVersion)

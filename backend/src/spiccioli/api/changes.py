@@ -23,6 +23,7 @@ from spiccioli.api.schemas import (
     MutationResultOut,
     PushIn,
     PushOut,
+    RenameAccountIn,
     SetReviewIn,
     SetTitleIn,
     SetTrackingStartIn,
@@ -82,6 +83,7 @@ from spiccioli.services.mutations import (
     ManualFacts,
     MergeMovements,
     Mutation,
+    RenameAccount,
     ReplaceSplits,
     SetReview,
     SetTitle,
@@ -192,6 +194,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return UpsertAccount(
                 m.id, m.account_id, m.name, m.account_type, m.archived, m.tracked, m.currency
             )
+        case RenameAccountIn():
+            return RenameAccount(m.id, m.account_id, m.name)
         case UpsertManualMovementIn():
             return UpsertManualMovement(
                 m.id,

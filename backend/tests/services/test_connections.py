@@ -2,6 +2,7 @@
 
 import datetime as dt
 from dataclasses import replace
+from uuid import uuid7
 
 from cryptography.fernet import Fernet
 from sqlalchemy import Engine, select
@@ -13,8 +14,10 @@ from spiccioli.db.session import make_session_factory
 from spiccioli.domain.account import ConnectionStatus
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider
 from spiccioli.services.connections import disconnect, list_connections
+from spiccioli.services.mutations import RenameAccount
 from spiccioli.services.sync import sync_due_connections
 from tests.conftest import NOW
+from tests.services.test_push import push
 from tests.services.test_sync import connect, connect_another_bank
 
 
@@ -44,6 +47,18 @@ def test_connecting_the_same_bank_again_retires_the_old_connection(
     assert old.encrypted_session is None
     assert old.deleted_at == NOW
     assert [a.connection_id for a in db.scalars(select(Account))] == [new.id]
+
+
+def test_connecting_again_keeps_the_name_i_gave_the_account(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connect(db, provider, cipher, user)
+    account = db.scalars(select(Account)).one()
+    push(db, user, RenameAccount(uuid7(), account.id, "Conto di casa"))
+
+    connect(db, provider, cipher, user)
+
+    assert db.scalars(select(Account.name)).all() == ["Conto di casa"]
 
 
 def test_an_old_connection_that_keeps_some_accounts_stays(

@@ -98,16 +98,16 @@ struct AccountsView: View {
         }
     }
 
-    /// A bank's account: its bank, its type and when the bank last told its balance.
+    /// A bank's account: its name, then its bank, its type, its currency when it is not the
+    /// base one and when the bank last told its balance. Three Revolut accounts read apart.
     private func bankRow(_ account: Account) -> some View {
-        let bank = banks.institution(of: account.connectionID) ?? account.displayName
-        let seen = model.balanceDates[account.id].map { " · \(RelativeTime.ago($0))" } ?? ""
+        let bank = banks.institution(of: account.connectionID)
         return NavigationLink(value: AccountRoute(accountID: account.id)) {
             HStack(spacing: Spacing.medium) {
-                BankMark(name: bank)
+                BankMark(name: bank ?? account.displayName)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(bank).typeStyle(.strong)
-                    Text(account.type.label + seen).typeStyle(.caption).lineLimit(1)
+                    Text(account.displayName).typeStyle(.strong).lineLimit(1)
+                    Text(bankDetails(of: account, bank: bank)).typeStyle(.caption).lineLimit(1)
                 }
                 Spacer(minLength: Spacing.small)
                 if let balance = model.balances[account.id] {
@@ -116,6 +116,13 @@ struct AccountsView: View {
             }
             .rowPadding()
         }
+    }
+
+    private func bankDetails(of account: Account, bank: String?) -> String {
+        let currency = account.currency == model.baseCurrency ? nil : account.currency
+        let seen = model.balanceDates[account.id].map { RelativeTime.ago($0) }
+        return [bank, account.type.label, currency, seen].compactMap(\.self).joined(
+            separator: " · ")
     }
 
     /// An account I keep up to date: its balance, how fresh it is, and the action that

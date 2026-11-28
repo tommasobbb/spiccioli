@@ -20,6 +20,7 @@ from spiccioli.services.mutations import (
     AddBalanceSnapshot,
     MutationResult,
     Rejection,
+    RenameAccount,
     UpsertAccount,
 )
 from spiccioli.services.rates import has_rates
@@ -98,6 +99,15 @@ def upsert_account(
     elif account.archived_at is None:
         account.archived_at = now
     session.flush()  # a movement later in the batch may use it
+    return MutationResult.applied(mutation.id)
+
+
+def rename_account(session: Session, user: User, mutation: RenameAccount) -> MutationResult:
+    """Any feed: the name is the only thing I can change on a bank or file account."""
+    account = session.get(Account, mutation.account_id)
+    if account is None or account.user_id != user.id or account.deleted_at is not None:
+        return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
+    account.name = clean_name(mutation.name)
     return MutationResult.applied(mutation.id)
 
 

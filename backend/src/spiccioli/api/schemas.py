@@ -483,6 +483,16 @@ class UpsertAccountIn(BaseModel):
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
+class RenameAccountIn(BaseModel):
+    """The name of any account, bank and Satispay ones too. Last writer wins; a reconnect
+    never overwrites it."""
+
+    type: Literal["rename_account"]
+    id: UUID
+    account_id: UUID
+    name: str | None = Field(default=None, max_length=200)  # left out or blank = the default
+
+
 class UpsertManualMovementIn(BaseModel):
     """A movement I typed, new or changed, with its whole split block (in the account's
     currency). Refused once a source row has replaced its facts."""
@@ -610,6 +620,7 @@ MutationIn = Annotated[
     | UpsertRuleIn
     | DeleteRuleIn
     | UpsertAccountIn
+    | RenameAccountIn
     | UpsertManualMovementIn
     | UpsertGeneratedMovementIn
     | DeleteMovementIn

@@ -93,15 +93,22 @@ final class AccountsModel {
         edit { try store.createAccount(name: name, type: type, currency: currency) }
     }
 
+    /// Any account: a manual one is saved whole, a bank or Satispay one changes only its name.
     func rename(_ account: Account, to name: String) {
         var renamed = account
-        renamed.name = name
-        // An account the server made, renamed to its own translated name, stays translated.
-        if account.key != nil, Category.cleanName(name) == renamed.displayNameWithoutName {
+        renamed.name = Category.cleanName(name)
+        // An account the server made or imported, renamed to its default name, keeps the
+        // default (translated, or following its type).
+        let hasDefault = account.key != nil || !account.isManual
+        if hasDefault, renamed.name == renamed.displayNameWithoutName {
             renamed.name = nil
         }
         guard renamed.name != account.name else { return }
-        edit { try store.saveAccount(renamed) }
+        if account.isManual {
+            edit { try store.saveAccount(renamed) }
+        } else {
+            edit { try store.renameAccount(account.id, to: renamed.name) }
+        }
     }
 
     func setArchived(_ account: Account, _ archived: Bool) {

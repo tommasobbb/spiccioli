@@ -38,10 +38,8 @@ struct AccountDetailView: View {
                 }
                 balanceCard(account)
                 recent(account)
-                if account.isManual {
-                    nameCard(account)
-                    if account.type == .cash { trackingCard(account) }
-                }
+                nameCard(account)
+                if account.isManual, account.type == .cash { trackingCard(account) }
                 detailsCard(account)
                 if account.isManual { archive(account) }
             }
@@ -51,7 +49,7 @@ struct AccountDetailView: View {
         .background(Palette.background)
         .screenTitle(account.displayName)
         .onAppear { name = account.displayName }
-        .onDisappear { if account.isManual { model.rename(account, to: name) } }
+        .onDisappear { model.rename(account, to: name) }
         .sheet(isPresented: $counting) { CountCashView(model: model, account: account) }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.satispayExport]) {
             if case .success(let url) = $0 { Task { await imports.receive(url) } }
@@ -149,8 +147,7 @@ struct AccountDetailView: View {
         .card(padding: Spacing.regular)
     }
 
-    // MARK: Manual accounts
-
+    /// Every account: the name is mine, bank and Satispay ones too.
     private func nameCard(_ account: Account) -> some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             Text("Nome").typeStyle(.label)
@@ -161,6 +158,8 @@ struct AccountDetailView: View {
         }
         .padding(.top, Spacing.small)
     }
+
+    // MARK: Manual accounts
 
     private func trackingCard(_ account: Account) -> some View {
         Toggle(

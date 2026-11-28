@@ -1418,6 +1418,9 @@
                   "$ref": "#/components/schemas/UpsertAccountIn"
                 },
                 {
+                  "$ref": "#/components/schemas/RenameAccountIn"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertManualMovementIn"
                 },
                 {
@@ -1458,6 +1461,7 @@
                   "dismiss_suggestion": "#/components/schemas/DismissSuggestionIn",
                   "link_transfer": "#/components/schemas/LinkTransferIn",
                   "merge_movements": "#/components/schemas/MergeMovementsIn",
+                  "rename_account": "#/components/schemas/RenameAccountIn",
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
@@ -1551,6 +1555,38 @@
           "bad_amount_range"
         ],
         "title": "Rejection"
+      },
+      "RenameAccountIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rename_account",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "account_id"
+        ],
+        "title": "RenameAccountIn",
+        "description": "The name of any account, bank and Satispay ones too. Last writer wins; a reconnect\nnever overwrites it."
       },
       "ReplaceSplitsIn": {
         "properties": {
