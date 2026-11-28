@@ -85,8 +85,10 @@ public enum Mutation: Hashable, Sendable {
     case upsertCategory(id: UUID, category: Category)
     /// A person, new or renamed. Last writer wins.
     case upsertPerson(id: UUID, person: Person)
-    /// The whole event, new or changed (archived, never deleted). Last writer wins.
+    /// The whole event, new or changed. Last writer wins.
     case upsertEvent(id: UUID, event: Event)
+    /// The event goes away, and every split that had it is left without one.
+    case deleteEvent(id: UUID, eventID: UUID)
     /// The whole rule, new or changed. Last writer wins.
     case upsertRule(id: UUID, rule: Rule)
     case deleteRule(id: UUID, ruleID: UUID)
@@ -139,6 +141,7 @@ public enum Mutation: Hashable, Sendable {
         switch self {
         case .setTitle(let id, _, _), .setReview(let id, _, _), .replaceSplits(let id, _, _, _),
             .upsertCategory(let id, _), .upsertPerson(let id, _), .upsertEvent(let id, _),
+            .deleteEvent(let id, _),
             .upsertRule(let id, _), .deleteRule(let id, _),
             .upsertAccount(let id, _), .upsertManualMovement(let id, _, _),
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
@@ -170,6 +173,8 @@ public enum Mutation: Hashable, Sendable {
             .person(person.id)
         case .upsertEvent(_, let event):
             .event(event.id)
+        case .deleteEvent(_, let eventID):
+            .event(eventID)
         case .upsertRule(_, let rule):
             .rule(rule.id)
         case .deleteRule(_, let ruleID):

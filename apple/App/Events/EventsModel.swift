@@ -155,6 +155,12 @@ final class EventsModel {
         update(changed)
     }
 
+    /// Gone for good: its splits stay, without an event. False when it cannot be deleted.
+    @discardableResult
+    func delete(_ event: Event) -> Bool {
+        edit { try store.deleteEvent(id: event.id) }
+    }
+
     /// Saves locally (the screen updates at once), then tries to send it.
     @discardableResult
     private func edit(_ change: () throws -> Void) -> Bool {

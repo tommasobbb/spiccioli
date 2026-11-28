@@ -379,6 +379,8 @@ extension Mutation {
                     amountMax: rule.amountMax.map(apiDecimal), kind: mirrorKnown(rule.kind),
                     categoryId: rule.categoryID.map(apiID),
                     transferAccountId: rule.transferAccountID.map(apiID), sure: rule.sure))
+        case .deleteEvent(let id, let eventID):
+            .deleteEvent(.init(_type: .deleteEvent, id: apiID(id), eventId: apiID(eventID)))
         case .deleteRule(let id, let ruleID):
             .deleteRule(.init(_type: .deleteRule, id: apiID(id), ruleId: apiID(ruleID)))
         case .upsertAccount(let id, let account):

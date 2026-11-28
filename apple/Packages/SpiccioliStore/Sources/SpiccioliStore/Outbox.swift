@@ -111,6 +111,7 @@ enum Outbox {
         case upsertCategory = "upsert_category"
         case upsertPerson = "upsert_person"
         case upsertEvent = "upsert_event"
+        case deleteEvent = "delete_event"
         case upsertRule = "upsert_rule"
         case deleteRule = "delete_rule"
         case upsertAccount = "upsert_account"
@@ -133,6 +134,7 @@ enum Outbox {
             case .upsertCategory: self = .upsertCategory
             case .upsertPerson: self = .upsertPerson
             case .upsertEvent: self = .upsertEvent
+            case .deleteEvent: self = .deleteEvent
             case .upsertRule: self = .upsertRule
             case .deleteRule: self = .deleteRule
             case .upsertAccount: self = .upsertAccount
@@ -227,7 +229,7 @@ enum Outbox {
             payload.event = EventPayload(event)
         case .upsertRule(_, let rule):
             payload.rule = RulePayload(rule)
-        case .deleteRule, .deleteMovement:
+        case .deleteEvent, .deleteRule, .deleteMovement:
             break
         case .upsertAccount(_, let account):
             payload.account = AccountPayload(account)
@@ -279,6 +281,8 @@ enum Outbox {
             return .upsertEvent(id: id, event: try required(p.event).event(id: target))
         case .upsertRule:
             return .upsertRule(id: id, rule: try required(p.rule).rule(id: target))
+        case .deleteEvent:
+            return .deleteEvent(id: id, eventID: target)
         case .deleteRule:
             return .deleteRule(id: id, ruleID: target)
         case .upsertAccount:
