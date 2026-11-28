@@ -4,7 +4,8 @@ import SpiccioliCore
 
 /// State of the weekly ritual (Chiudi la settimana). The steps are computed by the Core from
 /// what the app already follows, so a movement confirmed or a suggestion answered leaves its
-/// step at once. Nothing is stored: no streak in v1. What the ritual looked like when it opened
+/// step at once. Only the weeks closed and the weeks without Satispay are stored, on this device
+/// (`ClosedWeeks` in UserDefaults); no streak in v1. What the ritual looked like when it opened
 /// (its steps, how many things waited) is kept only while it is open, for "3/5" and the end.
 @Observable @MainActor
 final class WeekReviewModel {
@@ -14,11 +15,21 @@ final class WeekReviewModel {
     /// The steps there were when the ritual opened: "3/5" counts on them.
     private(set) var plan: [WeekReviewStep.Kind] = []
     private var openAtStart = 0
+    private var closedWeeks: ClosedWeeks
+    private let defaults: UserDefaults
+    private static let closedWeeksKey = "weekReview.closedWeeks"
 
-    init(movements: MovementsModel, categories: CategoriesModel, accounts: AccountsModel) {
+    init(
+        movements: MovementsModel, categories: CategoriesModel, accounts: AccountsModel,
+        defaults: UserDefaults = .standard
+    ) {
         self.movements = movements
         self.categories = categories
         self.accounts = accounts
+        self.defaults = defaults
+        closedWeeks =
+            defaults.data(forKey: Self.closedWeeksKey)
+            .flatMap { try? JSONDecoder().decode(ClosedWeeks.self, from: $0) } ?? ClosedWeeks()
     }
 
     private var today: CalendarDay { CalendarDay(Date()) }
@@ -30,14 +41,38 @@ final class WeekReviewModel {
         WeekReview.steps(
             of: movements.blocks, suggestions: movements.suggestions,
             accounts: accounts.accounts, week: week, categories: categories.tree,
-            baseCurrency: accounts.baseCurrency, window: movements.window)
+            baseCurrency: accounts.baseCurrency, window: movements.window,
+            withoutSatispay: closedWeeks.isWithoutSatispay(week))
     }
 
-    var isProminent: Bool { WeekReview.isProminent(on: today, steps: steps) }
+    /// I reached "Settimana chiusa!" for this week.
+    var isClosed: Bool { closedWeeks.isClosed(week) }
 
-    /// The steps with something to do (the summary and the end are not to do).
+    var isProminent: Bool { WeekReview.isProminent(on: today, steps: steps, closed: isClosed) }
+
+    /// The steps with something to do (the summary and the end are not to do); none once the
+    /// week is closed.
     var pendingCount: Int {
-        steps.filter { [.inbox, .suggestions, .satispay, .openDebts].contains($0.kind) }.count
+        guard !isClosed else { return 0 }
+        return steps.filter { [.inbox, .suggestions, .satispay, .openDebts].contains($0.kind) }
+            .count
+    }
+
+    /// "Settimana chiusa!": Home stops asking until the next week.
+    func close() {
+        closedWeeks.close(week)
+        save()
+    }
+
+    /// "Non l'ho usato": the Satispay step is not asked again this week.
+    func markWithoutSatispay() {
+        closedWeeks.markWithoutSatispay(week)
+        save()
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(closedWeeks) else { return }
+        defaults.set(data, forKey: Self.closedWeeksKey)
     }
 
     /// The ritual opens: remember its steps and what waits.

@@ -1,6 +1,7 @@
 // What to tell the user after a sync: one notice per kind of trouble, not one line per error
 // ("Avvisi e stati": what happens, what it means, what to do). Pure: the app turns each notice
-// into a banner with its own words.
+// into a banner with its own words. A bank that only refused for now is not a banner: nothing is
+// wrong, so the app says it once in a toast that leaves by itself.
 
 /// Something that went wrong while syncing this device or a bank.
 public enum SyncProblem: Hashable, Sendable {
@@ -16,6 +17,17 @@ public enum SyncProblem: Hashable, Sendable {
     case other(String)
 }
 
+/// A bank that refused for now, with why ("limite di 4 aggiornamenti al giorno").
+public struct BlockedBank: Hashable, Sendable {
+    public let institution: String
+    public let reason: String
+
+    public init(institution: String, reason: String) {
+        self.institution = institution
+        self.reason = reason
+    }
+}
+
 /// One banner. Banks with the same trouble share it.
 public enum SyncNotice: Hashable, Sendable {
     case offline
@@ -23,14 +35,7 @@ public enum SyncNotice: Hashable, Sendable {
     case consentExpired(institutions: [String])
     /// Nothing to do: these banks will be tried again.
     case banksNotAnswering(institutions: [String])
-    /// Banks that refused for now, each with why ("limite di 4 aggiornamenti al giorno").
-    case banksBlocked([BlockedBank])
     case other(String)
-
-    public struct BlockedBank: Hashable, Sendable {
-        public let institution: String
-        public let reason: String
-    }
 }
 
 public enum SyncNotices {
@@ -41,19 +46,15 @@ public enum SyncNotices {
         if problems.contains(.offline) { return [.offline] }
         var expired: [String] = []
         var notAnswering: [String] = []
-        var blocked: [SyncNotice.BlockedBank] = []
         var others: [String] = []
         for problem in problems {
             switch problem {
-            case .offline:
+            case .offline, .bankBlocked:
                 break
             case .consentExpired(let institution):
                 append(institution, to: &expired)
             case .bankNotAnswering(let institution):
                 append(institution, to: &notAnswering)
-            case .bankBlocked(let institution, let reason):
-                let bank = SyncNotice.BlockedBank(institution: institution, reason: reason)
-                if !blocked.contains(bank) { blocked.append(bank) }
             case .other(let text):
                 append(text, to: &others)
             }
@@ -61,8 +62,19 @@ public enum SyncNotices {
         var notices: [SyncNotice] = []
         if !expired.isEmpty { notices.append(.consentExpired(institutions: expired)) }
         if !notAnswering.isEmpty { notices.append(.banksNotAnswering(institutions: notAnswering)) }
-        if !blocked.isEmpty { notices.append(.banksBlocked(blocked)) }
         return notices + others.map(SyncNotice.other)
+    }
+
+    /// The banks that refused for now, once each: none when offline, since then the app knows
+    /// nothing new about them.
+    public static func blockedBanks(in problems: [SyncProblem]) -> [BlockedBank] {
+        if problems.contains(.offline) { return [] }
+        var blocked: [BlockedBank] = []
+        for case .bankBlocked(let institution, let reason) in problems {
+            let bank = BlockedBank(institution: institution, reason: reason)
+            if !blocked.contains(bank) { blocked.append(bank) }
+        }
+        return blocked
     }
 
     private static func append(_ value: String, to list: inout [String]) {

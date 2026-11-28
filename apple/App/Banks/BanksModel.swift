@@ -38,10 +38,15 @@ final class BanksModel {
         accounts.filter { $0.connectionID == connection.id }
     }
 
+    /// Called by more than one screen at once (Tu and Banche), and cut short when one goes away:
+    /// a cancelled load is not an error, and a load that works clears the last one's message.
     func load() async {
         do {
             connections = try await client.connections().filter { $0.status != .disconnected }
             accounts = try await client.accounts()
+            message = nil
+        } catch APIError.cancelled {
+            return
         } catch {
             message = error.message
         }
@@ -52,6 +57,8 @@ final class BanksModel {
             institutions = try await client.institutions().sorted {
                 $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }
+        } catch APIError.cancelled {
+            return
         } catch {
             message = error.message
         }

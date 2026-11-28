@@ -23,7 +23,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           cents left over on the first months; a week and an event count it whole
                           on its payment day; data model case 6); WeekReview
                           (Chiudi la settimana: the steps to close a Monday–Sunday CalendarWeek,
-                          read from the rules above, nothing stored); RecentCategories (the
+                          read from the rules above; ClosedWeeks = the weeks closed and "no Satispay"
+                          weeks, kept on the device in UserDefaults, not synced); RecentCategories (the
                           quick add's chips); CashCount (balance + gap, or the balance only);
                           SyncNotices (sync problems → one banner per kind, offline first);
                           Model/AmountInput (an amount typed on the keypad, key by key). An Advance (with its debtors) lives on its

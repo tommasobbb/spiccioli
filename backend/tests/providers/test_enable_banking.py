@@ -16,7 +16,13 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from spiccioli.domain.account import AccountType, BalanceType
 from spiccioli.domain.money import Money
-from spiccioli.providers.base import ProviderError, RateLimitedError, SessionExpiredError
+from spiccioli.providers.base import (
+    ProviderError,
+    PsuContext,
+    PsuHeadersRefusedError,
+    RateLimitedError,
+    SessionExpiredError,
+)
 from spiccioli.providers.enable_banking.client import EnableBankingClient
 from spiccioli.providers.enable_banking.provider import EnableBankingProvider
 
@@ -221,6 +227,8 @@ def test_balances_pick_the_best_booked_and_available() -> None:
         (422, {"error": "EXPIRED_SESSION"}, SessionExpiredError),
         (401, {}, SessionExpiredError),
         (500, {"error": "ASPSP_ERROR"}, ProviderError),
+        (422, {"error": "PSU_HEADER_NOT_PROVIDED"}, PsuHeadersRefusedError),
+        (422, {"error": "PSU_HEADER_INVALID"}, PsuHeadersRefusedError),
     ],
 )
 def test_errors_are_classified(
@@ -231,6 +239,29 @@ def test_errors_are_classified(
 
     with pytest.raises(expected):
         provider_with(handler).fetch_balances("sess", "uid-1")
+
+
+def test_psu_headers_are_sent_only_when_the_user_is_present() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("/balances"):
+            return httpx.Response(200, json={"balances": []})
+        return httpx.Response(200, json={"transactions": []})
+
+    provider = provider_with(handler)
+    psu = PsuContext(ip="203.0.113.7", user_agent="Spiccioli/1")
+    provider.fetch_transactions("sess", "uid-1", NOW.date(), psu)
+    provider.fetch_balances("sess", "uid-1", psu)
+    provider.fetch_transactions("sess", "uid-1", NOW.date())
+
+    present, balances, absent = seen
+    for request in (present, balances):
+        assert request.headers["Psu-Ip-Address"] == "203.0.113.7"
+        assert request.headers["Psu-User-Agent"] == "Spiccioli/1"
+    assert "Psu-Ip-Address" not in absent.headers
+    assert "Psu-User-Agent" not in absent.headers
 
 
 def test_error_messages_contain_no_session_or_account_ids() -> None:

@@ -159,7 +159,7 @@
           "connections"
         ],
         "summary": "Sync",
-        "description": "Pull to refresh. Counts toward the bank's limit of 4 fetches a day.",
+        "description": "Pull to refresh. The user is present: the bank gets their IP and User-Agent and the fetch\ndoes not count toward the 4 a day; only one a minute per connection (else `too_soon`).\nA bank that refuses those headers is read without them, and then it counts.",
         "operationId": "sync",
         "security": [
           {

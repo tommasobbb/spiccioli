@@ -333,7 +333,9 @@ internal struct Client: APIProtocol {
     }
     /// Sync
     ///
-    /// Pull to refresh. Counts toward the bank's limit of 4 fetches a day.
+    /// Pull to refresh. The user is present: the bank gets their IP and User-Agent and the fetch
+    /// does not count toward the 4 a day; only one a minute per connection (else `too_soon`).
+    /// A bank that refuses those headers is read without them, and then it counts.
     ///
     /// - Remark: HTTP `POST /v1/connections/{connection_id}/sync`.
     /// - Remark: Generated from `#/paths//v1/connections/{connection_id}/sync/post(sync)`.

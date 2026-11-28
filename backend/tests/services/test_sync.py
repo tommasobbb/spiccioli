@@ -14,7 +14,7 @@ from spiccioli.domain.account import BalanceType, ConnectionStatus
 from spiccioli.domain.money import Money
 from spiccioli.domain.movement import ClassifiedBy, MovementStatus, Review
 from spiccioli.domain.sync_policy import SyncBlock, SyncOutcome, SyncTrigger
-from spiccioli.providers.base import ProviderBalance
+from spiccioli.providers.base import ProviderBalance, PsuContext
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
 from spiccioli.services.connections import (
     complete_connection,
@@ -25,6 +25,7 @@ from spiccioli.services.sync import sync_connection
 from tests.conftest import NOW
 
 UID = FAKE_ACCOUNT.uid
+PSU = PsuContext(ip="203.0.113.7", user_agent="Spiccioli/1.0 iOS")
 TODAY = NOW.date()
 YESTERDAY = TODAY - dt.timedelta(days=1)
 
@@ -67,8 +68,11 @@ def sync(
     *,
     at: dt.datetime,
     trigger: SyncTrigger = SyncTrigger.MANUAL,
+    psu: PsuContext | None = None,
 ) -> tuple[SyncOutcome, int, int, int]:
-    run = sync_connection(db, provider, cipher, connection, trigger, now=at, initial_history_days=7)
+    run = sync_connection(
+        db, provider, cipher, connection, trigger, now=at, initial_history_days=7, psu=psu
+    )
     db.flush()
     return run.outcome, run.new_movements, run.updated_movements, run.removed_movements
 
@@ -217,7 +221,7 @@ def test_balances_are_saved_as_snapshots(
     assert snapshot.observed_at == NOW
 
 
-def test_daily_limit_counts_manual_syncs_and_blocks_without_calling_the_bank(
+def test_daily_limit_counts_manual_syncs_without_the_user_and_blocks_without_calling_the_bank(
     db: Session, provider: FakeProvider, cipher: Cipher, user: User
 ) -> None:
     connection = connect(db, provider, cipher, user)  # fetch 1
@@ -326,3 +330,138 @@ def test_scheduled_sync_waits_six_hours(
     )
 
     assert outcome is SyncOutcome.BLOCKED
+
+
+def use_the_daily_limit(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> Connection:
+    connection = connect(db, provider, cipher, user)  # fetch 1
+    for minutes in (10, 20, 30):  # fetches 2-4
+        sync(db, provider, cipher, connection, at=NOW + dt.timedelta(minutes=minutes))
+    return connection
+
+
+def test_connecting_and_scheduled_syncs_do_not_say_the_user_is_present(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)
+
+    sync(
+        db,
+        provider,
+        cipher,
+        connection,
+        at=NOW + dt.timedelta(hours=7),
+        trigger=SyncTrigger.SCHEDULED,
+    )
+
+    assert provider.psu_seen == [None, None]
+
+
+def test_pull_to_refresh_tells_the_bank_and_skips_the_daily_limit(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = use_the_daily_limit(db, provider, cipher, user)
+    provider.transactions[UID] = [sample_row("late", "4.50", TODAY, "Bar")]
+
+    run = sync_connection(
+        db,
+        provider,
+        cipher,
+        connection,
+        SyncTrigger.MANUAL,
+        now=NOW + dt.timedelta(minutes=40),
+        initial_history_days=7,
+        psu=PSU,
+    )
+
+    assert (run.outcome, run.new_movements, run.psu_present) == (SyncOutcome.SUCCESS, 1, True)
+    assert provider.psu_seen[-1] == PSU
+
+
+def test_user_present_fetches_leave_the_daily_limit_to_the_background(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)  # fetch 1 of 4
+    for minutes in range(10, 60, 10):
+        sync(db, provider, cipher, connection, at=NOW + dt.timedelta(minutes=minutes), psu=PSU)
+
+    outcome, *_ = sync(
+        db,
+        provider,
+        cipher,
+        connection,
+        at=NOW + dt.timedelta(hours=7),
+        trigger=SyncTrigger.SCHEDULED,
+    )
+
+    assert outcome is SyncOutcome.SUCCESS
+
+
+def test_pull_to_refresh_twice_in_a_minute_is_too_soon(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)
+    sync(db, provider, cipher, connection, at=NOW + dt.timedelta(minutes=5), psu=PSU)
+    calls_before = provider.fetch_count
+
+    run = sync_connection(
+        db,
+        provider,
+        cipher,
+        connection,
+        SyncTrigger.MANUAL,
+        now=NOW + dt.timedelta(minutes=5, seconds=30),
+        initial_history_days=7,
+        psu=PSU,
+    )
+
+    assert (run.outcome, run.block) == (SyncOutcome.BLOCKED, SyncBlock.TOO_SOON)
+    assert provider.fetch_count == calls_before
+
+
+def test_refused_psu_headers_fetch_again_without_them_and_count(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = connect(db, provider, cipher, user)  # fetch 1
+    for minutes in (10, 20):  # fetches 2-3: one left
+        sync(db, provider, cipher, connection, at=NOW + dt.timedelta(minutes=minutes))
+    provider.refuse_psu = True
+    provider.transactions[UID] = [sample_row("late", "4.50", TODAY, "Bar")]
+
+    run = sync_connection(
+        db,
+        provider,
+        cipher,
+        connection,
+        SyncTrigger.MANUAL,
+        now=NOW + dt.timedelta(minutes=30),
+        initial_history_days=7,
+        psu=PSU,
+    )
+
+    assert (run.outcome, run.new_movements) == (SyncOutcome.SUCCESS, 1)
+    assert (run.fetched, run.psu_present) == (True, False)
+    assert provider.psu_seen[-2:] == [PSU, None]
+
+
+def test_refused_psu_headers_respect_the_daily_limit(
+    db: Session, provider: FakeProvider, cipher: Cipher, user: User
+) -> None:
+    connection = use_the_daily_limit(db, provider, cipher, user)
+    provider.refuse_psu = True
+    calls_before = provider.fetch_count
+
+    run = sync_connection(
+        db,
+        provider,
+        cipher,
+        connection,
+        SyncTrigger.MANUAL,
+        now=NOW + dt.timedelta(minutes=40),
+        initial_history_days=7,
+        psu=PSU,
+    )
+
+    assert (run.outcome, run.block) == (SyncOutcome.BLOCKED, SyncBlock.DAILY_LIMIT_REACHED)
+    assert (run.fetched, provider.fetch_count) == (False, calls_before)

@@ -17,7 +17,7 @@ struct LaunchSplash: View {
             Palette.accent.ignoresSafeArea()
             VStack(spacing: Spacing.large) {
                 mascot
-                Text("Spiccioli")
+                Text("spiccioli")
                     .font(AppFont.display(44, relativeTo: .largeTitle))
                     .tracking(-1.2)
                     .foregroundStyle(Palette.onAccent)
@@ -26,7 +26,7 @@ struct LaunchSplash: View {
             .opacity(settled ? 1 : 0)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Spiccioli")
+        .accessibilityLabel("spiccioli")
         .onAppear {
             guard animatesIn, !reduceMotion else {
                 settled = true

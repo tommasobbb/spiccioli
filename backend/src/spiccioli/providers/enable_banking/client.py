@@ -9,10 +9,18 @@ from typing import Any, cast
 
 import httpx
 
-from spiccioli.providers.base import ProviderError, RateLimitedError, SessionExpiredError
+from spiccioli.providers.base import (
+    ProviderError,
+    PsuContext,
+    PsuHeadersRefusedError,
+    RateLimitedError,
+    SessionExpiredError,
+)
 from spiccioli.providers.enable_banking.auth import bearer_token
 
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)  # banks behind the aggregator can be slow
+# All the PSU headers a bank requires (GET /aspsps lists them) or none: else these codes.
+_PSU_REFUSED = {"PSU_HEADER_NOT_PROVIDED", "PSU_HEADER_INVALID"}
 
 
 class EnableBankingClient:
@@ -49,18 +57,22 @@ class EnableBankingClient:
     def account_details(self, account_uid: str) -> dict[str, Any]:
         return self._request("GET", f"/accounts/{account_uid}/details")
 
-    def account_balances(self, account_uid: str) -> list[dict[str, Any]]:
-        body = self._request("GET", f"/accounts/{account_uid}/balances")
+    def account_balances(
+        self, account_uid: str, *, psu: PsuContext | None = None
+    ) -> list[dict[str, Any]]:
+        body = self._request("GET", f"/accounts/{account_uid}/balances", psu=psu)
         return cast(list[dict[str, Any]], body.get("balances", []))
 
     def account_transactions(
-        self, account_uid: str, date_from: dt.date
+        self, account_uid: str, date_from: dt.date, *, psu: PsuContext | None = None
     ) -> Iterator[dict[str, Any]]:
         """Every transaction since `date_from`, following `continuation_key` pages."""
         params = {"date_from": date_from.isoformat()}
         seen_keys: set[str] = set()
         while True:
-            body = self._request("GET", f"/accounts/{account_uid}/transactions", params=params)
+            body = self._request(
+                "GET", f"/accounts/{account_uid}/transactions", params=params, psu=psu
+            )
             yield from body.get("transactions", [])
             key = body.get("continuation_key")
             if not key:
@@ -78,12 +90,14 @@ class EnableBankingClient:
         params: Mapping[str, str] | None = None,
         json: Mapping[str, Any] | None = None,
         parse: bool = True,
+        psu: PsuContext | None = None,
     ) -> dict[str, Any]:
         token = bearer_token(self._application_id, self._private_key_pem, self._now())
+        headers = {"Authorization": f"Bearer {token}"}
+        if psu is not None:  # the user is present: this read does not count toward 4 a day
+            headers |= {"Psu-Ip-Address": psu.ip, "Psu-User-Agent": psu.user_agent}
         try:
-            response = self._http.request(
-                method, url, params=params, json=json, headers={"Authorization": f"Bearer {token}"}
-            )
+            response = self._http.request(method, url, params=params, json=json, headers=headers)
         except httpx.HTTPError as error:
             raise ProviderError("Enable Banking request failed") from error
         if response.is_error:
@@ -98,6 +112,8 @@ def _classify(response: httpx.Response) -> ProviderError:
     except ValueError:
         code = ""
     message = f"Enable Banking returned {response.status_code} {code}".strip()
+    if code in _PSU_REFUSED:
+        return PsuHeadersRefusedError(message)
     if response.status_code == 429 or "RATE_LIMIT" in code:
         return RateLimitedError(message)
     if "SESSION" in code or response.status_code == 401:

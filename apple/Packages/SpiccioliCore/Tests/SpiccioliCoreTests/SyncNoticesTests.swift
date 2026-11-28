@@ -35,9 +35,23 @@ struct SyncNoticesTests {
             notices == [
                 .consentExpired(institutions: ["Intesa"]),
                 .banksNotAnswering(institutions: ["Revolut"]),
-                .banksBlocked([.init(institution: "Fineco", reason: "limite")]),
                 .other("Sincronizzazione non riuscita."),
             ])
+    }
+
+    @Test func aBankThatRefusedForNowIsNotABanner() {
+        let problems: [SyncProblem] = [
+            .bankBlocked(institution: "Fineco", reason: "limite"),
+            .bankBlocked(institution: "Fineco", reason: "limite"),
+            .bankBlocked(institution: "Revolut", reason: "da poco"),
+        ]
+        #expect(SyncNotices.from(problems).isEmpty)
+        #expect(
+            SyncNotices.blockedBanks(in: problems) == [
+                BlockedBank(institution: "Fineco", reason: "limite"),
+                BlockedBank(institution: "Revolut", reason: "da poco"),
+            ])
+        #expect(SyncNotices.blockedBanks(in: problems + [.offline]).isEmpty)
     }
 
     @Test func aRepeatedSentenceCountsOnce() {

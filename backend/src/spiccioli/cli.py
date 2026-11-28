@@ -2,7 +2,8 @@
 
 `sync-due` is the background job: run it every hour from cron or Cloud Scheduler;
 it first downloads the exchange rates published since the last run, then the sync policy
-(6 hours apart, at most 4 a day) decides which connections fetch.
+(6 hours apart, at most 4 a day without the user; pull to refresh doesn't count) decides which
+connections fetch.
 `rates` downloads the exchange rates only (`make rates`).
 `openapi` writes the API contract that the Swift client is generated from (`make openapi`).
 `token create|list|revoke` manages the device tokens the app signs in with (`make token`).

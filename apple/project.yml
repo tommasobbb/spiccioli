@@ -39,7 +39,7 @@ targets:
         PRODUCT_NAME: Spiccioli
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist # only what build settings cannot say (ATS)
-        INFOPLIST_KEY_CFBundleDisplayName: Spiccioli
+        INFOPLIST_KEY_CFBundleDisplayName: spiccioli
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # App/Assets.xcassets: light, dark, tinted + macOS sizes
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

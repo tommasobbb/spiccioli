@@ -16,6 +16,7 @@ from spiccioli.providers.base import (
     ProviderAccount,
     ProviderBalance,
     ProviderError,
+    PsuContext,
     TransactionPage,
 )
 from spiccioli.providers.enable_banking.client import EnableBankingClient
@@ -98,9 +99,12 @@ class EnableBankingProvider:
         accounts = [self._account(uid) for uid in uids]
         return Grant(session_id=session_id, expires_at=expires_at, accounts=accounts)
 
-    def fetch_balances(self, session_id: str, account_uid: str) -> list[ProviderBalance]:
+    def fetch_balances(
+        self, session_id: str, account_uid: str, psu: PsuContext | None = None
+    ) -> list[ProviderBalance]:
         by_type = {
-            raw.get("balance_type"): raw for raw in self._client.account_balances(account_uid)
+            raw.get("balance_type"): raw
+            for raw in self._client.account_balances(account_uid, psu=psu)
         }
         balances = []
         for balance_type, codes in _BALANCE_TYPES.items():
@@ -110,10 +114,10 @@ class EnableBankingProvider:
         return balances
 
     def fetch_transactions(
-        self, session_id: str, account_uid: str, date_from: dt.date
+        self, session_id: str, account_uid: str, date_from: dt.date, psu: PsuContext | None = None
     ) -> TransactionPage:
         rows, skipped = [], 0
-        for raw in self._client.account_transactions(account_uid, date_from):
+        for raw in self._client.account_transactions(account_uid, date_from, psu=psu):
             try:
                 rows.append(to_bank_row(raw))
             except MalformedRowError as error:

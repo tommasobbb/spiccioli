@@ -25,6 +25,20 @@ class RateLimitedError(ProviderError):
     """The bank or the aggregator refused the call for too many requests."""
 
 
+class PsuHeadersRefusedError(ProviderError):
+    """The bank refused the headers that say the user is present: it requires others we don't
+    send, or a value is invalid (a private IP in local development). Retry without them."""
+
+
+@dataclass(frozen=True, slots=True)
+class PsuContext:
+    """The user is in the app right now (pull to refresh). Sent to the bank, a fetch with it
+    does not count toward the 4 a day PSD2 allows without the user (the PSU)."""
+
+    ip: str
+    user_agent: str
+
+
 @dataclass(frozen=True, slots=True)
 class Institution:
     name: str
@@ -77,10 +91,15 @@ class BankProvider(Protocol):
 
     def complete_authorization(self, code: str) -> Grant: ...
 
-    def fetch_balances(self, session_id: str, account_uid: str) -> list[ProviderBalance]: ...
+    def fetch_balances(
+        self, session_id: str, account_uid: str, psu: PsuContext | None = None
+    ) -> list[ProviderBalance]: ...
 
     def fetch_transactions(
-        self, session_id: str, account_uid: str, date_from: dt.date
-    ) -> TransactionPage: ...
+        self, session_id: str, account_uid: str, date_from: dt.date, psu: PsuContext | None = None
+    ) -> TransactionPage:
+        """`psu` only when the user is present; raises PsuHeadersRefusedError if the bank
+        refuses it."""
+        ...
 
     def close_session(self, session_id: str) -> None: ...

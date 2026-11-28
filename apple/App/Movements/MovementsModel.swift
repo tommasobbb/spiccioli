@@ -160,8 +160,10 @@ final class MovementsModel {
         syncNotices = SyncNotices.from(await syncProblems(engine))
     }
 
-    /// Pull to refresh: ask the server to sync every active bank, then sync this device.
-    func refresh() async {
+    /// Pull to refresh: ask the server to sync every active bank, then sync this device. Returns
+    /// the banks that refused for now: a toast says it, not a banner (nothing is wrong).
+    @discardableResult
+    func refresh() async -> [BlockedBank] {
         message = nil
         var problems: [SyncProblem] = []
         do {
@@ -171,11 +173,14 @@ final class MovementsModel {
                     problems.append(problem)
                 }
             }
+        } catch APIError.cancelled {
+            return []
         } catch {
             problems.append(syncProblem(for: error))
         }
         problems += await syncProblems(engine)
         syncNotices = SyncNotices.from(problems)
+        return SyncNotices.blockedBanks(in: problems)
     }
 
     /// True while the last sync could not reach the server.
