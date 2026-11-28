@@ -278,7 +278,7 @@ def test_bank_ids_have_no_length_limit(db: Session, cipher: Cipher, user: User) 
     assert [r.entry_reference for r in db.scalars(select(SourceRecord))] == ["r" * 300]
 
 
-def test_account_without_a_product_is_named_after_bank_and_currency(
+def test_account_without_a_product_is_named_after_bank_and_other_currencies(
     db: Session, cipher: Cipher, user: User
 ) -> None:
     pockets = [
@@ -295,8 +295,8 @@ def test_account_without_a_product_is_named_after_bank_and_currency(
     connect(db, FakeProvider(accounts=pockets, now=lambda: NOW), cipher, user)
 
     assert sorted(a.name or "" for a in db.scalars(select(Account))) == [
+        "Fake Bank",
         "Fake Bank CHF",
-        "Fake Bank EUR",
     ]
 
 

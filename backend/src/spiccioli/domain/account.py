@@ -62,3 +62,26 @@ MANUAL_ACCOUNT_TYPES = frozenset(
         AccountType.OTHER,
     }
 )
+
+
+# PayPal's wallet has no currency of its own: Enable Banking says `XXX`.
+NO_CURRENCY = "XXX"
+
+
+def bank_account_name(
+    *, product: str | None, institution: str, currency: str, base_currency: str
+) -> str:
+    """The name a bank account gets when it first arrives; afterwards it is the user's.
+    The bank's product when it reads like a name ("Conto Isybank"); otherwise the bank, with the
+    currency when it is not the base one ("Revolut CHF"), so a bank's pockets read apart. A code
+    ("PAYPAL_PREMIER_ACCOUNT") is not a name."""
+    if product and not _is_code(product):
+        return product
+    if currency in (base_currency, NO_CURRENCY):
+        return institution
+    return f"{institution} {currency}"
+
+
+def _is_code(text: str) -> bool:
+    """An identifier, not words: upper case joined by underscores."""
+    return "_" in text and text == text.upper()
