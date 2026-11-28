@@ -182,7 +182,16 @@ struct SummaryView: View {
             .padding(.top, 14)
         }
         .card(.accent, padding: 20)
-        .overlay(alignment: .topTrailing) { Doodle.coin(size: 30).padding(Spacing.regular) }
+        .overlay(alignment: .topTrailing) {
+            Doodle.sparkle(size: 30).padding(.top, 14).padding(.trailing, 18)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // Runs off the edge: the card's corner cuts it.
+            Doodle.squiggle(width: 80, color: Palette.onAccent.opacity(0.5))
+                .offset(x: 22, y: -2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .clipShape(.rect(cornerRadius: Radius.card))
+        }
     }
 
     /// "↓ 212,40 € meno di ottobre" in lime (spending less is good news); "↑ 40,00 € più di

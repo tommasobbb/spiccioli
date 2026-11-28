@@ -80,6 +80,9 @@ struct AccrualView: View {
             Text("al mese, per \(accrual.months) mesi").font(TypeStyle.strong.font)
         }
         .card(.accent)
+        .overlay(alignment: .topTrailing) {
+            Doodle.sparkle(size: 26).padding(.top, 14).padding(.trailing, 18)
+        }
     }
 
     private var monthsCard: some View {
