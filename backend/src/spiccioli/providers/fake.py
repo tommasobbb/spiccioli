@@ -18,6 +18,8 @@ from spiccioli.providers.base import (
     Institution,
     ProviderAccount,
     ProviderBalance,
+    PsuContext,
+    PsuHeadersRefusedError,
     SessionExpiredError,
     TransactionPage,
 )
@@ -49,6 +51,8 @@ class FakeProvider:
         self.balances: dict[str, list[ProviderBalance]] = {a.uid: [] for a in self.accounts}
         self.session_valid = True
         self.fetch_count = 0
+        self.psu_seen: list[PsuContext | None] = []  # per fetch_transactions call, in order
+        self.refuse_psu = False  # replay a bank that refuses the PSU headers
         self._now = now
         self._consent_url = consent_url
         self._session_counter = 0
@@ -88,14 +92,19 @@ class FakeProvider:
             accounts=list(self.accounts),
         )
 
-    def fetch_balances(self, session_id: str, account_uid: str) -> list[ProviderBalance]:
+    def fetch_balances(
+        self, session_id: str, account_uid: str, psu: PsuContext | None = None
+    ) -> list[ProviderBalance]:
         self._check_session()
+        self._check_psu(psu)
         return list(self.balances.get(account_uid, []))
 
     def fetch_transactions(
-        self, session_id: str, account_uid: str, date_from: dt.date
+        self, session_id: str, account_uid: str, date_from: dt.date, psu: PsuContext | None = None
     ) -> TransactionPage:
         self._check_session()
+        self.psu_seen.append(psu)
+        self._check_psu(psu)
         self.fetch_count += 1
         rows, skipped = [], 0
         for raw in self.transactions.get(account_uid, []):
@@ -114,6 +123,10 @@ class FakeProvider:
     def _check_session(self) -> None:
         if not self.session_valid:
             raise SessionExpiredError("session is no longer valid")
+
+    def _check_psu(self, psu: PsuContext | None) -> None:
+        if psu is not None and self.refuse_psu:
+            raise PsuHeadersRefusedError("PSU_HEADER_NOT_PROVIDED")
 
 
 def sample_row(
