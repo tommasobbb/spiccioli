@@ -142,6 +142,16 @@ class UpsertAccount:
 
 
 @dataclass(frozen=True, slots=True)
+class RenameAccount:
+    """The name I give any account, bank and Satispay ones too: after the import the name is
+    mine, and a reconnect never overwrites it. Last writer wins; None = the default name."""
+
+    id: UUID
+    account_id: UUID
+    name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ManualFacts:
     """What I typed about a movement nobody else told the server about."""
 
@@ -270,7 +280,7 @@ class SetTrackingStart:
 
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
-type AccountMutation = UpsertAccount | AddBalanceSnapshot
+type AccountMutation = UpsertAccount | RenameAccount | AddBalanceSnapshot
 type ManualMutation = (
     UpsertManualMovement
     | UpsertGeneratedMovement

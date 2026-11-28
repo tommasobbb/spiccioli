@@ -967,6 +967,8 @@ extension Components {
                 case linkTransfer(Components.Schemas.LinkTransferIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/MergeMovementsIn`.
                 case mergeMovements(Components.Schemas.MergeMovementsIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/RenameAccountIn`.
+                case renameAccount(Components.Schemas.RenameAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
                 case replaceSplits(Components.Schemas.ReplaceSplitsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetReviewIn`.
@@ -1017,6 +1019,8 @@ extension Components {
                         self = .linkTransfer(try .init(from: decoder))
                     case "merge_movements":
                         self = .mergeMovements(try .init(from: decoder))
+                    case "rename_account":
+                        self = .renameAccount(try .init(from: decoder))
                     case "replace_splits":
                         self = .replaceSplits(try .init(from: decoder))
                     case "set_review":
@@ -1066,6 +1070,8 @@ extension Components {
                     case let .linkTransfer(value):
                         try value.encode(to: encoder)
                     case let .mergeMovements(value):
+                        try value.encode(to: encoder)
+                    case let .renameAccount(value):
                         try value.encode(to: encoder)
                     case let .replaceSplits(value):
                         try value.encode(to: encoder)
@@ -1173,6 +1179,48 @@ extension Components {
             case nameRequired = "name_required"
             case noCondition = "no_condition"
             case badAmountRange = "bad_amount_range"
+        }
+        /// The name of any account, bank and Satispay ones too. Last writer wins; a reconnect
+        /// never overwrites it.
+        ///
+        /// - Remark: Generated from `#/components/schemas/RenameAccountIn`.
+        internal struct RenameAccountIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RenameAccountIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case renameAccount = "rename_account"
+            }
+            /// - Remark: Generated from `#/components/schemas/RenameAccountIn/type`.
+            internal var _type: Components.Schemas.RenameAccountIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/RenameAccountIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RenameAccountIn/account_id`.
+            internal var accountId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RenameAccountIn/name`.
+            internal var name: Swift.String?
+            /// Creates a new `RenameAccountIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - accountId:
+            ///   - name:
+            internal init(
+                _type: Components.Schemas.RenameAccountIn._TypePayload,
+                id: Swift.String,
+                accountId: Swift.String,
+                name: Swift.String? = nil
+            ) {
+                self._type = _type
+                self.id = id
+                self.accountId = accountId
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case accountId = "account_id"
+                case name
+            }
         }
         /// The whole block: splits left out are removed. In the movement's currency.
         ///

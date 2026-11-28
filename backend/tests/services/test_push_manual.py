@@ -21,6 +21,7 @@ from spiccioli.services.mutations import (
     MergeMovements,
     Outcome,
     Rejection,
+    RenameAccount,
     SplitDraft,
     UpsertAccount,
     UpsertManualMovement,
@@ -177,6 +178,33 @@ def test_bank_accounts_are_not_edited_as_manual_ones(db: Session, user: User) ->
     [result] = push(db, user, UpsertAccount(uuid7(), account.id, "X", AccountType.CURRENT, False))
 
     assert result.rejection is Rejection.NOT_MANUAL
+
+
+def test_any_account_can_be_renamed_and_blank_is_the_default_name(db: Session, user: User) -> None:
+    bank = bank_account(db, user)
+    satispay = Account(
+        user_id=user.id, name=None, type=AccountType.WALLET, feed=Feed.CSV, currency="EUR"
+    )
+    db.add(satispay)
+    db.flush()
+
+    results = push(
+        db,
+        user,
+        RenameAccount(uuid7(), bank.id, "  Revolut CHF "),
+        RenameAccount(uuid7(), satispay.id, "Satispay di casa"),
+    )
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    assert (bank.name, satispay.name) == ("Revolut CHF", "Satispay di casa")
+
+    push(db, user, RenameAccount(uuid7(), bank.id, "   "))
+    assert bank.name is None
+
+
+def test_an_account_i_do_not_have_is_not_renamed(db: Session, user: User) -> None:
+    [result] = push(db, user, RenameAccount(uuid7(), uuid7(), "X"))
+
+    assert result.rejection is Rejection.NOT_FOUND
 
 
 def test_a_manual_current_account_is_refused(db: Session, user: User) -> None:

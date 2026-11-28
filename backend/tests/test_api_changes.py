@@ -132,6 +132,32 @@ def test_a_left_out_title_or_kind_means_none(client: TestClient, provider: FakeP
     assert [r["outcome"] for r in pushed.json()["results"]] == ["applied", "applied"]
 
 
+def test_a_bank_account_is_renamed_and_the_next_pull_brings_it_back(
+    client: TestClient,
+) -> None:
+    connect(client)
+    first = client.get("/v1/changes").json()
+    [account] = [a for a in first["accounts"] if a["feed"] == "bank"]
+
+    pushed = client.post(
+        "/v1/changes",
+        json={
+            "mutations": [
+                {
+                    "type": "rename_account",
+                    "id": str(uuid7()),
+                    "account_id": account["id"],
+                    "name": "Revolut CHF",
+                }
+            ]
+        },
+    ).json()
+    after = client.get("/v1/changes", params={"since": first["until"]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    assert [a["name"] for a in after["accounts"]] == ["Revolut CHF"]
+
+
 def test_a_numeric_amount_is_refused(client: TestClient) -> None:
     response = client.post(
         "/v1/changes",
