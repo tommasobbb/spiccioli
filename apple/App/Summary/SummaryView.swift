@@ -42,7 +42,9 @@ struct SummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
-                    SyncNoticesView(notices: movements.syncNotices, showBanks: showBanks)
+                    SyncNoticesView(
+                        notices: movements.syncNotices, isRefreshing: movements.isRefreshing,
+                        showBanks: showBanks)
                     if isEmpty(summary) {
                         EmptyState(
                             title: "Niente a \(model.monthName)",

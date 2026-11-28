@@ -81,3 +81,25 @@ public enum SyncNotices {
         if !list.contains(value) { list.append(value) }
     }
 }
+
+/// What a pull to refresh says when it ends, once, in a toast that leaves by itself: what came,
+/// or that there was nothing to bring. A banner, when there is one, already says what went wrong.
+public enum RefreshOutcome: Hashable, Sendable {
+    /// New movements arrived from the banks.
+    case newMovements(Int)
+    /// Every bank answered and nothing was new.
+    case upToDate
+    /// Nothing new: these banks refused for now (synced a moment ago, daily limit).
+    case blocked([BlockedBank])
+    /// Nothing to add: a banner speaks (offline, a bank not answering), or the refresh was
+    /// dropped.
+    case silent
+
+    /// `newMovements`: what the banks brought, all together; `problems`: what the refresh met.
+    public static func from(newMovements: Int, problems: [SyncProblem]) -> RefreshOutcome {
+        if newMovements > 0 { return .newMovements(newMovements) }
+        if !SyncNotices.from(problems).isEmpty { return .silent }
+        let blocked = SyncNotices.blockedBanks(in: problems)
+        return blocked.isEmpty ? .upToDate : .blocked(blocked)
+    }
+}

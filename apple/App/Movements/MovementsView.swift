@@ -27,7 +27,9 @@ struct MovementsView: View {
                     header
                     SearchField(prompt: "Cerca negozi, note, importi", text: $search)
                     if accounts.active.count > 1 { accountChips }
-                    SyncNoticesView(notices: model.syncNotices, showBanks: showBanks)
+                    SyncNoticesView(
+                        notices: model.syncNotices, isRefreshing: model.isRefreshing,
+                        showBanks: showBanks)
                     if let message = model.message {
                         Banner(problem: message)
                     }
