@@ -6,6 +6,13 @@
 	     configuration (Debug → localhost, Release → production). Read by ServerAddress. -->
 	<key>SpiccioliServerURL</key>
 	<string>$(SPICCIOLI_SERVER_URL)</string>
+	<!-- iPhone launch screen: plain cobalt (Assets.xcassets/LaunchBackground); LaunchSplash then
+	     draws the spicciolo on the same blue. A static screen cannot draw the Canvas mascot. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<!-- Plain http to the development server on localhost (make api). Remote hosts still need https. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
