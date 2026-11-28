@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from spiccioli.crypto import Cipher, UnreadableSecretError
 from spiccioli.db.models import Account, Connection, Movement, SyncRun, User
-from spiccioli.domain.account import ConnectionStatus, Feed
+from spiccioli.domain.account import ConnectionStatus, Feed, bank_account_name
 from spiccioli.domain.consent import CONSENT_DURATION
 from spiccioli.domain.sync_policy import SyncTrigger
 from spiccioli.providers.base import BankProvider, Grant, ProviderError
@@ -188,6 +188,8 @@ def _attach_accounts(
     Connecting the same bank again (instead of renewing) moves its accounts here: an older
     connection left with no accounts is retired, so the bank is not listed twice."""
     previous: set[Connection] = set()
+    user = session.get(User, connection.user_id)
+    base_currency = user.base_currency if user is not None else "EUR"
     for remote in grant.accounts:
         account = session.scalars(
             select(Account).where(
@@ -201,7 +203,12 @@ def _attach_accounts(
                 identification_hash=remote.identification_hash,
                 feed=Feed.BANK,
                 # only when it is new: afterwards the name is mine (RenameAccount)
-                name=remote.product or f"{connection.institution} {remote.currency}",
+                name=bank_account_name(
+                    product=remote.product,
+                    institution=connection.institution,
+                    currency=remote.currency,
+                    base_currency=base_currency,
+                ),
             )
             session.add(account)
         if account.connection is not None and account.connection is not connection:

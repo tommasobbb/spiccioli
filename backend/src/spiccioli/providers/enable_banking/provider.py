@@ -138,10 +138,20 @@ class EnableBankingProvider:
             uid=uid,
             identification_hash=str(identification_hash),
             # `name` is often the account holder (Revolut): personal data, not an account name.
-            product=details.get("product") or None,
+            # Revolut sends the holder as the product too: then there is no product.
+            product=_product(details),
             type=account_type,
             currency=details.get("currency") or "EUR",
         )
+
+
+def _product(details: dict[str, Any]) -> str | None:
+    """The account's product ("Conto Isybank"), unless it is only the holder's name."""
+    product = str(details.get("product") or "").strip()
+    holder = str(details.get("name") or "").strip()
+    if not product or product.casefold() == holder.casefold():
+        return None
+    return product
 
 
 def _balance(raw: dict[str, Any], balance_type: BalanceType) -> ProviderBalance | None:

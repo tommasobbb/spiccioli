@@ -156,6 +156,33 @@ def test_holder_name_is_never_used_as_the_account_name() -> None:
     assert account.product is None
 
 
+def test_a_product_that_is_only_the_holder_name_is_no_product() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/sessions":
+            return httpx.Response(
+                200,
+                json={
+                    "session_id": "sess-1",
+                    "accounts": [{"uid": "uid-1"}],
+                    "access": {"valid_until": "2027-05-20T12:00:00+00:00"},
+                },
+            )
+        # What Revolut sent in production: the holder as the product too
+        return httpx.Response(
+            200,
+            json={
+                "uid": "uid-1",
+                "identification_hash": "hash-1",
+                "product": "Holder Name",
+                "name": "HOLDER NAME",
+            },
+        )
+
+    [account] = provider_with(handler).complete_authorization("code-1").accounts
+
+    assert account.product is None
+
+
 def test_transactions_follow_continuation_keys() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params["date_from"] == "2026-11-14"
