@@ -123,6 +123,7 @@ enum Outbox {
         case dismissSuggestion = "dismiss_suggestion"
         case linkTransfer = "link_transfer"
         case unlinkTransfer = "unlink_transfer"
+        case setTrackingStart = "set_tracking_start"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -144,6 +145,7 @@ enum Outbox {
             case .dismissSuggestion: self = .dismissSuggestion
             case .linkTransfer: self = .linkTransfer
             case .unlinkTransfer: self = .unlinkTransfer
+            case .setTrackingStart: self = .setTrackingStart
             }
         }
     }
@@ -158,7 +160,12 @@ enum Outbox {
         static let account = "account"
         static let balance = "balance"
         static let suggestion = "suggestion"
+        static let preferences = "preferences"
     }
+
+    /// My preferences are one row with no id of their own on the device: a fixed target, so a
+    /// newer edit of a field replaces the one waiting.
+    private static let preferencesTarget = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
 
     private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
         switch mutation.target {
@@ -170,6 +177,7 @@ enum Outbox {
         case .account(let id): (TargetKind.account, id)
         case .balance(let id): (TargetKind.balance, id)
         case .suggestion(let id): (TargetKind.suggestion, id)
+        case .preferences: (TargetKind.preferences, preferencesTarget)
         }
     }
 
@@ -196,6 +204,8 @@ enum Outbox {
         /// An unmerge: the two movements as they will be, whole (the survivor is the target).
         var survivor: BlockPayload?
         var merged: BlockPayload?
+        /// The first payment day shown, ISO; left out = every movement.
+        var trackingStart: String?
     }
 
     private static func payload(of mutation: Mutation) throws -> String {
@@ -237,6 +247,8 @@ enum Outbox {
             payload.suggestion = SuggestionPayload(dismissed)
         case .linkTransfer(_, _, let b), .unlinkTransfer(_, _, let b):
             payload.linkedWith = b
+        case .setTrackingStart(_, let day):
+            payload.trackingStart = day?.iso
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
@@ -299,6 +311,8 @@ enum Outbox {
             return .linkTransfer(id: id, a: target, b: try required(p.linkedWith))
         case .unlinkTransfer:
             return .unlinkTransfer(id: id, a: target, b: try required(p.linkedWith))
+        case .setTrackingStart:
+            return .setTrackingStart(id: id, day: try p.trackingStart.map(day(_:)))
         }
     }
 

@@ -110,8 +110,20 @@ extension Components.Schemas.ChangesOut {
             until: Int64(until), hasMore: hasMore, connections: parsedConnections,
             accounts: parsedAccounts, balances: parsedBalances, categories: parsedCategories,
             people: parsedPeople, events: parsedEvents, rules: parsedRules,
-            dismissedSuggestions: parsedDismissals,
+            dismissedSuggestions: parsedDismissals, preferences: try preferences?.model(),
             movements: parsedMovements)
+    }
+}
+
+extension Components.Schemas.SyncedPreferences {
+    func model() throws(APIError) -> Synced<Preferences> {
+        Synced(
+            Preferences(
+                id: try parseID(id),
+                trackingStart: try trackingStart.map { (day) throws(APIError) in
+                    try parseDay(day)
+                }),
+            version: Int64(version), deletedAt: nil)
     }
 }
 
@@ -427,6 +439,9 @@ extension Mutation {
         case .unlinkTransfer(let id, let a, let b):
             .unlinkTransfer(
                 .init(_type: .unlinkTransfer, id: apiID(id), a: apiID(a), b: apiID(b)))
+        case .setTrackingStart(let id, let day):
+            .setTrackingStart(
+                .init(_type: .setTrackingStart, id: apiID(id), trackingStart: day?.iso))
         }
     }
 }

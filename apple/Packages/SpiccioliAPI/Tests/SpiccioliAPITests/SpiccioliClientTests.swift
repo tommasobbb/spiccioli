@@ -458,6 +458,47 @@ struct SpiccioliClientSyncTests {
         #expect([sent[2]["a"], sent[2]["b"]].map { $0 as? String } == [a, b])
     }
 
+    @Test func theTrackingStartArrivesAndIsPushed() async throws {
+        let json = """
+            {
+              "until": 4, "has_more": false, "connections": [], "accounts": [], "balances": [],
+              "categories": [], "people": [], "events": [], "rules": [],
+              "dismissed_suggestions": [], "movements": [],
+              "preferences": {"id": "019aa1c2-0000-7000-8000-0000000000b1",
+                              "tracking_start": "2026-12-01", "version": 4}
+            }
+            """
+        let page = try await client(CannedTransport(status: 200, json: json))
+            .changes(since: 0, limit: 500)
+        #expect(page.preferences?.value.trackingStart == (try CalendarDay(iso: "2026-12-01")))
+        #expect(page.preferences?.version == 4)
+
+        let recorder = BodyRecorder()
+        let mutations: [Mutation] = [
+            .setTrackingStart(id: UUID(), day: try CalendarDay(iso: "2026-12-01")),
+            .setTrackingStart(id: UUID(), day: nil),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(sent.map { $0["type"] as? String } == ["set_tracking_start", "set_tracking_start"])
+        #expect(sent[0]["tracking_start"] as? String == "2026-12-01")
+        #expect(sent[1]["tracking_start"] == nil)  // left out: every movement
+    }
+
+    @Test func aPageWithoutPreferencesHasNone() async throws {
+        let page = try await client(CannedTransport(status: 200, json: changesJSON))
+            .changes(since: 0, limit: 500)
+
+        #expect(page.preferences == nil)
+    }
+
     @Test func aSurvivorSaysWhatItIsMergedWith() async throws {
         let page = try await client(CannedTransport(status: 200, json: changesJSON))
             .changes(since: 0, limit: 500)

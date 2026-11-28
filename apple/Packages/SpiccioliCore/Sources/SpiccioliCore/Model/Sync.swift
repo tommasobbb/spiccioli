@@ -47,6 +47,8 @@ public struct ChangePage: Hashable, Sendable {
     public let events: [Synced<Event>]
     public let rules: [Synced<Rule>]
     public let dismissedSuggestions: [Synced<DismissedSuggestion>]
+    /// Only on the page where they changed.
+    public let preferences: Synced<Preferences>?
     public let movements: [Synced<MovementBlock>]
 
     public init(
@@ -55,7 +57,7 @@ public struct ChangePage: Hashable, Sendable {
         categories: [Synced<Category>] = [], people: [Synced<Person>] = [],
         events: [Synced<Event>] = [], rules: [Synced<Rule>] = [],
         dismissedSuggestions: [Synced<DismissedSuggestion>] = [],
-        movements: [Synced<MovementBlock>] = []
+        preferences: Synced<Preferences>? = nil, movements: [Synced<MovementBlock>] = []
     ) {
         self.until = until
         self.hasMore = hasMore
@@ -67,6 +69,7 @@ public struct ChangePage: Hashable, Sendable {
         self.events = events
         self.rules = rules
         self.dismissedSuggestions = dismissedSuggestions
+        self.preferences = preferences
         self.movements = movements
     }
 }
@@ -114,6 +117,9 @@ public enum Mutation: Hashable, Sendable {
     /// Two halves linked by mistake stop pointing to each other (`Unlink`). Their splits travel
     /// as `replaceSplits`, the "no" to the pair as `dismissSuggestion`.
     case unlinkTransfer(id: UUID, a: UUID, b: UUID)
+    /// The first payment day the app shows, on every device (nil = every movement). Last writer
+    /// wins; the server makes my preferences the first time.
+    case setTrackingStart(id: UUID, day: CalendarDay?)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
@@ -125,6 +131,8 @@ public enum Mutation: Hashable, Sendable {
         case account(UUID)
         case balance(UUID)
         case suggestion(UUID)
+        /// My preferences: one per user, so no id.
+        case preferences
     }
 
     public var id: UUID {
@@ -136,7 +144,8 @@ public enum Mutation: Hashable, Sendable {
             .upsertGeneratedMovement(let id, _, _), .deleteMovement(let id, _),
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
             .unmergeMovements(let id, _, _, _), .dismissSuggestion(let id, _),
-            .linkTransfer(let id, _, _), .unlinkTransfer(let id, _, _):
+            .linkTransfer(let id, _, _), .unlinkTransfer(let id, _, _),
+            .setTrackingStart(let id, _):
             id
         }
     }
@@ -167,6 +176,8 @@ public enum Mutation: Hashable, Sendable {
             .rule(ruleID)
         case .dismissSuggestion(_, let dismissed):
             .suggestion(dismissed.id)
+        case .setTrackingStart:
+            .preferences
         }
     }
 

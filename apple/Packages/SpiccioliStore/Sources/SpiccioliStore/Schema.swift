@@ -247,6 +247,13 @@ enum Schema {
                 t.add(column: "accrual_months", .integer)
             }
         }
+        // My preferences, one row at most (the server makes it): the first payment day shown.
+        migrator.registerMigration("v15") { db in
+            try db.create(table: "preferences") { t in
+                t.primaryKey("id", .blob)
+                t.column("tracking_start", .text)
+            }
+        }
         return migrator
     }
 }
