@@ -1,12 +1,14 @@
 import Foundation
 import Observation
 import SpiccioliAPI
+import SpiccioliCore
 
 /// State of the banks screen: connections with their accounts, connecting a new bank.
 @Observable @MainActor
 final class BanksModel {
     private(set) var connections: [BankConnection] = []
     private(set) var accounts: [RemoteAccount] = []
+    /// The banks that can be connected, by name ("Banca Sella" before "BPER").
     private(set) var institutions: [BankInstitution] = []
     var message: String?
     private let client: SpiccioliClient
@@ -27,6 +29,11 @@ final class BanksModel {
         connections.first { $0.id == connectionID }?.institution
     }
 
+    /// The banks whose name contains what is typed; all of them while nothing is.
+    func institutions(matching query: String) -> [BankInstitution] {
+        institutions.filter { TextSearch.matches($0.name, query: query) }
+    }
+
     func accounts(of connection: BankConnection) -> [RemoteAccount] {
         accounts.filter { $0.connectionID == connection.id }
     }
@@ -42,7 +49,9 @@ final class BanksModel {
 
     func loadInstitutions() async {
         do {
-            institutions = try await client.institutions()
+            institutions = try await client.institutions().sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
         } catch {
             message = error.message
         }

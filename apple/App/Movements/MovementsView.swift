@@ -24,7 +24,7 @@ struct MovementsView: View {
                 // generator that yields rows on demand. Years of movements stay smooth.
                 LazyVStack(alignment: .leading, spacing: 14) {
                     header
-                    searchField
+                    SearchField(prompt: "Cerca negozi, note, importi", text: $search)
                     if accounts.active.count > 1 { accountChips }
                     SyncNoticesView(notices: model.syncNotices, showBanks: showBanks)
                     if let message = model.message {
@@ -106,33 +106,6 @@ struct MovementsView: View {
                 .buttonStyle(.icon)
         }
         .padding(.top, Spacing.tight)
-    }
-
-    /// A field of our own, not `.searchable`: the system one lives in the navigation bar,
-    /// which this screen hides to keep the big title in the page.
-    private var searchField: some View {
-        HStack(spacing: Spacing.small) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-            TextField("Cerca negozi, note, importi", text: $search)
-                .font(AppFont.text(16, weight: .medium))
-                .foregroundStyle(Palette.ink)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !search.isEmpty {
-                Button("Cancella", systemImage: "xmark.circle.fill") { search = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(Palette.muted)
-                    .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 48)
-        .background(Palette.surface, in: .rect(cornerRadius: Radius.small))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.hairline)
-        }
     }
 
     /// "Tutti" and one chip per account in use, in a row that scrolls to the screen's edges.

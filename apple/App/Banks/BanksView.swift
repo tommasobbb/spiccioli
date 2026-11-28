@@ -213,24 +213,43 @@ private func longDate(_ date: Date) -> String {
 private struct InstitutionPicker: View {
     let model: BanksModel
     let choose: (BankInstitution) -> Void
+    @State private var search = ""
 
     var body: some View {
+        let shown = model.institutions(matching: search)
         NavigationStack {
-            List(model.institutions) { institution in
-                Button {
-                    choose(institution)
-                } label: {
-                    HStack(spacing: Spacing.medium) {
-                        BankMark(name: institution.name)
-                        Text(institution.name).typeStyle(.strong).foregroundStyle(Palette.ink)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(.rect)
+            List {
+                if shown.isEmpty && !model.institutions.isEmpty {
+                    Text("Nessuna banca con questo nome.")
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Spacing.large)
+                        .bareRow()
                 }
-                .buttonStyle(.plain)
-                .designRow()
+                ForEach(shown) { institution in
+                    Button {
+                        choose(institution)
+                    } label: {
+                        HStack(spacing: Spacing.medium) {
+                            BankMark(name: institution.name)
+                            Text(institution.name).typeStyle(.strong).foregroundStyle(Palette.ink)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .designRow()
+                }
             }
             .designList()
+            // Above the list, not in it: the field stays put while the banks scroll under it.
+            .safeAreaInset(edge: .top) {
+                SearchField(prompt: "Cerca la tua banca", text: $search)
+                    .padding(.horizontal, Spacing.regular)
+                    .padding(.vertical, Spacing.small)
+                    .background(Palette.background)
+            }
             .screenTitle("Scegli la banca")
             .task { await model.loadInstitutions() }
         }
