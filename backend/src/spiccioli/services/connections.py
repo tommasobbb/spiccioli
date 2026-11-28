@@ -200,13 +200,14 @@ def _attach_accounts(
                 user_id=connection.user_id,
                 identification_hash=remote.identification_hash,
                 feed=Feed.BANK,
+                # only when it is new: afterwards the name is mine (RenameAccount)
+                name=remote.product or f"{connection.institution} {remote.currency}",
             )
             session.add(account)
         if account.connection is not None and account.connection is not connection:
             previous.add(account.connection)
         account.connection = connection
         account.provider_uid = remote.uid
-        account.name = remote.product or f"{connection.institution} {remote.currency}"
         account.type = remote.type
         account.currency = remote.currency
         account.deleted_at = None
