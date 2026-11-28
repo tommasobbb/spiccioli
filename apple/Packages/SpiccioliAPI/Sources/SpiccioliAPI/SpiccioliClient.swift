@@ -167,10 +167,18 @@ private func call<Output>(
     do {
         return try await operation()
     } catch let error as ClientError {
-        throw .unreachable(String(describing: error.underlyingError))
+        throw isCancellation(error.underlyingError)
+            ? .cancelled : .unreachable(String(describing: error.underlyingError))
     } catch {
-        throw .unreachable(String(describing: error))
+        throw isCancellation(error) ? .cancelled : .unreachable(String(describing: error))
     }
+}
+
+/// A task cancelled while waiting: Swift's `CancellationError` or URLSession's own `.cancelled`.
+private func isCancellation(_ error: any Error) -> Bool {
+    if error is CancellationError { return true }
+    if let error = error as? URLError, error.code == .cancelled { return true }
+    return Task.isCancelled
 }
 
 /// Reads the JSON body of a documented answer (fails only if the content type is wrong).
