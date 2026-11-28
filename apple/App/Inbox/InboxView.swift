@@ -60,7 +60,7 @@ struct InboxView: View {
                 .animation(.snappy, value: inbox.map(\.id))
             }
             .background(Palette.background)
-            .refreshable { await model.refresh() }
+            .refreshingBanks(model)
             .navigationTitle("Inbox")  // the back button's menu and the Mac's window
             #if os(iOS)
                 // The title is in the page, as in the mockup: no bar on the root.

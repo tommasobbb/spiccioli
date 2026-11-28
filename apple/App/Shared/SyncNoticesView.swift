@@ -29,18 +29,45 @@ struct SyncNoticesView: View {
                 tone: .calm,
                 title: "\(Self.list(banks)) non \(banks.count == 1 ? "risponde" : "rispondono").",
                 text: "Riprovo da solo più tardi, non devi fare niente.")
-        case .banksBlocked(let banks):
-            Banner(
-                tone: .calm, title: "Niente di nuovo per ora.",
-                text: banks.map { "\($0.institution): \($0.reason)." }.joined(separator: " "))
         case .other(let text):
             Banner(problem: text)
         }
+    }
+
+    /// The toast after a pull to refresh where banks refused for now: "Niente di nuovo da Revolut:
+    /// aggiornata da poco." One reason when they share it, none when they don't (too long).
+    static func toast(for banks: [BlockedBank]) -> String? {
+        guard !banks.isEmpty else { return nil }
+        let names = list(banks.map(\.institution))
+        let reasons = Set(banks.map(\.reason))
+        guard reasons.count == 1, let reason = reasons.first else {
+            return "Niente di nuovo per ora da \(names)."
+        }
+        return "Niente di nuovo da \(names): \(reason)."
     }
 
     /// "Fineco", "Fineco e Revolut", "Fineco, Revolut e Intesa".
     static func list(_ names: [String]) -> String {
         guard let last = names.last, names.count > 1 else { return names.first ?? "" }
         return names.dropLast().joined(separator: ", ") + " e " + last
+    }
+}
+
+extension View {
+    /// Pull to refresh the banks. A bank that only refused for now is said once, in a toast that
+    /// leaves by itself, instead of a banner that would stay on every tab.
+    func refreshingBanks(_ model: MovementsModel) -> some View {
+        modifier(RefreshBanks(model: model))
+    }
+}
+
+private struct RefreshBanks: ViewModifier {
+    let model: MovementsModel
+    @Environment(ToastCenter.self) private var toasts
+
+    func body(content: Content) -> some View {
+        content.refreshable {
+            if let toast = SyncNoticesView.toast(for: await model.refresh()) { toasts.show(toast) }
+        }
     }
 }

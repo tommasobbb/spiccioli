@@ -5,6 +5,7 @@ import SwiftUI
 /// and one chip per account narrow the list (`MovementList` in the Core does the filtering).
 struct MovementsView: View {
     let model: MovementsModel
+    @Environment(ToastCenter.self) private var toasts
     let categories: CategoriesModel
     let rules: RulesModel
     let accounts: AccountsModel
@@ -68,7 +69,7 @@ struct MovementsView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .background(Palette.background)
-            .refreshable { await model.refresh() }
+            .refreshingBanks(model)
             .navigationTitle("Movimenti")  // the back button's menu and the Mac's window
             #if os(iOS)
                 // The title is in the page, as in the mockup: no bar on the root.
@@ -77,7 +78,11 @@ struct MovementsView: View {
             .toolbar {
                 // The Mac has no pull to refresh.
                 Button("Aggiorna", systemImage: "arrow.clockwise") {
-                    Task { await model.refresh() }
+                    Task {
+                        if let toast = SyncNoticesView.toast(for: await model.refresh()) {
+                            toasts.show(toast)
+                        }
+                    }
                 }
                 .keyboardShortcut("r")
                 #if os(macOS)

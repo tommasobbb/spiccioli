@@ -73,7 +73,7 @@ struct SummaryView: View {
                 .padding(.vertical, Spacing.small)
             }
             .background(Palette.background)
-            .refreshable { await movements.refresh() }
+            .refreshingBanks(movements)
             .navigationTitle("Home")  // the back button's menu and the Mac's window
             #if os(iOS)
                 // The title is in the page, as in the mockup: no bar on the root.
