@@ -37,13 +37,14 @@ struct WeekReviewTests {
     let marco = Person(id: UUID(), name: "Marco")
 
     func steps(
-        _ blocks: [MovementBlock], suggestions: [Suggestion] = [], accounts: [Account] = [satispay]
+        _ blocks: [MovementBlock], suggestions: [Suggestion] = [], accounts: [Account] = [satispay],
+        window: TrackingWindow = .always
     ) -> [WeekReviewStep] {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         return WeekReview.steps(
             of: blocks, suggestions: suggestions, accounts: accounts, week: week,
-            categories: CategoryTree([]), baseCurrency: "EUR", calendar: utc)
+            categories: CategoryTree([]), baseCurrency: "EUR", calendar: utc, window: window)
     }
 
     /// Satispay imported on Monday: its step is gone, so the others stand out.
@@ -222,5 +223,30 @@ struct WeekReviewTests {
         #expect(WeekReview.isProminent(on: day(23), steps: quiet))
         #expect(!WeekReview.isProminent(on: day(25), steps: quiet))
         #expect(WeekReview.isProminent(on: day(25), steps: waiting))
+    }
+
+    @Test func beforeTheTrackingStartNothingIsAskedButDebtsStayOpen() {
+        let fromWednesday = TrackingWindow(start: day(18))
+        let dinner = expense(
+            "-60.00",
+            advance: Advance(mode: .equalSplit(parts: 2), debtors: [Debtor(personID: marco.id)]))
+        let blocks = [
+            arrived([dinner], on: day(16), review: .new),
+            arrived([expense("-5.00")], on: day(17), review: .new),
+            arrived([expense("-7.00")], on: day(19), review: .new),
+            imported,
+        ]
+
+        let result = steps(blocks, window: fromWednesday)
+
+        let inbox = result.compactMap { step -> [MovementBlock]? in
+            if case .inbox(let blocks) = step { return blocks }
+            return nil
+        }
+        #expect(inbox.first?.map(\.movement.date) == [day(19)])
+        #expect(result.contains { $0.kind == .openDebts })
+        if case .summary(let spending) = result.first(where: { $0.kind == .summary }) {
+            #expect(spending.summary.totalExpenses == eur("7.00"))
+        }
     }
 }

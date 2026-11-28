@@ -3,14 +3,15 @@ import Foundation
 extension Summary {
     /// What `categoryID` (a top-level category or a subcategory; nil: "no category") cost in
     /// each of the last `months` months up to `month`, counted as the month's summary counts it.
-    /// Only from the month of the first movement on: a new user sees no months the app knows
-    /// nothing about, and is not compared with them.
+    /// Only from the month of the first movement shown on: a new user sees no months the app
+    /// knows nothing about, and is not compared with them; nor the months before `window`.
     public static func history(
         of blocks: [MovementBlock], categoryID: UUID?, endingIn month: CalendarMonth,
         months: Int = 6, categories: CategoryTree, baseCurrency: String,
-        untrackedCash: Set<UUID> = []
+        untrackedCash: Set<UUID> = [], window: TrackingWindow = .always
     ) -> CategoryHistory {
-        let first = live(blocks).map(\.movement.date).min().map(CalendarMonth.init(containing:))
+        let first = window.shown(live(blocks)).map(\.movement.date).min()
+            .map(CalendarMonth.init(containing:))
         let shown = (0..<months).reversed()
             .map { back in (0..<back).reduce(month) { month, _ in month.previous } }
             .filter { shownMonth in
@@ -20,7 +21,7 @@ extension Summary {
         let totals = shown.map { shownMonth in
             let summary = spending(
                 of: blocks, in: shownMonth, categories: categories, baseCurrency: baseCurrency,
-                untrackedCash: untrackedCash)
+                untrackedCash: untrackedCash, window: window)
             return CategoryHistory.Month(
                 month: shownMonth,
                 amount: summary.total(of: categoryID)?.amount

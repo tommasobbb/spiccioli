@@ -9,11 +9,13 @@ import Foundation
 
 public enum Events {
     /// What `event` cost me, from every block I have (a refund matched to one of its expenses
-    /// may be outside the event, and outside its dates).
+    /// may be outside the event, outside its dates, and before `window`), counting only the
+    /// movements paid from the window's start.
     public static func summary(
-        of event: Event, blocks: [MovementBlock], categories: CategoryTree, baseCurrency: String
+        of event: Event, blocks: [MovementBlock], categories: CategoryTree, baseCurrency: String,
+        window: TrackingWindow = .always
     ) -> EventSummary {
-        let live = blocks.filter { $0.movement.mergedInto == nil }
+        let live = window.shown(blocks.filter { $0.movement.mergedInto == nil })
         let tally = Tally(of: live, advances: Advances(blocks), categories: categories) {
             _, split in split.eventID == event.id
         }

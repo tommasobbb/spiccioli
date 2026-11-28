@@ -26,23 +26,24 @@ public enum WeekReview {
 
     /// The steps to close `week`, the empty ones left out; the last is always `.done`.
     /// `suggestions` are the open ones (`Suggestions.suggestions`); `calendar` says on which day
-    /// a movement arrived.
+    /// a movement arrived. `window`: the Inbox and the spending leave out the movements paid
+    /// before its start; who owes me still counts them (a November debt is still open).
     public static func steps(
         of blocks: [MovementBlock], suggestions: [Suggestion], accounts: [Account],
         week: CalendarWeek, categories: CategoryTree, baseCurrency: String,
-        calendar: Calendar = .current
+        calendar: Calendar = .current, window: TrackingWindow = .always
     ) -> [WeekReviewStep] {
         var steps: [WeekReviewStep] = []
         let lastSatispay = lastSatispayArrival(in: blocks, accounts: accounts, calendar: calendar)
         if (lastSatispay.map { $0 < week.monday }) ?? true { steps.append(.satispay) }
         if !suggestions.isEmpty { steps.append(.suggestions(suggestions)) }
-        let inbox = Inbox.movements(in: blocks).filter { $0.movement.date <= week.sunday }
+        let inbox = Inbox.movements(in: window.shown(blocks)).filter { $0.movement.date <= week.sunday }
         if !inbox.isEmpty { steps.append(.inbox(inbox)) }
         let debts = Advances(blocks).openDebts(baseCurrency: baseCurrency)
         if !debts.isEmpty { steps.append(.openDebts(debts)) }
         let spending = spending(
             of: blocks, in: week, categories: categories, baseCurrency: baseCurrency,
-            untrackedCash: Set(accounts.filter(\.isUntrackedCash).map(\.id)))
+            untrackedCash: Set(accounts.filter(\.isUntrackedCash).map(\.id)), window: window)
         if !spending.summary.isEmpty { steps.append(.summary(spending)) }
         steps.append(.done)
         return steps
@@ -89,12 +90,12 @@ public enum WeekReview {
 
     private static func spending(
         of blocks: [MovementBlock], in week: CalendarWeek, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID>
+        baseCurrency: String, untrackedCash: Set<UUID>, window: TrackingWindow
     ) -> WeekSpending {
         func spent(_ days: ClosedRange<CalendarDay>) -> SpendingSummary {
             Summary.spending(
                 of: blocks, during: days, categories: categories, baseCurrency: baseCurrency,
-                untrackedCash: untrackedCash)
+                untrackedCash: untrackedCash, window: window)
         }
         return WeekSpending(
             summary: spent(week.days),
