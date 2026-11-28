@@ -3,7 +3,7 @@
 import datetime as dt
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from spiccioli.api.deps import CipherDep, NowDep, ProviderDep, SessionDep, SettingsDep, UserDep
 from spiccioli.api.schemas import (
@@ -16,6 +16,7 @@ from spiccioli.api.schemas import (
 from spiccioli.db.models import Connection, SyncRun
 from spiccioli.domain.consent import consent_status
 from spiccioli.domain.sync_policy import SyncTrigger
+from spiccioli.providers.base import PsuContext
 from spiccioli.services import connections as service
 from spiccioli.services.sync import sync_connection
 
@@ -53,6 +54,7 @@ def list_connections(
 @router.post("/connections/{connection_id}/sync")
 def sync(
     connection_id: UUID,
+    request: Request,
     session: SessionDep,
     provider: ProviderDep,
     cipher: CipherDep,
@@ -60,7 +62,9 @@ def sync(
     user: UserDep,
     now: NowDep,
 ) -> SyncRunOut:
-    """Pull to refresh. Counts toward the bank's limit of 4 fetches a day."""
+    """Pull to refresh. The user is present: the bank gets their IP and User-Agent and the fetch
+    does not count toward the 4 a day; only one a minute per connection (else `too_soon`).
+    A bank that refuses those headers is read without them, and then it counts."""
     connection = service.get_connection(session, user, connection_id)
     run = sync_connection(
         session,
@@ -70,6 +74,7 @@ def sync(
         SyncTrigger.MANUAL,
         now=now,
         initial_history_days=settings.initial_history_days,
+        psu=_psu(request),
     )
     return sync_run_out(run)
 
@@ -98,6 +103,16 @@ def disconnect(
     """Disconnect a bank. With `purge=true` its accounts and movements are removed too."""
     service.disconnect(session, provider, cipher, user, connection_id, purge=purge, now=now)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _psu(request: Request) -> PsuContext | None:
+    """The user's IP as Fly's proxy saw it, else the first proxy hop, else the socket's peer.
+    A client could forge these headers, but only for its own requests to its own bank."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    peer = request.client.host if request.client else ""
+    ip = request.headers.get("fly-client-ip") or forwarded or peer
+    user_agent = request.headers.get("user-agent")
+    return PsuContext(ip=ip, user_agent=user_agent) if ip and user_agent else None
 
 
 def _connection_out(connection: Connection, now: dt.datetime) -> ConnectionOut:

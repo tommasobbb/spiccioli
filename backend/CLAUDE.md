@@ -64,8 +64,10 @@ When you add a layer or a provider, extend the contracts.
 ## Bank sync, in one paragraph
 
 A connection is a consent at a bank (180 days, state derived from `expires_at`). `services/sync.py`
-gates every attempt with `domain/sync_policy.py` (max 4 fetches/24h counting manual ones, scheduled
-6h apart), fetches balances and transactions from `date_from` (first sync: `INITIAL_HISTORY_DAYS`;
+gates every attempt with `domain/sync_policy.py` (pull to refresh sends the user's IP and
+User-Agent as PSU headers, so it skips the bank's 4 fetches/24h and only waits 1 minute; scheduled
+and initial syncs: max 4 unattended fetches/24h, scheduled 6h apart; a bank that refuses the PSU
+headers is read without them and that fetch counts, `SyncRun.psu_present` = false), fetches balances and transactions from `date_from` (first sync: `INITIAL_HISTORY_DAYS`;
 then last sync − 7 days; an account that never imported a row gets the initial history), and
 `services/ingest.py` turns BankRows into SourceRecord → Movement +
 one neutral Split (a Satispay row paid partly with meal vouchers: two movements, one per account,
