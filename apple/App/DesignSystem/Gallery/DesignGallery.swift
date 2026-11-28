@@ -45,7 +45,7 @@
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: Spacing.tight) {
                     Text("B rivista · bianco freddo").typeStyle(.label)
-                    Text("Spiccioli").typeStyle(.title)
+                    Text("spiccioli").typeStyle(.title)
                 }
                 Spacer()
                 Spicciolo(mood: .wink, size: 64)

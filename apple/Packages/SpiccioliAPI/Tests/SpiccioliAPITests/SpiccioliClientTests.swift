@@ -30,6 +30,17 @@ private struct CannedTransport: ClientTransport {
     }
 }
 
+/// Fails every request with the same error, as URLSession does when the server is down.
+private struct FailingTransport: ClientTransport {
+    let error: URLError
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        throw error
+    }
+}
+
 private actor BodyRecorder {
     private(set) var body: String?
     func record(_ body: String) { self.body = body }
@@ -87,6 +98,27 @@ struct SpiccioliClientTests {
         #expect(!APIError.server(status: 415, code: "unsupported_file").isWorthRetrying)
         #expect(APIError.unreachable("offline").isWorthRetrying)
         #expect(APIError.server(status: 503, code: nil).isWorthRetrying)
+    }
+
+    @Test func aCallStoppedByItsCallerIsCancelledNotUnreachable() async {
+        let transport = FailingTransport(error: URLError(.cancelled))
+        await #expect(throws: APIError.cancelled) {
+            try await SpiccioliClient(
+                serverURL: URL(string: "http://localhost:8000")!, transport: transport
+            ).connections()
+        }
+        let down = FailingTransport(error: URLError(.cannotConnectToHost))
+        do {
+            _ = try await SpiccioliClient(
+                serverURL: URL(string: "http://localhost:8000")!, transport: down
+            ).connections()
+            Issue.record("A server that is down must fail the call")
+        } catch {
+            guard case APIError.unreachable = error else {
+                Issue.record("Expected unreachable, got \(error)")
+                return
+            }
+        }
     }
 
     @Test(arguments: [

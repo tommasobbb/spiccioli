@@ -8,6 +8,8 @@ extension APIError {
         switch self {
         case .unreachable:
             "Server non raggiungibile. È acceso? (make api)"
+        case .cancelled:
+            "Richiesta annullata."
         case .server(401, _):
             "Il server non accetta più il codice di accesso."
         case .server(429, _):
@@ -38,6 +40,8 @@ func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> 
         return droppedNote(report.dropped)
     } catch APIError.unreachable where !reportingUnreachable {
         return nil
+    } catch APIError.cancelled {
+        return nil
     } catch {
         return syncMessage(for: error)
     }
@@ -51,6 +55,8 @@ func syncProblems(_ engine: SyncEngine) async -> [SyncProblem] {
         return droppedNote(report.dropped).map { [.other($0)] } ?? []
     } catch APIError.unreachable {
         return [.offline]
+    } catch APIError.cancelled {
+        return []
     } catch {
         return [.other(syncMessage(for: error))]
     }

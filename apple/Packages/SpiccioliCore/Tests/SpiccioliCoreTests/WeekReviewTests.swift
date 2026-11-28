@@ -38,13 +38,14 @@ struct WeekReviewTests {
 
     func steps(
         _ blocks: [MovementBlock], suggestions: [Suggestion] = [], accounts: [Account] = [satispay],
-        window: TrackingWindow = .always
+        window: TrackingWindow = .always, withoutSatispay: Bool = false
     ) -> [WeekReviewStep] {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         return WeekReview.steps(
             of: blocks, suggestions: suggestions, accounts: accounts, week: week,
-            categories: CategoryTree([]), baseCurrency: "EUR", calendar: utc, window: window)
+            categories: CategoryTree([]), baseCurrency: "EUR", calendar: utc, window: window,
+            withoutSatispay: withoutSatispay)
     }
 
     /// Satispay imported on Monday: its step is gone, so the others stand out.
@@ -179,6 +180,10 @@ struct WeekReviewTests {
         #expect(steps([monday]).map(\.kind) == [.done])
     }
 
+    @Test func satispayIsNotAskedOnceISaidIDidNotUseIt() {
+        #expect(steps([], withoutSatispay: true).map(\.kind) == [.done])
+    }
+
     @Test func theLastSatispayArrivalIsTheLatestDayAMovementCameFromTheServer() {
         let older = arrived([expense("-1.00")], on: day(2), account: satispay.id, arrived: day(9))
         let newer = arrived([expense("-1.00")], on: day(3), account: satispay.id, arrived: day(16))
@@ -223,6 +228,12 @@ struct WeekReviewTests {
         #expect(WeekReview.isProminent(on: day(23), steps: quiet))
         #expect(!WeekReview.isProminent(on: day(25), steps: quiet))
         #expect(WeekReview.isProminent(on: day(25), steps: waiting))
+    }
+
+    @Test func aClosedWeekNoLongerStandsOut() {
+        let waiting: [WeekReviewStep] = [.suggestions([Suggestion(.merge, UUID(), UUID())]), .done]
+
+        #expect(!WeekReview.isProminent(on: day(23), steps: waiting, closed: true))
     }
 
     @Test func beforeTheTrackingStartNothingIsAskedButDebtsStayOpen() {
