@@ -200,6 +200,16 @@ class SyncedEvent(BaseModel):
     deleted_at: dt.datetime | None
 
 
+class SyncedPreferences(BaseModel):
+    """My settings that every device follows: one row, made by the server."""
+
+    id: UUID
+    tracking_start: dt.date | None = Field(
+        description="The first payment day the app shows; null = all of them."
+    )
+    version: int
+
+
 class SyncedDebtor(BaseModel):
     """Someone who owes me part of an advance."""
 
@@ -311,6 +321,9 @@ class ChangesOut(BaseModel):
     events: list[SyncedEvent]
     rules: list[SyncedRule]
     dismissed_suggestions: list[SyncedDismissedSuggestion]
+    preferences: SyncedPreferences | None = Field(
+        default=None, description="Only on the page where they changed."
+    )
     movements: list[SyncedMovement]
 
 
@@ -570,6 +583,14 @@ class UnlinkTransferIn(BaseModel):
     b: UUID
 
 
+class SetTrackingStartIn(BaseModel):
+    """The first payment day the app shows, on every device. Last writer wins."""
+
+    type: Literal["set_tracking_start"]
+    id: UUID
+    tracking_start: dt.date | None = None  # left out = all of them
+
+
 MutationIn = Annotated[
     SetTitleIn
     | SetReviewIn
@@ -588,7 +609,8 @@ MutationIn = Annotated[
     | UnmergeMovementsIn
     | DismissSuggestionIn
     | LinkTransferIn
-    | UnlinkTransferIn,
+    | UnlinkTransferIn
+    | SetTrackingStartIn,
     Field(discriminator="type"),
 ]
 

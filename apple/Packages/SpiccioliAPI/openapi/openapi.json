@@ -879,6 +879,10 @@
             "type": "array",
             "title": "Dismissed Suggestions"
           },
+          "preferences": {
+            "$ref": "#/components/schemas/SyncedPreferences",
+            "description": "Only on the page where they changed."
+          },
           "movements": {
             "items": {
               "$ref": "#/components/schemas/SyncedMovement"
@@ -1409,6 +1413,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/UnlinkTransferIn"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTrackingStartIn"
                 }
               ],
               "discriminator": {
@@ -1423,6 +1430,7 @@
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
+                  "set_tracking_start": "#/components/schemas/SetTrackingStartIn",
                   "unlink_transfer": "#/components/schemas/UnlinkTransferIn",
                   "unmerge_movements": "#/components/schemas/UnmergeMovementsIn",
                   "upsert_account": "#/components/schemas/UpsertAccountIn",
@@ -1634,6 +1642,32 @@
           "movement_id"
         ],
         "title": "SetTitleIn"
+      },
+      "SetTrackingStartIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_tracking_start",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tracking_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Tracking Start"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "SetTrackingStartIn",
+        "description": "The first payment day the app shows, on every device. Last writer wins."
       },
       "SplitIn": {
         "properties": {
@@ -2390,6 +2424,32 @@
         ],
         "title": "SyncedPerson",
         "description": "Someone who owes me money or pays it back: a free name."
+      },
+      "SyncedPreferences": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tracking_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Tracking Start",
+            "description": "The first payment day the app shows; null = all of them."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "SyncedPreferences",
+        "description": "My settings that every device follows: one row, made by the server."
       },
       "SyncedRule": {
         "properties": {

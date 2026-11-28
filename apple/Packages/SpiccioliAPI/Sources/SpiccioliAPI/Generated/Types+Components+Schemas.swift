@@ -326,6 +326,10 @@ extension Components {
             internal var rules: [Components.Schemas.SyncedRule]
             /// - Remark: Generated from `#/components/schemas/ChangesOut/dismissed_suggestions`.
             internal var dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion]
+            /// Only on the page where they changed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ChangesOut/preferences`.
+            internal var preferences: Components.Schemas.SyncedPreferences?
             /// - Remark: Generated from `#/components/schemas/ChangesOut/movements`.
             internal var movements: [Components.Schemas.SyncedMovement]
             /// Creates a new `ChangesOut`.
@@ -341,6 +345,7 @@ extension Components {
             ///   - events:
             ///   - rules:
             ///   - dismissedSuggestions:
+            ///   - preferences: Only on the page where they changed.
             ///   - movements:
             internal init(
                 until: Swift.Int,
@@ -353,6 +358,7 @@ extension Components {
                 events: [Components.Schemas.SyncedEvent],
                 rules: [Components.Schemas.SyncedRule],
                 dismissedSuggestions: [Components.Schemas.SyncedDismissedSuggestion],
+                preferences: Components.Schemas.SyncedPreferences? = nil,
                 movements: [Components.Schemas.SyncedMovement]
             ) {
                 self.until = until
@@ -365,6 +371,7 @@ extension Components {
                 self.events = events
                 self.rules = rules
                 self.dismissedSuggestions = dismissedSuggestions
+                self.preferences = preferences
                 self.movements = movements
             }
             internal enum CodingKeys: String, CodingKey {
@@ -378,6 +385,7 @@ extension Components {
                 case events
                 case rules
                 case dismissedSuggestions = "dismissed_suggestions"
+                case preferences
                 case movements
             }
         }
@@ -928,6 +936,8 @@ extension Components {
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
                 case setTitle(Components.Schemas.SetTitleIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTrackingStartIn`.
+                case setTrackingStart(Components.Schemas.SetTrackingStartIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UnlinkTransferIn`.
                 case unlinkTransfer(Components.Schemas.UnlinkTransferIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/UnmergeMovementsIn`.
@@ -974,6 +984,8 @@ extension Components {
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
                         self = .setTitle(try .init(from: decoder))
+                    case "set_tracking_start":
+                        self = .setTrackingStart(try .init(from: decoder))
                     case "unlink_transfer":
                         self = .unlinkTransfer(try .init(from: decoder))
                     case "unmerge_movements":
@@ -1019,6 +1031,8 @@ extension Components {
                     case let .setReview(value):
                         try value.encode(to: encoder)
                     case let .setTitle(value):
+                        try value.encode(to: encoder)
+                    case let .setTrackingStart(value):
                         try value.encode(to: encoder)
                     case let .unlinkTransfer(value):
                         try value.encode(to: encoder)
@@ -1256,6 +1270,41 @@ extension Components {
                 case id
                 case movementId = "movement_id"
                 case title
+            }
+        }
+        /// The first payment day the app shows, on every device. Last writer wins.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SetTrackingStartIn`.
+        internal struct SetTrackingStartIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetTrackingStartIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case setTrackingStart = "set_tracking_start"
+            }
+            /// - Remark: Generated from `#/components/schemas/SetTrackingStartIn/type`.
+            internal var _type: Components.Schemas.SetTrackingStartIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/SetTrackingStartIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetTrackingStartIn/tracking_start`.
+            internal var trackingStart: Swift.String?
+            /// Creates a new `SetTrackingStartIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - trackingStart:
+            internal init(
+                _type: Components.Schemas.SetTrackingStartIn._TypePayload,
+                id: Swift.String,
+                trackingStart: Swift.String? = nil
+            ) {
+                self._type = _type
+                self.id = id
+                self.trackingStart = trackingStart
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case trackingStart = "tracking_start"
             }
         }
         /// - Remark: Generated from `#/components/schemas/SplitIn`.
@@ -2183,6 +2232,39 @@ extension Components {
                 case name
                 case version
                 case deletedAt = "deleted_at"
+            }
+        }
+        /// My settings that every device follows: one row, made by the server.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SyncedPreferences`.
+        internal struct SyncedPreferences: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SyncedPreferences/id`.
+            internal var id: Swift.String
+            /// The first payment day the app shows; null = all of them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedPreferences/tracking_start`.
+            internal var trackingStart: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/SyncedPreferences/version`.
+            internal var version: Swift.Int
+            /// Creates a new `SyncedPreferences`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - trackingStart: The first payment day the app shows; null = all of them.
+            ///   - version:
+            internal init(
+                id: Swift.String,
+                trackingStart: Swift.String? = nil,
+                version: Swift.Int
+            ) {
+                self.id = id
+                self.trackingStart = trackingStart
+                self.version = version
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case trackingStart = "tracking_start"
+                case version
             }
         }
         /// A classification rule. Devices run rules; the server only stores them.
