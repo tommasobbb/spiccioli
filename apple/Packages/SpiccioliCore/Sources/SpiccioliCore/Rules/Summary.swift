@@ -119,7 +119,8 @@ public enum Summary {
         of blocks: [MovementBlock], in month: CalendarMonth, untrackedCash: Set<UUID>,
         baseCurrency: String, window: TrackingWindow = .always
     ) -> [SummaryLine] {
-        let lines = counted(window.shown(blocks), during: month.days).compactMap { block -> SummaryLine? in
+        let paid = counted(window.shown(blocks), during: month.days)
+        let lines = paid.compactMap { block -> SummaryLine? in
             let withdrawals = block.splits.filter { isWithdrawal($0, into: untrackedCash) }
             guard !withdrawals.isEmpty else { return nil }
             let withdrawn = -withdrawals.map {

@@ -165,7 +165,8 @@ enum Outbox {
 
     /// My preferences are one row with no id of their own on the device: a fixed target, so a
     /// newer edit of a field replaces the one waiting.
-    private static let preferencesTarget = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+    private static let preferencesTarget = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000001")!
 
     private static func target(of mutation: Mutation) -> (kind: String, id: UUID) {
         switch mutation.target {

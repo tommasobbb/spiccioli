@@ -37,7 +37,8 @@ public enum WeekReview {
         let lastSatispay = lastSatispayArrival(in: blocks, accounts: accounts, calendar: calendar)
         if (lastSatispay.map { $0 < week.monday }) ?? true { steps.append(.satispay) }
         if !suggestions.isEmpty { steps.append(.suggestions(suggestions)) }
-        let inbox = Inbox.movements(in: window.shown(blocks)).filter { $0.movement.date <= week.sunday }
+        let inbox = Inbox.movements(in: window.shown(blocks))
+            .filter { $0.movement.date <= week.sunday }
         if !inbox.isEmpty { steps.append(.inbox(inbox)) }
         let debts = Advances(blocks).openDebts(baseCurrency: baseCurrency)
         if !debts.isEmpty { steps.append(.openDebts(debts)) }

@@ -748,8 +748,9 @@ public final class LocalStore: Sendable {
         baseCurrency: String, today: CalendarDay, _ db: Database
     ) throws -> [TripProposal] {
         TripSuggestions.candidates(
-            in: try visibleTrackingWindow(db).shown(visibleBlocks(db)), events: try visibleEvents(db),
-            baseCurrency: baseCurrency, dismissed: try visibleDismissals(db), today: today)
+            in: try visibleTrackingWindow(db).shown(visibleBlocks(db)),
+            events: try visibleEvents(db), baseCurrency: baseCurrency,
+            dismissed: try visibleDismissals(db), today: today)
     }
 
     /// No to a trip: one "no" per two consecutive payments, queued together, so the group

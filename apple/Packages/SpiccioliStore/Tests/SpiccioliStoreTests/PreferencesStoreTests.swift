@@ -89,10 +89,9 @@ struct PreferencesStoreTests {
         #expect(try store.pendingMutations().isEmpty)
         #expect(try store.trackingWindow() == TrackingWindow(start: december1))
         let fromServer = Preferences(id: UUID(), trackingStart: nil)
-        try store.apply(
-            ChangePage(
-                until: 3, hasMore: false, preferences: Synced(fromServer, version: 3, deletedAt: nil)
-            ))
+        let page = ChangePage(
+            until: 3, hasMore: false, preferences: Synced(fromServer, version: 3, deletedAt: nil))
+        try store.apply(page)
         #expect(try store.trackingWindow() == .always)
         let rows = try store.writer.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM preferences")
