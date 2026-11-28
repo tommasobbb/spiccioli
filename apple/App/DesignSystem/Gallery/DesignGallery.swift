@@ -366,6 +366,9 @@
                 .card()
                 Doodle.ring(width: 200).frame(maxWidth: .infinity).card()
                 StepsBar(number: 3, total: 5).card()
+                LaunchSplash(animatesIn: false)
+                    .frame(height: 380)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
             }
         }
 
