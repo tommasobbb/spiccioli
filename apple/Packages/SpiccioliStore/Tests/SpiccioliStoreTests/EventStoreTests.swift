@@ -114,6 +114,14 @@ struct EventStoreTests {
         #expect(try store.pendingMutations().map(\.target) == [.movement(block.id)])
     }
 
+    @Test func anExpenseBeforeTheTrackingStartIsNotProposed() throws {
+        let (store, trip, _) = try tripWithACoffee()
+
+        try store.setTrackingStart(november20.adding(days: 1))
+
+        #expect(try store.eventSuggestions(for: trip.id).isEmpty)
+    }
+
     @Test func aNoHidesTheSuggestionOfflineAndWaitsToGoUp() throws {
         let (store, trip, _) = try tripWithACoffee()
         let suggestion = try #require(try store.eventSuggestions(for: trip.id).first)
@@ -165,6 +173,15 @@ struct EventStoreTests {
         #expect(found.map(\.movementIDs) == [payments.map(\.id)])
         #expect(found.map(\.baseTotal) == [eur("3.60")])
         #expect(try store.suggestions().isEmpty)  // not asked in the Inbox
+    }
+
+    @Test func paymentsBeforeTheTrackingStartAreNotATrip() throws {
+        let store = try LocalStore.inMemory()
+        try store.apply(page(1, dollarPayments(endingOn: november20)))
+
+        try store.setTrackingStart(november20)  // only the last of the three is tracked
+
+        #expect(try store.tripSuggestions(baseCurrency: "EUR", today: november20).isEmpty)
     }
 
     @Test func aNoToATripHidesItOfflineAndWaitsToGoUp() throws {

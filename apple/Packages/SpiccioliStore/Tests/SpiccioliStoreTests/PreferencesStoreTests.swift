@@ -110,4 +110,14 @@ struct PreferencesStoreTests {
         #expect(try store.balances() == before)
         #expect(try store.movementBlocks().count == 2)  // hidden is meaning: the rows stay
     }
+
+    @Test func aSuggestionAllBeforeTheStartIsNotAskedOneWithATrackedHalfIs() throws {
+        let (store, typed, fromBank) = try storeWithDinner()  // typed on the 20th, bank the 21st
+
+        try store.setTrackingStart(december1)
+        #expect(try store.suggestions().isEmpty)
+
+        try store.setTrackingStart(try CalendarDay(year: 2026, month: 11, day: 21))
+        #expect(try store.suggestions() == [Suggestion(.merge, typed.id, fromBank.id)])
+    }
 }
