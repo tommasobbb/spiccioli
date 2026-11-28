@@ -160,27 +160,36 @@ final class MovementsModel {
         syncNotices = SyncNotices.from(await syncProblems(engine))
     }
 
+    /// True while a pull to refresh waits for the banks. The page says so: the system's spinner
+    /// hides under the status bar on the tabs, which have no navigation bar.
+    private(set) var isRefreshing = false
+
     /// Pull to refresh: ask the server to sync every active bank, then sync this device. Returns
-    /// the banks that refused for now: a toast says it, not a banner (nothing is wrong).
+    /// what to say once it ends, in a toast: what came, or why nothing did.
     @discardableResult
-    func refresh() async -> [BlockedBank] {
+    func refresh() async -> RefreshOutcome {
+        guard !isRefreshing else { return .silent }
+        isRefreshing = true
+        defer { isRefreshing = false }
         message = nil
         var problems: [SyncProblem] = []
+        var newMovements = 0
         do {
             for connection in try await client.connections() where connection.status == .active {
                 let result = try await client.sync(connectionID: connection.id)
+                newMovements += result.newMovements
                 if let problem = result.problem(for: connection.institution) {
                     problems.append(problem)
                 }
             }
         } catch APIError.cancelled {
-            return []
+            return .silent
         } catch {
             problems.append(syncProblem(for: error))
         }
         problems += await syncProblems(engine)
         syncNotices = SyncNotices.from(problems)
-        return SyncNotices.blockedBanks(in: problems)
+        return RefreshOutcome.from(newMovements: newMovements, problems: problems)
     }
 
     /// True while the last sync could not reach the server.
@@ -339,11 +348,11 @@ extension SyncResult {
         case (.success, _): nil
         case (.blocked, .consentExpired): .consentExpired(institution: institution)
         case (.blocked, .dailyLimitReached):
-            .bankBlocked(institution: institution, reason: "limite di 4 aggiornamenti al giorno")
+            .bankBlocked(institution: institution, reason: "ha finito gli aggiornamenti di oggi")
         case (.blocked, .tooSoon):
-            .bankBlocked(institution: institution, reason: "aggiornata da poco")
+            .bankBlocked(institution: institution, reason: "è stata aggiornata un attimo fa")
         case (.blocked, nil):
-            .bankBlocked(institution: institution, reason: "aggiornamento bloccato")
+            .bankBlocked(institution: institution, reason: "per ora non si aggiorna")
         case (.failed, _): .bankNotAnswering(institution: institution)
         }
     }

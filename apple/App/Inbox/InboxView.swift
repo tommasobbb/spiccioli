@@ -24,7 +24,9 @@ struct InboxView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
-                    SyncNoticesView(notices: model.syncNotices, showBanks: showBanks)
+                    SyncNoticesView(
+                        notices: model.syncNotices, isRefreshing: model.isRefreshing,
+                        showBanks: showBanks)
                     if let message = model.message {
                         Banner(problem: message)
                     }

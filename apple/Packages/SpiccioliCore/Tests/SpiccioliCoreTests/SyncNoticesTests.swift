@@ -54,6 +54,26 @@ struct SyncNoticesTests {
         #expect(SyncNotices.blockedBanks(in: problems + [.offline]).isEmpty)
     }
 
+    @Test func aRefreshSaysWhatCameOrThatNothingDid() {
+        let soon = SyncProblem.bankBlocked(institution: "Revolut", reason: "da poco")
+
+        #expect(RefreshOutcome.from(newMovements: 3, problems: [soon]) == .newMovements(3))
+        #expect(RefreshOutcome.from(newMovements: 0, problems: []) == .upToDate)
+        #expect(
+            RefreshOutcome.from(newMovements: 0, problems: [soon])
+                == .blocked([BlockedBank(institution: "Revolut", reason: "da poco")]))
+    }
+
+    @Test func aRefreshIsSilentWhenABannerSpeaks() {
+        let soon = SyncProblem.bankBlocked(institution: "Revolut", reason: "da poco")
+
+        #expect(RefreshOutcome.from(newMovements: 0, problems: [.offline]) == .silent)
+        #expect(
+            RefreshOutcome.from(
+                newMovements: 0, problems: [soon, .bankNotAnswering(institution: "Fineco")])
+                == .silent)
+    }
+
     @Test func aRepeatedSentenceCountsOnce() {
         let notices = SyncNotices.from([.other("Uno."), .other("Uno.")])
         #expect(notices == [.other("Uno.")])

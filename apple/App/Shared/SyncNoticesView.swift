@@ -2,16 +2,38 @@ import SpiccioliCore
 import SwiftUI
 
 /// The banners of the last sync, on top of Home, Inbox and Movimenti: offline in ink, a
-/// permission to renew in tangerine, a bank that will be tried again in white.
+/// permission to renew in tangerine, a bank that will be tried again in white. Above them, while
+/// a pull to refresh waits for the banks, a white row with a spinner.
 struct SyncNoticesView: View {
     let notices: [SyncNotice]
+    var isRefreshing = false
     /// Opens Banche, where a permission is renewed.
     let showBanks: () -> Void
 
     var body: some View {
-        ForEach(notices, id: \.self) { notice in
-            banner(notice)
+        Group {
+            if isRefreshing { refreshing }
+            ForEach(notices, id: \.self) { notice in
+                banner(notice)
+            }
         }
+        .animation(.snappy, value: isRefreshing)
+    }
+
+    /// "Aggiorno le banche…": the system's spinner hides under the status bar on the tabs.
+    private var refreshing: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small).tint(Palette.accent)
+            Text("Aggiorno le banche…")
+                .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Palette.ink)
+        .padding(.vertical, Spacing.medium)
+        .padding(.horizontal, 14)
+        .background(Palette.surface, in: .rect(cornerRadius: Radius.small))
+        .transition(.opacity.combined(with: .move(edge: .top)))
+        .accessibilityElement(children: .combine)
     }
 
     private func banner(_ notice: SyncNotice) -> Banner {
@@ -34,16 +56,18 @@ struct SyncNoticesView: View {
         }
     }
 
-    /// The toast after a pull to refresh where banks refused for now: "Niente di nuovo da Revolut:
-    /// aggiornata da poco." One reason when they share it, none when they don't (too long).
-    static func toast(for banks: [BlockedBank]) -> String? {
-        guard !banks.isEmpty else { return nil }
-        let names = list(banks.map(\.institution))
-        let reasons = Set(banks.map(\.reason))
-        guard reasons.count == 1, let reason = reasons.first else {
-            return "Niente di nuovo per ora da \(names)."
+    /// The toast when a pull to refresh ends: "3 movimenti nuovi", "Tutto aggiornato", or why
+    /// nothing came ("Niente di nuovo: Revolut è stata aggiornata un attimo fa.").
+    static func toast(for outcome: RefreshOutcome) -> String? {
+        switch outcome {
+        case .newMovements(1): "1 movimento nuovo"
+        case .newMovements(let count): "\(count) movimenti nuovi"
+        case .upToDate: "Tutto aggiornato, niente di nuovo"
+        case .blocked(let banks) where banks.count == 1:
+            "Niente di nuovo: \(banks[0].institution) \(banks[0].reason)."
+        case .blocked(let banks): "Niente di nuovo per ora da \(list(banks.map(\.institution)))."
+        case .silent: nil
         }
-        return "Niente di nuovo da \(names): \(reason)."
     }
 
     /// "Fineco", "Fineco e Revolut", "Fineco, Revolut e Intesa".
