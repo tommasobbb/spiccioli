@@ -69,6 +69,8 @@ extension Mutation.Target {
         case .movement(let id), .category(let id), .person(let id), .event(let id),
             .rule(let id), .account(let id), .balance(let id), .suggestion(let id):
             id
+        case .preferences:  // one row: the outbox's fixed target
+            UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         }
     }
 }
@@ -689,6 +691,13 @@ enum OutboxSamples {
                                 containing: try! CalendarDay(year: 2026, month: 3, day: 1)),
                             months: 12))
                 ])),
+        stored(
+            "set tracking start", "set_tracking_start", "preferences",
+            #"{"trackingStart":"2026-12-01"}"#,
+            .setTrackingStart(id: id(40), day: try! CalendarDay(year: 2026, month: 12, day: 1))),
+        stored(
+            "set tracking start, every movement", "set_tracking_start", "preferences", "{}",
+            .setTrackingStart(id: id(41), day: nil)),
     ]
 
     private static func stored(

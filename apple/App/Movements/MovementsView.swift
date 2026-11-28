@@ -30,10 +30,12 @@ struct MovementsView: View {
                     if let message = model.message {
                         Banner(problem: message)
                     }
-                    if model.hasLoaded && model.blocks.isEmpty && model.message == nil {
+                    if model.hasLoaded && model.shown.isEmpty && model.message == nil {
                         EmptyState(
                             title: "Nessun movimento",
-                            text: "Collega una banca da Tu → Banche, o segna una spesa con +.")
+                            text: model.blocks.isEmpty
+                                ? "Collega una banca da Tu → Banche, o segna una spesa con +."
+                                : "Ancora nessun movimento da quando tieni traccia.")
                     } else if days.isEmpty && model.hasLoaded {
                         Text("Nessun movimento trovato.")
                             .typeStyle(.body)
@@ -44,6 +46,12 @@ struct MovementsView: View {
                     ForEach(days) { day in
                         dayHeader(day)
                         dayCard(day)
+                    }
+                    if let hidden = model.hiddenNote {
+                        Text(hidden)
+                            .typeStyle(.caption)
+                            .foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity)
                     }
                     if model.pendingEdits > 0 {
                         Text(

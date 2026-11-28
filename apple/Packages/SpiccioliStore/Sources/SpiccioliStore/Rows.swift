@@ -415,6 +415,24 @@ extension Person {
     }
 }
 
+extension Preferences {
+    init(row: Row) throws {
+        self.init(id: try row.value("id"), trackingStart: try row.optionalDay("tracking_start"))
+    }
+
+    /// One row at most: the server's replaces whatever was there.
+    func save(_ db: Database) throws {
+        try db.execute(sql: "DELETE FROM preferences")
+        try db.execute(
+            sql: "INSERT INTO preferences (id, tracking_start) VALUES (?, ?)",
+            arguments: [id, trackingStart?.iso])
+    }
+
+    static func fetchOne(_ db: Database) throws -> Preferences? {
+        try Row.fetchOne(db, sql: "SELECT * FROM preferences").map(Preferences.init(row:))
+    }
+}
+
 extension Event {
     init(row: Row) throws {
         self.init(

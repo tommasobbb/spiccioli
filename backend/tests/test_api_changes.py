@@ -488,6 +488,27 @@ def test_a_person_goes_up_and_comes_back(client: TestClient) -> None:
     assert (person["id"], person["name"], person["deleted_at"]) == (person_id, "Marco", None)
 
 
+def test_a_tracking_start_goes_up_and_comes_back(client: TestClient) -> None:
+    assert client.get("/v1/changes").json()["preferences"] is None
+    mutation = {"type": "set_tracking_start", "id": str(uuid7()), "tracking_start": "2026-12-01"}
+
+    pushed = client.post("/v1/changes", json={"mutations": [mutation]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    assert client.get("/v1/changes").json()["preferences"]["tracking_start"] == "2026-12-01"
+
+
+def test_a_left_out_tracking_start_means_all_of_them(client: TestClient) -> None:
+    mutations = [
+        {"type": "set_tracking_start", "id": str(uuid7()), "tracking_start": "2026-12-01"},
+        {"type": "set_tracking_start", "id": str(uuid7())},
+    ]
+
+    client.post("/v1/changes", json={"mutations": mutations})
+
+    assert client.get("/v1/changes").json()["preferences"]["tracking_start"] is None
+
+
 def test_an_event_goes_up_and_comes_back_on_its_expense(client: TestClient) -> None:
     [cash] = client.get("/v1/changes").json()["accounts"]
     event_id = str(uuid7())

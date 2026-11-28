@@ -115,7 +115,7 @@ struct AccountDetailView: View {
     /// The latest movements, each opening its detail, and "Tutti in Movimenti" for the rest.
     @ViewBuilder private func recent(_ account: Account) -> some View {
         let recent = MovementList.recent(
-            of: movements.blocks, account: account.id, limit: Self.recentShown)
+            of: movements.shown, account: account.id, limit: Self.recentShown)
         Text("Ultimi movimenti").typeStyle(.section).padding(.top, Spacing.small)
         VStack(spacing: 0) {
             if recent.blocks.isEmpty {

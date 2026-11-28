@@ -395,6 +395,24 @@ class Rule(SyncedMixin, Base):
     sure: Mapped[bool] = mapped_column(Boolean)  # a sure rule also marks the movement as seen
 
 
+class Preferences(SyncedMixin, Base):
+    """My settings that every device follows, one row per user, made by the server the first
+    time a device sets one. Each field changes through its own mutation (last writer wins), so
+    a device that sets one never overwrites another.
+
+    `tracking_start`: the first payment day the app shows (None = all of them). Meaning, not a
+    fact: the server only keeps it to sync it; older movements stay here and on the devices.
+    """
+
+    __tablename__ = "preferences"
+    __table_args__ = (
+        Index("ix_preferences_user_id_version", "user_id", "version"),
+        UniqueConstraint("user_id", name="uq_preferences_user"),
+    )
+
+    tracking_start: Mapped[dt.date | None] = mapped_column(Date)
+
+
 class DismissedSuggestion(SyncedMixin, Base):
     """A suggestion I said no to (rule 7): kept so it never comes back, on any device.
 

@@ -24,6 +24,7 @@ from spiccioli.api.schemas import (
     PushOut,
     SetReviewIn,
     SetTitleIn,
+    SetTrackingStartIn,
     SplitIn,
     SyncedAccount,
     SyncedAccrual,
@@ -38,6 +39,7 @@ from spiccioli.api.schemas import (
     SyncedMerge,
     SyncedMovement,
     SyncedPerson,
+    SyncedPreferences,
     SyncedRule,
     SyncedSplit,
     UnlinkTransferIn,
@@ -61,6 +63,7 @@ from spiccioli.db.models import (
     Event,
     Movement,
     Person,
+    Preferences,
     RefundAllocation,
     Rule,
     Split,
@@ -80,6 +83,7 @@ from spiccioli.services.mutations import (
     ReplaceSplits,
     SetReview,
     SetTitle,
+    SetTrackingStart,
     SplitDraft,
     UnlinkTransfer,
     UnmergeMovements,
@@ -117,6 +121,7 @@ def get_changes(
         events=[_event(e) for e in changes.events],
         rules=[_rule(r) for r in changes.rules],
         dismissed_suggestions=[_dismissed(d) for d in changes.dismissed_suggestions],
+        preferences=_preferences(changes.preferences) if changes.preferences else None,
         movements=[
             _movement(
                 m,
@@ -223,6 +228,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return LinkTransfer(m.id, m.a, m.b)
         case UnlinkTransferIn():
             return UnlinkTransfer(m.id, m.a, m.b)
+        case SetTrackingStartIn():
+            return SetTrackingStart(m.id, m.tracking_start)
         case _:
             return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
 
@@ -361,6 +368,10 @@ def _balance(b: BalanceSnapshot) -> SyncedBalance:
 
 def _person(p: Person) -> SyncedPerson:
     return SyncedPerson(id=p.id, name=p.name, version=p.version, deleted_at=p.deleted_at)
+
+
+def _preferences(p: Preferences) -> SyncedPreferences:
+    return SyncedPreferences(id=p.id, tracking_start=p.tracking_start, version=p.version)
 
 
 def _event(e: Event) -> SyncedEvent:

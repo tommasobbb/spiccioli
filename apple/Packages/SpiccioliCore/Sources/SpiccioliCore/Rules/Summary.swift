@@ -24,36 +24,39 @@ import Foundation
 
 public enum Summary {
     /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
-    /// `untrackedCash`: the ids of the cash accounts I don't follow.
+    /// `untrackedCash`: the ids of the cash accounts I don't follow. `window`: only the
+    /// movements paid from its start count; a refund still pays back an expense before it.
     public static func spending(
         of blocks: [MovementBlock], in month: CalendarMonth, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID> = []
+        baseCurrency: String, untrackedCash: Set<UUID> = [], window: TrackingWindow = .always
     ) -> SpendingSummary {
         spending(
             of: blocks, in: Period(month: month), categories: categories,
-            baseCurrency: baseCurrency, untrackedCash: untrackedCash)
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash, window: window)
     }
 
     /// The same for any run of payment days, such as a week (`CalendarWeek.days`): every split
     /// counts whole on its payment day, one that counts on several months too.
     public static func spending(
         of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
-        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
+        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = [],
+        window: TrackingWindow = .always
     ) -> SpendingSummary {
         spending(
             of: blocks, in: Period(days: days), categories: categories,
-            baseCurrency: baseCurrency, untrackedCash: untrackedCash)
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash, window: window)
     }
 
     private static func spending(
         of blocks: [MovementBlock], in period: Period, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID>
+        baseCurrency: String, untrackedCash: Set<UUID>, window: TrackingWindow
     ) -> SpendingSummary {
         var cash: Decimal = 0
         var unclassified: Decimal = 0
         var unclassifiedMovements = 0
-        let advances = Advances(blocks)  // a refund of a counted expense may be in another month
-        let blocks = live(blocks)
+        // A refund of a counted expense may be in another month, or before the window.
+        let advances = Advances(blocks)
+        let blocks = window.shown(live(blocks))
         let tally = Tally(of: blocks, advances: advances, categories: categories, period: period) {
             block, split in
             !(split.kind == .expense && untrackedCash.contains(block.movement.accountID))
@@ -96,10 +99,11 @@ public enum Summary {
     /// don't follow are not in any line. Newest first.
     public static func lines(
         of blocks: [MovementBlock], in month: CalendarMonth, categoryID: UUID?,
-        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = []
+        categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = [],
+        window: TrackingWindow = .always
     ) -> [SummaryLine] {
         let tally = Tally(
-            of: live(blocks), advances: Advances(blocks), categories: categories,
+            of: window.shown(live(blocks)), advances: Advances(blocks), categories: categories,
             period: Period(month: month)
         ) { block, split in
             (split.categoryID == categoryID
@@ -113,9 +117,10 @@ public enum Summary {
     /// deposits back, negative), newest first.
     public static func cashLines(
         of blocks: [MovementBlock], in month: CalendarMonth, untrackedCash: Set<UUID>,
-        baseCurrency: String
+        baseCurrency: String, window: TrackingWindow = .always
     ) -> [SummaryLine] {
-        let lines = counted(blocks, during: month.days).compactMap { block -> SummaryLine? in
+        let paid = counted(window.shown(blocks), during: month.days)
+        let lines = paid.compactMap { block -> SummaryLine? in
             let withdrawals = block.splits.filter { isWithdrawal($0, into: untrackedCash) }
             guard !withdrawals.isEmpty else { return nil }
             let withdrawn = -withdrawals.map {

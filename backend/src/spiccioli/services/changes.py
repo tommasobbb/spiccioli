@@ -38,6 +38,7 @@ from spiccioli.db.models import (
     Event,
     Movement,
     Person,
+    Preferences,
     RefundAllocation,
     Rule,
     Split,
@@ -54,6 +55,7 @@ _PAGED: tuple[type[SyncedMixin], ...] = (
     Event,
     Rule,
     DismissedSuggestion,
+    Preferences,
     Movement,
 )
 
@@ -82,6 +84,7 @@ class ChangeSet:
     events: list[Event] = field(default_factory=list)
     rules: list[Rule] = field(default_factory=list)
     dismissed_suggestions: list[DismissedSuggestion] = field(default_factory=list)
+    preferences: Preferences | None = None  # one row per user: only when it changed
     movements: list[Movement] = field(default_factory=list)
     splits: dict[UUID, list[Split]] = field(default_factory=dict)  # live splits per movement
     # Live allocations per refund split: they travel inside it.
@@ -122,6 +125,7 @@ def pull_changes(session: Session, user: User, *, since: int, limit: int) -> Cha
         events=changed(Event),
         rules=changed(Rule),
         dismissed_suggestions=changed(DismissedSuggestion),
+        preferences=next(iter(changed(Preferences)), None),
         movements=movements,
         splits=splits,
         allocations=_live_allocations(session, split_ids),

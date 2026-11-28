@@ -135,7 +135,7 @@ struct QuickAddView: View {
     /// The last categories I typed, the chosen one too if it came from "Altro…", then "Altro…".
     private var categoryChips: some View {
         let recent = RecentCategories.suggested(
-            categoryKind, blocks: movements.blocks, tree: categories.tree)
+            categoryKind, blocks: movements.shown, tree: categories.tree)
         let chosen = categories.category(id: draft.categoryID)
         // A chip I tap stays where it is; one picked from "Altro…" comes first.
         let shown =

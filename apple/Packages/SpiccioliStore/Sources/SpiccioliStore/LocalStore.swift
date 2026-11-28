@@ -161,6 +161,33 @@ public final class LocalStore: Sendable {
         ValueObservation.tracking(Self.visibleSuggestions).values(in: writer)
     }
 
+    /// The first payment day the app shows ("Traccio da…"), with this device's pending edit on
+    /// top; `.always` until one is set.
+    public func trackingWindow() throws -> TrackingWindow {
+        try writer.read(Self.visibleTrackingWindow)
+    }
+
+    /// The tracking window now, then again after every change. For SwiftUI.
+    public func trackingWindowUpdates() -> some AsyncSequence<TrackingWindow, any Error> {
+        ValueObservation.tracking(Self.visibleTrackingWindow).removeDuplicates().values(in: writer)
+    }
+
+    /// The first payment day to show (nil = every movement), saved now and sent at the next
+    /// sync to every device. Nothing is deleted: the movements before it are only hidden.
+    public func setTrackingStart(_ day: CalendarDay?) throws {
+        try writer.write { db in
+            try Outbox.enqueue(.setTrackingStart(id: UUID.v7(), day: day), db)
+        }
+    }
+
+    static func visibleTrackingWindow(_ db: Database) throws -> TrackingWindow {
+        var window = try Preferences.fetchOne(db)?.trackingWindow ?? .always
+        for case .setTrackingStart(_, let day) in try Outbox.all(db) {
+            window = TrackingWindow(start: day)
+        }
+        return window
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
@@ -208,10 +235,13 @@ public final class LocalStore: Sendable {
         return dismissed
     }
 
+    /// Shown when at least one of its movements is tracked: a December refund of a November
+    /// dinner is still asked, a pair all before the start is not.
     static func visibleSuggestions(_ db: Database) throws -> [Suggestion] {
-        Suggestions.suggestions(
-            for: try visibleBlocks(db), dismissed: try visibleDismissals(db),
-            accounts: try visibleAccounts(db))
+        let blocks = try visibleBlocks(db)
+        let suggestions = Suggestions.suggestions(
+            for: blocks, dismissed: try visibleDismissals(db), accounts: try visibleAccounts(db))
+        return try visibleTrackingWindow(db).shown(suggestions, in: blocks)
     }
 
     static func visibleAccounts(_ db: Database) throws -> [Account] {
@@ -677,8 +707,8 @@ public final class LocalStore: Sendable {
             return []
         }
         return EventSuggestions.candidates(
-            for: event, in: try visibleBlocks(db), dismissed: try visibleDismissals(db),
-            today: today)
+            for: event, in: try visibleTrackingWindow(db).shown(visibleBlocks(db)),
+            dismissed: try visibleDismissals(db), today: today)
     }
 
     /// Yes to an event suggestion: the event goes on the movement's free expense splits, saved
@@ -718,7 +748,8 @@ public final class LocalStore: Sendable {
         baseCurrency: String, today: CalendarDay, _ db: Database
     ) throws -> [TripProposal] {
         TripSuggestions.candidates(
-            in: try visibleBlocks(db), events: try visibleEvents(db), baseCurrency: baseCurrency,
+            in: try visibleTrackingWindow(db).shown(visibleBlocks(db)),
+            events: try visibleEvents(db), baseCurrency: baseCurrency,
             dismissed: try visibleDismissals(db), today: today)
     }
 
@@ -869,6 +900,9 @@ public final class LocalStore: Sendable {
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("dismissed_suggestions", row.value.id, db)
             }
+            if let row = page.preferences {  // one row, never deleted
+                try row.value.save(db)
+            }
             for row in page.movements {  // a deleted movement takes its splits with it
                 try row.deletedAt == nil
                     ? row.value.save(db) : delete("movements", row.value.id, db)
@@ -913,6 +947,11 @@ public final class LocalStore: Sendable {
                     continue
                 case .dismissSuggestion(_, let no):
                     try no.save(db)
+                    continue
+                case .setTrackingStart(_, let day):
+                    // The server's row (and its id) comes with the next pull and replaces this.
+                    let id = try Preferences.fetchOne(db)?.id ?? UUID.v7()
+                    try Preferences(id: id, trackingStart: day).save(db)
                     continue
                 case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                     for id in [a, b] {

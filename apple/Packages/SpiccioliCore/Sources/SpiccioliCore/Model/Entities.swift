@@ -315,6 +315,21 @@ public struct Person: Identifiable, Hashable, Sendable {
     }
 }
 
+/// My settings that every device follows (preferenze): one row, made by the server the first
+/// time a device sets one. Each field changes on its own (`Mutation.setTrackingStart`).
+public struct Preferences: Hashable, Sendable {
+    public let id: UUID
+    /// The first payment day the app shows ("Traccio da…"); nil = every movement.
+    public var trackingStart: CalendarDay?
+
+    public init(id: UUID, trackingStart: CalendarDay?) {
+        self.id = id
+        self.trackingStart = trackingStart
+    }
+
+    public var trackingWindow: TrackingWindow { TrackingWindow(start: trackingStart) }
+}
+
 /// A trip or a project (Amsterdam, the new kitchen) that expenses and refunds belong to. Its
 /// total counts my share (`Events`). The dates are optional and only shown: the total counts
 /// every split in the event, whatever its day. Archived, never deleted: splits keep it.
