@@ -48,7 +48,7 @@ struct RulesView: View {
             }
         }
         .designList()
-        .screenTitle("Regole")
+        .screenTitle("Regole", sparkle: true)
         .toolbar {
             #if os(iOS)
                 if !model.rules.isEmpty { EditButton() }

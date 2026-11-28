@@ -39,6 +39,10 @@ struct EmptyState<Action: View>: View {
     var body: some View {
         VStack(spacing: Spacing.medium) {
             Spicciolo(mood: mood, size: 80)
+                .overlay(alignment: .topTrailing) { Doodle.sparkle(size: 18).offset(x: 18, y: -2) }
+                .overlay(alignment: .bottomLeading) {
+                    Doodle.sparkle(size: 13, fill: Palette.attention).offset(x: -16, y: -8)
+                }
             Text(title).typeStyle(.cardTitle).foregroundStyle(Palette.ink)
             Text(text).typeStyle(.caption).multilineTextAlignment(.center)
             action().padding(.top, Spacing.small)

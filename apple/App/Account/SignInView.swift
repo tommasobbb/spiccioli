@@ -137,7 +137,11 @@ private struct CodeStep: View {
     /// The code in a monospaced field, with the system paste button beside it.
     private var field: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Codice di accesso").typeStyle(.label)
+            HStack(alignment: .bottom, spacing: Spacing.small) {
+                Text("Codice di accesso").typeStyle(.label)
+                // Turned to point down at the field.
+                Doodle.arrow(size: 34).rotationEffect(.degrees(40)).offset(y: 6)
+            }
             HStack(spacing: Spacing.small) {
                 TextField("spc_…", text: $code)
                     .font(.system(size: 15, design: .monospaced))
