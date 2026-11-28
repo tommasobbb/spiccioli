@@ -357,8 +357,18 @@
                     Doodle.confetti(width: 160)
                 }
                 .card()
+                HStack(spacing: Spacing.medium) {
+                    Doodle.coin()
+                    Doodle.squiggle()
+                    Spacer()
+                    Doodle.arrow()
+                }
+                .card()
                 Doodle.ring(width: 200).frame(maxWidth: .infinity).card()
                 StepsBar(number: 3, total: 5).card()
+                LaunchSplash(animatesIn: false)
+                    .frame(height: 380)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
             }
         }
 

@@ -98,6 +98,7 @@ struct QuickAddView: View {
     private var amount: some View {
         VStack(spacing: Spacing.small) {
             TypingAmount(input: input, currency: account?.currency ?? accounts.baseCurrency)
+            Doodle.squiggle(width: 56)
             HStack(spacing: 6) {
                 Button {
                     pickingDay = true

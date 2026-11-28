@@ -123,6 +123,10 @@ struct InboxView: View {
     private var empty: some View {
         VStack(spacing: Spacing.medium) {
             Spicciolo(mood: .sleepy, size: 130)
+                .overlay(alignment: .topTrailing) { Doodle.sparkle(size: 24).offset(x: 26, y: -4) }
+                .overlay(alignment: .bottomLeading) {
+                    Doodle.sparkle(size: 18, fill: Palette.attention).offset(x: -22, y: -10)
+                }
             Text("Tutto a posto.").typeStyle(.section)
             Text("Nessun movimento da guardare.")
                 .typeStyle(.body)

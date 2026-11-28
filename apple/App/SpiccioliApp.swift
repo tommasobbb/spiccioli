@@ -102,6 +102,7 @@ struct SpiccioliApp: App {
             }
             .toastOverlay(toasts)
             .environment(toasts)
+            .launchSplash()
         }
     }
 

@@ -58,7 +58,7 @@ struct CategoriesView: View {
             archivedSection
         }
         .designList()
-        .screenTitle("Categorie")
+        .screenTitle("Categorie", sparkle: true)
         .navigationDestination(for: CategoryRoute.self) { route in
             CategoryDetailView(model: model, id: route.categoryID)
         }
