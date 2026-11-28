@@ -66,6 +66,7 @@ from spiccioli.services.mutations import (
     ReplaceSplits,
     SetReview,
     SetTitle,
+    SetTrackingStart,
     SplitDraft,
     UnlinkTransfer,
     UnmergeMovements,
@@ -78,6 +79,7 @@ from spiccioli.services.mutations import (
     UpsertRule,
 )
 from spiccioli.services.people import live_person_ids, upsert_person
+from spiccioli.services.preferences import set_tracking_start
 from spiccioli.services.rates import rates_for
 from spiccioli.services.rules import delete_rule, upsert_rule
 from spiccioli.services.suggestions import dismiss_suggestion, link_transfer, unlink_transfer
@@ -130,6 +132,8 @@ class _Batch:
                 return link_transfer(self.session, self.user, mutation, now=self.now)
             case UnlinkTransfer():
                 return unlink_transfer(self.session, self.user, mutation, now=self.now)
+            case SetTrackingStart():
+                return set_tracking_start(self.session, self.user, mutation)
         movement = self._live_movement(mutation.movement_id)
         if movement is None:
             return MutationResult(mutation.id, Outcome.REJECTED, Rejection.NOT_FOUND)

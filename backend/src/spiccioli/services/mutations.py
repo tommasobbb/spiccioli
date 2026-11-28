@@ -251,6 +251,15 @@ class UnlinkTransfer:
     b: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class SetTrackingStart:
+    """The first payment day the app shows, on every device (None = all of them).
+    Last writer wins; the server makes my preferences row the first time."""
+
+    id: UUID
+    tracking_start: dt.date | None
+
+
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | AddBalanceSnapshot
@@ -271,6 +280,7 @@ type Mutation = (
     | AccountMutation
     | ManualMutation
     | SuggestionMutation
+    | SetTrackingStart
 )
 
 
