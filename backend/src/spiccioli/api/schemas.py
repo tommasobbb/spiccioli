@@ -408,7 +408,7 @@ class UpsertPersonIn(BaseModel):
 
 
 class UpsertEventIn(BaseModel):
-    """The whole event, new or changed. Last writer wins. Archived, never deleted."""
+    """The whole event, new or changed. Last writer wins. Archived ones stay on their splits."""
 
     type: Literal["upsert_event"]
     id: UUID
@@ -451,6 +451,14 @@ class UpsertRuleIn(BaseModel):
     category_id: UUID | None = None
     transfer_account_id: UUID | None = None  # only for a transfer rule
     sure: bool
+
+
+class DeleteEventIn(BaseModel):
+    """The event goes away; the splits that had it are left without one."""
+
+    type: Literal["delete_event"]
+    id: UUID
+    event_id: UUID
 
 
 class DeleteRuleIn(BaseModel):
@@ -598,6 +606,7 @@ MutationIn = Annotated[
     | UpsertCategoryIn
     | UpsertPersonIn
     | UpsertEventIn
+    | DeleteEventIn
     | UpsertRuleIn
     | DeleteRuleIn
     | UpsertAccountIn

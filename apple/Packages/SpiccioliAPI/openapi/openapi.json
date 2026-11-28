@@ -1021,6 +1021,33 @@
         ],
         "title": "DebtorIn"
       },
+      "DeleteEventIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "delete_event",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "event_id"
+        ],
+        "title": "DeleteEventIn",
+        "description": "The event goes away; the splits that had it are left without one."
+      },
       "DeleteMovementIn": {
         "properties": {
           "type": {
@@ -1379,6 +1406,9 @@
                   "$ref": "#/components/schemas/UpsertEventIn"
                 },
                 {
+                  "$ref": "#/components/schemas/DeleteEventIn"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertRuleIn"
                 },
                 {
@@ -1422,6 +1452,7 @@
                 "propertyName": "type",
                 "mapping": {
                   "add_balance_snapshot": "#/components/schemas/AddBalanceSnapshotIn",
+                  "delete_event": "#/components/schemas/DeleteEventIn",
                   "delete_movement": "#/components/schemas/DeleteMovementIn",
                   "delete_rule": "#/components/schemas/DeleteRuleIn",
                   "dismiss_suggestion": "#/components/schemas/DismissSuggestionIn",
@@ -2842,7 +2873,7 @@
           "archived"
         ],
         "title": "UpsertEventIn",
-        "description": "The whole event, new or changed. Last writer wins. Archived, never deleted."
+        "description": "The whole event, new or changed. Last writer wins. Archived ones stay on their splits."
       },
       "UpsertGeneratedMovementIn": {
         "properties": {

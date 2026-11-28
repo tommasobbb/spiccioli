@@ -233,8 +233,8 @@ class Person(SyncedMixin, Base):
 
 class Event(SyncedMixin, Base):
     """A trip or a project (Amsterdam, the new kitchen) that pieces of spending belong to.
-    The device creates it; the dates are optional and only shown. Archived, never deleted:
-    splits keep it, and the server never rewrites a split to take it off."""
+    The device creates it; the dates are optional and only shown. An archived event stays on
+    the splits that have it; deleting one takes it off them all (`delete_event`)."""
 
     __tablename__ = "events"
     __table_args__ = (

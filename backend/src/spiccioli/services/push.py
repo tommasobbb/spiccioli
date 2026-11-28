@@ -49,10 +49,16 @@ from spiccioli.domain.movement import (
 from spiccioli.domain.rates import CENT, MissingRateError, to_base
 from spiccioli.services.accounts import add_balance_snapshot, upsert_account
 from spiccioli.services.changes import splits_versions
-from spiccioli.services.events import live_event_ids, upsert_event
+from spiccioli.services.events import (
+    delete_event,
+    live_event_ids,
+    movements_with_event,
+    upsert_event,
+)
 from spiccioli.services.merge import merge_movements, unmerge_facts, unmerged_amount
 from spiccioli.services.mutations import (
     AddBalanceSnapshot,
+    DeleteEvent,
     DeleteMovement,
     DeleteRule,
     DismissSuggestion,
@@ -110,6 +116,8 @@ class _Batch:
                 return upsert_person(self.session, self.user, mutation)
             case UpsertEvent():
                 return upsert_event(self.session, self.user, mutation, now=self.now)
+            case DeleteEvent():
+                return self._delete_event(mutation)
             case UpsertRule():
                 return upsert_rule(self.session, self.user, mutation, now=self.now)
             case DeleteRule():
@@ -527,6 +535,14 @@ class _Batch:
         )
         self.session.add(movement)
         return movement
+
+    def _delete_event(self, mutation: DeleteEvent) -> MutationResult:
+        # The device takes the event off its own copy of these blocks at once: an edit it makes
+        # next, later in this batch, is built on top of this delete, not a conflict.
+        affected = movements_with_event(self.session, self.user, mutation.event_id)
+        for movement_id, version in splits_versions(self.session, affected).items():
+            self.base_versions.setdefault(movement_id, version)
+        return delete_event(self.session, self.user, mutation, now=self.now)
 
     def _delete_movement(self, movement: Movement, mutation: DeleteMovement) -> MutationResult:
         typed = movement.origin is Origin.MANUAL and movement.source_record_id is None

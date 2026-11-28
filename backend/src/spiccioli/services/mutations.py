@@ -72,7 +72,7 @@ class UpsertPerson:
 @dataclass(frozen=True, slots=True)
 class UpsertEvent:
     """The whole event, new (id created on the device) or changed. Last writer wins.
-    Archived, never deleted: the splits that have it keep it."""
+    An archived event stays on the splits that have it; a deleted one leaves them."""
 
     id: UUID
     event_id: UUID
@@ -80,6 +80,14 @@ class UpsertEvent:
     start_date: dt.date | None
     end_date: dt.date | None
     archived: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DeleteEvent:
+    """The event goes away and every split that had it is left without one."""
+
+    id: UUID
+    event_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,6 +284,7 @@ type Mutation = (
     | UpsertCategory
     | UpsertPerson
     | UpsertEvent
+    | DeleteEvent
     | RuleMutation
     | AccountMutation
     | ManualMutation
