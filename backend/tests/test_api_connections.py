@@ -1,10 +1,13 @@
 """The connection flow through HTTP, with the fake provider."""
 
+import logging
 from urllib.parse import parse_qs, urlparse
 
+import pytest
 from fastapi.testclient import TestClient
 
 from spiccioli.api.deps import get_now
+from spiccioli.providers.base import ProviderError
 from spiccioli.providers.fake import FAKE_ACCOUNT, FakeProvider, sample_row
 from tests.conftest import NOW
 
@@ -115,3 +118,22 @@ def test_reauthorize_returns_a_new_url(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "state=" in response.json()["authorization_url"]
+
+
+def test_bank_failure_is_logged_with_its_code(
+    client: TestClient,
+    provider: FakeProvider,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def refuse(**_: object) -> str:
+        raise ProviderError("Enable Banking returned 422 REDIRECT_URI_NOT_ALLOWED")
+
+    monkeypatch.setattr(provider, "start_authorization", refuse)
+
+    with caplog.at_level(logging.WARNING, logger="spiccioli.api.errors"):
+        response = client.post("/v1/connections", json={"institution": "Fake Bank"})
+
+    assert response.status_code == 502
+    assert response.json()["error"] == "bank_unavailable"
+    assert "REDIRECT_URI_NOT_ALLOWED" in caplog.text
