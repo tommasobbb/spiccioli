@@ -77,11 +77,11 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           sign-in screen on a 401. Tabs and syncs run only when signed in.
                           App/Imports: Satispay .xlsx from "Apri in…" (onOpenURL, document type in
                           App/Info.plist) or the file picker in Tu → PendingUploads → server.
-                          Tabs: Home · Inbox · [+] · Movimenti · Tu (AppTab). The + opens Spesa
-                          rapida (QuickAddView, "Più dettagli" → TypedMovementView); "Conta"
-                          opens CountCashView; both type on the Keypad component. On the iPhone the
-                          system tab bar is hidden under FloatingTabBar (each tab's root gets
-                          `.floatingTabBarInset()`); the Mac keeps the system tabs and ⌘N.
+                          Tabs: Home · Inbox · Movimenti · Tu (AppTab), the system TabView (glass
+                          bar on the iPhone, shrinks on scroll; badge tinted via UITabBarAppearance).
+                          Movimenti's + opens Spesa rapida on the iPhone (QuickAddView, kept at the
+                          app root, "Più dettagli" → TypedMovementView), the full form on the Mac
+                          (also ⌘N); "Conta" opens CountCashView; both type on the Keypad component.
                           Tu (App/You) pushes Conti, Banche, Categorie, Regole, Eventi: values in
                           one stack are typed (AccountRoute, CategoryRoute, EventRoute), UUID =
                           a movement.

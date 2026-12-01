@@ -9,7 +9,6 @@
         @State private var toggleOff = false
         @State private var direction = "Uscita"
         @State private var filter = "Tutti"
-        @State private var tab = AppTab.home
         @State private var typed = AmountInput(Decimal(string: "12.5")!)
         @Environment(ToastCenter.self) private var toasts
 
@@ -28,7 +27,6 @@
                     movements
                     badges
                     accounts
-                    tabBar
                     mascot
                 }
                 .padding(.horizontal, Spacing.screen)
@@ -129,12 +127,6 @@
                         Button("Mese dopo", systemImage: "chevron.right") {}.buttonStyle(.icon)
                             .disabled(true)
                     }
-                    HStack {
-                        Text("Il + ha l'accento pop").typeStyle(.caption)
-                        Spacer()
-                        PlusButton {}
-                    }
-                    .padding(.trailing, 4)
                 }
             }
         }
@@ -327,14 +319,6 @@
                 // The Text's own colour wins over the one typeStyle puts around it.
                 Text("Esci da questo iPhone").foregroundStyle(Palette.destructive)
                     .typeStyle(.strong)
-            }
-        }
-
-        private var tabBar: some View {
-            section("Barra delle schede") {
-                FloatingTabBar(selection: $tab, inboxCount: 3) {}
-                    .padding(.top, 18)  // the + rises above the pill
-                Text("Solo iPhone: il Mac usa le schede di sistema.").typeStyle(.caption)
             }
         }
 

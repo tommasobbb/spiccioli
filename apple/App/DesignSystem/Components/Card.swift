@@ -21,7 +21,7 @@ extension View {
     }
 
     /// The neo-brutal accent on any shape: a 2 pt ink border and an ink copy of the shape 4 pt
-    /// down and right. Reserved for the + button and the "Chiudi la settimana" card.
+    /// down and right. Reserved for the "Chiudi la settimana" card.
     func pop<S: InsettableShape>(_ shape: S) -> some View {
         overlay(shape.strokeBorder(Palette.ink, lineWidth: 2))
             .background(shape.fill(Palette.ink).offset(x: 4, y: 4))
