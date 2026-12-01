@@ -14,6 +14,8 @@ struct MovementsView: View {
     @Binding var account: UUID?
     /// "Rinnova" on an expired bank permission opens Banche.
     let showBanks: () -> Void
+    /// Opens Spesa rapida, kept by the app: its "Più dettagli" opens the full form after it.
+    let quickAdd: () -> Void
     @State private var typing: TypedDraft?
     @State private var search = ""
 
@@ -109,7 +111,7 @@ struct MovementsView: View {
         HStack {
             Text("Movimenti").typeStyle(.title)
             Spacer()
-            Button("Nuovo movimento", systemImage: "plus", action: newMovement)
+            Button("Nuovo movimento", systemImage: "plus", action: add)
                 .buttonStyle(.icon)
         }
         .padding(.top, Spacing.tight)
@@ -178,6 +180,15 @@ struct MovementsView: View {
         if day == today { return "Oggi · \(date)" }
         if day == today.adding(days: -1) { return "Ieri · \(date)" }
         return date
+    }
+
+    /// The +: Spesa rapida on the iPhone, the full form on the Mac (as ⌘N).
+    private func add() {
+        #if os(iOS)
+            quickAdd()
+        #else
+            newMovement()
+        #endif
     }
 
     private func newMovement() {

@@ -138,24 +138,6 @@ extension ButtonStyle where Self == PositiveButtonStyle {
     }
 }
 
-/// The + in the middle of the tab bar: a cobalt circle with the neo-brutal accent.
-struct PlusButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "plus")
-                .font(.system(size: 26, weight: .bold))
-                .foregroundStyle(Palette.onAccent)
-                .frame(width: 60, height: 60)
-                .background(Palette.accent, in: .circle)
-                .pop(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Aggiungi spesa")
-    }
-}
-
 extension View {
     fileprivate func capsuleButton(size: ButtonSize, fullWidth: Bool) -> some View {
         font(size.font)

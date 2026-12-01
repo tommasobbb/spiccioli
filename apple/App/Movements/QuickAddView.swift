@@ -1,7 +1,7 @@
 import SpiccioliCore
 import SwiftUI
 
-/// "Spesa rapida", the + of the tab bar: a cash expense in three taps. The keypad is open at
+/// "Spesa rapida", the + of Movimenti: a cash expense in three taps. The keypad is open at
 /// once: type the amount, tap a recent category, save. The account starts on Contanti, the one
 /// that never arrives on its own. "Più dettagli" hands what I typed to the full form.
 struct QuickAddView: View {

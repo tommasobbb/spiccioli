@@ -20,15 +20,12 @@ struct SpiccioliApp: App {
     @State private var weekReview: WeekReviewModel
     @State private var banks: BanksModel
     @State private var tab = AppTab.home
-    /// The new movement the + is typing.
+    /// The full form Spesa rapida opened with "Più dettagli".
     @State private var typing: TypedDraft?
-    /// Spesa rapida, the + of the iPhone's tab bar.
+    /// Spesa rapida, the + of Movimenti on the iPhone.
     @State private var quickAdding = false
     /// What Spesa rapida hands to the full form ("Più dettagli").
     @State private var moreDetails: TypedDraft?
-    /// The bottom safe area of the tabs (the keyboard's height while it is up): where the
-    /// floating tab bar goes.
-    @State private var safeBottom: CGFloat = 0
     @State private var auth: AuthModel
     /// The app's toasts, shown over every screen.
     @State private var toasts = ToastCenter()
@@ -73,7 +70,29 @@ struct SpiccioliApp: App {
             initialValue: SatispayImports(
                 client: client, engine: engine, uploads: uploads))
         _banks = State(initialValue: BanksModel(client: client))
+        #if os(iOS)
+            Self.tintTabBarBadges()
+        #endif
     }
+
+    #if os(iOS)
+        /// SwiftUI's `.badge` has no colour of its own: the tab bar is UIKit underneath, and
+        /// tangerine is the colour of what waits to be seen (design system). The default
+        /// background keeps the system glass.
+        private static func tintTabBarBadges() {
+            let appearance = UITabBarAppearance()
+            appearance.configureWithDefaultBackground()
+            for layout in [
+                appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
+                appearance.compactInlineLayoutAppearance,
+            ] {
+                layout.normal.badgeBackgroundColor = UIColor(Palette.attention)
+                layout.selected.badgeBackgroundColor = UIColor(Palette.attention)
+            }
+            UITabBar.appearance().standardAppearance = appearance
+            UITabBar.appearance().scrollEdgeAppearance = appearance
+        }
+    #endif
 
     var body: some Scene {
         WindowGroup {
@@ -107,7 +126,8 @@ struct SpiccioliApp: App {
     }
 
     /// Shown once signed in: its tasks start the syncs, so nothing runs without a token.
-    /// Home · Inbox · [+] · Movimenti · Tu: the system tabs, under the floating bar on the iPhone.
+    /// Home · Inbox · Movimenti · Tu: the system tabs, a glass bar on the iPhone. Spesa rapida
+    /// opens from Movimenti's +.
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab(AppTab.home.title, systemImage: AppTab.home.systemImage, value: .home) {
@@ -116,14 +136,12 @@ struct SpiccioliApp: App {
                     accounts: accounts, weekReview: weekReview, imports: imports, events: events,
                     showInbox: { tab = .inbox }, showBanks: showBanks
                 )
-                .floatingTabBarInset()
             }
             Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
                 InboxView(
                     model: movements, categories: categories, rules: rules, accounts: accounts,
                     showMovements: { tab = .movements }, showBanks: showBanks
                 )
-                .floatingTabBarInset()
             }
             .badge(movements.inboxCount)
             Tab(
@@ -132,9 +150,9 @@ struct SpiccioliApp: App {
             ) {
                 MovementsView(
                     model: movements, categories: categories, rules: rules, accounts: accounts,
-                    account: $movementsAccount, showBanks: showBanks
+                    account: $movementsAccount, showBanks: showBanks,
+                    quickAdd: { quickAdding = true }
                 )
-                .floatingTabBarInset()
             }
             Tab(AppTab.you.title, systemImage: AppTab.you.systemImage, value: .you) {
                 YouView(
@@ -146,27 +164,11 @@ struct SpiccioliApp: App {
                         tab = .movements
                     }
                 )
-                .floatingTabBarInset()
             }
         }
         #if os(iOS)
-            .overlay(alignment: .bottom) {
-                // Hidden under the keyboard: then the safe area is the keyboard's.
-                if safeBottom < FloatingTabBar.height {
-                    FloatingTabBar(selection: $tab, inboxCount: movements.inboxCount) {
-                        quickAdding = true
-                    }
-                    .padding(.horizontal, FloatingTabBar.margin)
-                    // Its bottom margin is from the screen's edge, not from the safe area.
-                    .offset(y: safeBottom - FloatingTabBar.margin)
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.bottom
-            } action: {
-                safeBottom = $0
-            }
-            .environment(\.floatingTabBarOverlap, FloatingTabBar.overlap(safeBottom: safeBottom))
+            // Scrolling down shrinks the glass bar to the open tab; scrolling up brings it back.
+            .tabBarMinimizeBehavior(.onScrollDown)
         #endif
         .sheet(
             isPresented: $quickAdding,
