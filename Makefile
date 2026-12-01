@@ -10,7 +10,7 @@ SWIFT_SOURCES = $(APPLE)/App $(CORE) $(STORE)/Package.swift $(STORE)/Sources $(S
 	$(API_PKG)/Package.swift $(API_PKG)/Tests \
 	$(shell find $(API_PKG)/Sources -name '*.swift' -not -path '*/Generated/*')
 
-.PHONY: help db db-down api api-https sync-due rates token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac
+.PHONY: help db db-down api api-https sync-due rates token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac icon
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -86,6 +86,9 @@ app-ios: ## Build the app for the iOS simulator
 	cd $(APPLE) && xcodegen generate --quiet
 	xcodebuild -project $(APPLE)/Spiccioli.xcodeproj -scheme Spiccioli \
 		-destination 'generic/platform=iOS Simulator' -quiet build
+
+icon: ## Redraw the app icon PNGs from apple/Design/AppIcon (macOS, needs Node)
+	$(APPLE)/Design/AppIcon/render.sh
 
 app-mac: ## Build the app for macOS
 	cd $(APPLE) && xcodegen generate --quiet
