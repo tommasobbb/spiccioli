@@ -30,6 +30,8 @@ public enum StoreError: Error, Equatable, Sendable {
     case eventNotFound
     /// An event that ends before it starts.
     case invalidDates
+    /// Nothing left to undo: every movement of the action changed since.
+    case changedSince
 }
 
 extension Row {

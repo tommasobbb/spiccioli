@@ -13,12 +13,13 @@ struct CategoryPicker: View {
     /// "Amazon · -56,00 € · 26 nov": what is being classified.
     var subtitle: String?
     var remember: Remember?
-    let onPick: (Category?) -> Void
+    /// With what "Ricordalo" does, when it is on: it runs after the pick and returns its rule.
+    let onPick: (Category?, (() -> UUID?)?) -> Void
 
     /// "Ricordalo per {name}": `save` makes the rule with the chosen category.
     struct Remember {
         let name: String
-        let save: (Category?) -> Void
+        let save: (Category?) -> UUID?
     }
 
     @State private var choice: UUID?
@@ -28,7 +29,7 @@ struct CategoryPicker: View {
     init(
         categories: CategoriesModel, kind: CategoryKind, selected: UUID?,
         title: String = "Categoria", subtitle: String? = nil, remember: Remember? = nil,
-        onPick: @escaping (Category?) -> Void
+        onPick: @escaping (Category?, (() -> UUID?)?) -> Void
     ) {
         self.categories = categories
         self.kind = kind
@@ -151,8 +152,8 @@ struct CategoryPicker: View {
 
     private func save() {
         let category = categories.category(id: choice)
-        onPick(category)
-        if remembering { remember?.save(category) }
+        let save = remembering ? remember?.save : nil
+        onPick(category, save.map { save in { save(category) } })
         dismiss()
     }
 }

@@ -36,11 +36,16 @@ final class MovementsModel {
     let store: LocalStore
     private let engine: SyncEngine
     private let client: SpiccioliClient
+    private let toasts: ToastCenter
 
-    init(store: LocalStore, engine: SyncEngine, client: SpiccioliClient, message: String? = nil) {
+    init(
+        store: LocalStore, engine: SyncEngine, client: SpiccioliClient, toasts: ToastCenter,
+        message: String? = nil
+    ) {
         self.store = store
         self.engine = engine
         self.client = client
+        self.toasts = toasts
         self.message = message
         // Read now, not observed later: no flash of the old movements at launch.
         window = (try? store.trackingWindow()) ?? .always
@@ -236,7 +241,10 @@ final class MovementsModel {
 
     /// Confirm from the Inbox: seen, and what a rule said it is becomes mine.
     func confirm(_ id: UUID) {
-        edit { try store.confirm(movementID: id) }
+        guard let block = block(id: id) else { return }
+        undoable(
+            "Confermato: \(block.movement.displayTitle)", of: [id]
+        ) { try store.confirm(movementID: id) }
     }
 
     /// "Conferma tutti": every new movement of the Inbox in one edit, so the automations and
@@ -248,16 +256,20 @@ final class MovementsModel {
     /// The same for some movements only (the ones of a week).
     func confirmAll(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
-        edit { try store.confirmAll(movementIDs: ids) }
+        undoable(
+            ids.count == 1 ? "1 movimento confermato" : "\(ids.count) movimenti confermati",
+            of: Set(ids), haptic: .success
+        ) { try store.confirmAll(movementIDs: ids) }
     }
 
     /// What the movement is: its only split takes the kind and the category (or, for a
     /// transfer, the other account), and becomes the user's. A category that does not fit the
     /// kind is dropped (e.g. switching to transfer). A transfer to a manual account makes the
     /// other half appear there at once. `andSee`: it also becomes seen (from the Inbox).
+    /// `remember`: makes a rule of it ("Ricordalo") and says which, so "Annulla" drops it too.
     func classify(
         _ id: UUID, as kind: SplitKind?, category: Category?, transferAccountID: UUID? = nil,
-        transferAmount: Decimal? = nil, andSee: Bool = false
+        transferAmount: Decimal? = nil, andSee: Bool = false, remember: (() -> UUID?)? = nil
     ) {
         guard let block = block(id: id) else { return }
         let fitting = category.flatMap { $0.kind == kind?.categoryKind ? $0 : nil }
@@ -266,13 +278,16 @@ final class MovementsModel {
                 as: kind, category: fitting, transferAccountID: transferAccountID,
                 transferAmount: transferAmount)
             let see = andSee && block.movement.review != .seen
-            guard splits != block.splits || see else { return }
-            edit {
+            guard splits != block.splits || see || remember != nil else { return }
+            undoable(
+                "\(block.movement.displayTitle): \(fitting?.displayName ?? kind.label)", of: [id],
+                then: remember
+            ) {
                 if splits != block.splits { try store.replaceSplits(splits, movementID: id) }
                 if see { try store.setReview(.seen, movementID: id) }
             }
         } catch {
-            message = "Questo movimento è ripartito: si classifica una parte alla volta."
+            fail("Questo movimento è ripartito: si classifica una parte alla volta.")
         }
     }
 
@@ -288,14 +303,14 @@ final class MovementsModel {
         -> Bool
     {
         guard let pieces = draft.splits(of: block.movement) else {
-            message = "Importo non valido: scrivi per esempio 2,50."
+            fail("Importo non valido: scrivi per esempio 2,50.")
             return false
         }
         let splits: [Split]
         do throws(SplitEditError) {
             splits = try block.edited(pieces, categories: categories)
         } catch {
-            message = error.message
+            fail(error.message)
             return false
         }
         guard splits != block.splits else { return true }
@@ -307,13 +322,13 @@ final class MovementsModel {
         _ draft: TypedDraft, account: Account?, category: Category?, baseCurrency: String
     ) -> Bool {
         guard let account else {
-            message = "Scegli un conto."
+            fail("Scegli un conto.")
             return false
         }
         guard let size = AccountsModel.parseAmount(draft.amount), size > 0,
             let amount = try? Money(draft.isOutflow ? -size : size, currency: account.currency)
         else {
-            message = "Importo non valido: scrivi per esempio 2,50."
+            fail("Importo non valido: scrivi per esempio 2,50.")
             return false
         }
         let day = CalendarDay(draft.day)
@@ -334,15 +349,48 @@ final class MovementsModel {
             }
             return edit { try store.saveTypedMovement(block) }
         } catch let error as ManualMovementError {
-            message = error.message
+            fail(error.message)
         } catch {
-            message = "Modifica non salvata."
+            fail("Modifica non salvata.")
         }
         return false
     }
 
     func deleteTyped(_ id: UUID) -> Bool {
-        edit { try store.deleteTypedMovement(id: id) }
+        guard let block = block(id: id) else { return false }
+        var held: HeldEdits?
+        guard edit({ held = try store.deleteTypedMovement(id: id) }), let held else { return false }
+        toasts.play(.light)
+        toasts.show(
+            "Eliminato: \(block.movement.displayTitle)",
+            undo: ToastCenter.Undo(
+                perform: { self.edit { try self.store.takeBack(held) } },
+                expire: { self.edit { self.store.release(held) } }))
+        return true
+    }
+
+    /// An edit of these movements' meaning, with a toast to take it back. `then` runs after it
+    /// and says the rule it made. No toast when nothing changed, or when it cannot come back.
+    private func undoable(
+        _ text: String, of ids: Set<UUID>, haptic: ToastCenter.Haptic = .light,
+        then: (() -> UUID?)? = nil, _ change: () throws -> Void
+    ) {
+        let before = try? store.movementBlocks()
+        guard edit(change) else { return }
+        let ruleID = then?()
+        toasts.play(haptic)
+        guard let before, let after = try? store.movementBlocks(),
+            let done = MeaningChange(of: ids, before: before, after: after, ruleID: ruleID)
+        else { return }
+        toasts.show(
+            text,
+            undo: ToastCenter.Undo(perform: { self.edit { try self.store.undo(done) } }))
+    }
+
+    /// An edit of mine that was not saved, and why.
+    func fail(_ reason: String) {
+        message = reason
+        toasts.play(.error)
     }
 
     /// Saves the edit locally (the screen updates at once), then tries to send it. Offline it
@@ -352,8 +400,11 @@ final class MovementsModel {
         do {
             try change()
             try store.applyAutomations()
+        } catch StoreError.changedSince {
+            fail("È cambiato nel frattempo: non posso annullare.")
+            return false
         } catch {
-            message = "Modifica non salvata."
+            fail("Modifica non salvata.")
             return false
         }
         Task {

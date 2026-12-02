@@ -12,10 +12,12 @@ final class RulesModel {
     var message: String?
     private let store: LocalStore
     private let engine: SyncEngine
+    private let toasts: ToastCenter
 
-    init(store: LocalStore, engine: SyncEngine) {
+    init(store: LocalStore, engine: SyncEngine, toasts: ToastCenter) {
         self.store = store
         self.engine = engine
+        self.toasts = toasts
     }
 
     /// Follows the store for as long as the screen is open.
@@ -60,8 +62,8 @@ final class RulesModel {
     /// "Ricordalo": movements like this one mean `kind` and `category` from now on. The rule
     /// proposes, it does not decide (not sure: the movement stays to review), and goes just
     /// before the rule that wins for this movement now, so it wins next time. Nothing is
-    /// created when the winning rule already says the same.
-    func remember(_ block: MovementBlock, kind: SplitKind, category: Category?) {
+    /// created when the winning rule already says the same. Returns the rule made, if any.
+    func remember(_ block: MovementBlock, kind: SplitKind, category: Category?) -> UUID? {
         var draft = draft(from: block)
         draft.kind = kind
         draft.categoryID = category?.id
@@ -72,7 +74,7 @@ final class RulesModel {
             new = try draft.rule()
         } catch {
             message = error.message
-            return
+            return nil
         }
         do {
             let all = try store.rules()
@@ -80,12 +82,13 @@ final class RulesModel {
             if let winner = engine.rule(for: block.movement), winner.kind == new.kind,
                 winner.categoryID == new.categoryID
             {
-                return
+                return nil
             }
             let saved = engine.inserting(new, for: block.movement, among: all)
-            edit { for rule in saved { try store.saveRule(rule) } }
+            return edit { for rule in saved { try store.saveRule(rule) } } ? new.id : nil
         } catch {
             message = "Regola non salvata."
+            return nil
         }
     }
 
@@ -116,7 +119,14 @@ final class RulesModel {
     }
 
     func delete(_ rule: Rule) {
-        edit { try store.deleteRule(id: rule.id) }
+        var held: HeldEdits?
+        guard edit({ held = try store.deleteRule(id: rule.id) }), let held else { return }
+        toasts.play(.light)
+        toasts.show(
+            "Regola eliminata",
+            undo: ToastCenter.Undo(
+                perform: { self.edit { try self.store.takeBack(held) } },
+                expire: { self.edit { self.store.release(held) } }))
     }
 
     /// Drag and drop: every rule whose place changed gets its new position.

@@ -61,6 +61,9 @@ Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works 
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then
                           runs the rules (LocalStore.applyRules) and pushes what they changed;
                           the server sits behind the ChangesRemote protocol.
+                          "Annulla": a confirm/category is put back by a new edit (Core's
+                          MeaningChange → `undo`); deletions are HeldEdits, in the outbox but not
+                          sent until the toast leaves (the server never un-deletes).
                           PendingUploads: shared files (Satispay exports) waiting on disk until
                           the server takes them, oldest first.
                           sync_state.owner_id = the server user the data belongs to:
@@ -98,7 +101,8 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           Chip, Pill, CategoryBadge, MoneyText `.plain`/`.flow`, HeroAmount,
                           PillSegmented, MovementRowContent, Banner: offline/success/attention/
                           calm, Toast: a `ToastCenter` in the environment, shown by
-                          `.toastOverlay` on the root), the mascot Spicciolo. DesignGallery
+                          `.toastOverlay` on the root and on full screen covers; it also plays the
+                          haptics), the mascot Spicciolo. DesignGallery
                           (Debug only, from sign-in and Tu) shows them all. Screens use these,
                           never raw colours or fonts. Category looks (pastel + symbol by default
                           key): App/Categories/CategoryLooks.swift.

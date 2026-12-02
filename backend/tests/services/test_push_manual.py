@@ -439,3 +439,17 @@ def test_after_a_merge_the_typed_movement_is_the_banks_and_cannot_be_edited(
     )
 
     assert result.rejection is Rejection.NOT_MANUAL
+
+
+def test_one_typed_and_deleted_before_the_first_sync_is_created_then_deleted(
+    db: Session, user: User
+) -> None:
+    create = typed(cash(db, user))
+
+    results = push(db, user, create, DeleteMovement(uuid7(), create.movement_id))
+
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    movement = db.get(Movement, create.movement_id)
+    assert movement is not None
+    assert movement.deleted_at == NOW
+    assert live_splits(db, movement) == []

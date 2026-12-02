@@ -1,6 +1,13 @@
 import Foundation
 import GRDB
 import SpiccioliCore
+import Synchronization
+
+/// Deletions shown on the device but not sent yet, until `release` or `takeBack`: the server
+/// never brings back what it deleted, so they go out only once "Annulla" is gone.
+public struct HeldEdits: Hashable, Sendable {
+    let ids: [UUID]
+}
 
 /// The user's data on this device, readable and editable offline.
 ///
@@ -9,6 +16,9 @@ import SpiccioliCore
 /// rejected) it is dropped and the server's value shows again, with nothing to undo.
 public final class LocalStore: Sendable {
     let writer: any DatabaseWriter
+    /// The outbox rows waiting for "Annulla" to go (`HeldEdits`). In memory on purpose: if the
+    /// app is closed they are sent at the next launch, the deletion is not lost.
+    private let held = Mutex<Set<UUID>>([])
 
     init(writer: any DatabaseWriter) throws {
         self.writer = writer
@@ -384,6 +394,52 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// "Annulla" on a confirm or a category: a new edit that puts the meaning back, whether the
+    /// first one is still waiting or already on the server. The rule "Ricordalo" made goes
+    /// first, or it would classify again what is put back. A movement changed since (here or on
+    /// another device) is left as it is; if every one was, nothing is done (`changedSince`).
+    public func undo(_ change: MeaningChange) throws {
+        try writer.write { db in
+            if let ruleID = change.ruleID,
+                try Self.visibleRules(db).contains(where: { $0.id == ruleID })
+            {
+                try Outbox.enqueue(.deleteRule(id: UUID.v7(), ruleID: ruleID), db)
+            }
+            let visible = Dictionary(
+                uniqueKeysWithValues: try Self.visibleBlocks(db).map { ($0.id, $0) })
+            typealias Untouched = (block: MovementBlock, meaning: MeaningChange.Meaning)
+            let untouched = change.steps.compactMap { step -> Untouched? in
+                guard let block = visible[step.movementID],
+                    MeaningChange.Meaning(of: block).isSame(as: step.after)
+                else { return nil }
+                return (block, step.before)
+            }
+            guard !untouched.isEmpty || change.steps.isEmpty else { throw StoreError.changedSince }
+            for (block, meaning) in untouched { try Self.put(meaning, on: block, db) }
+            try Self.applyTransfers(db)
+        }
+    }
+
+    private static func put(
+        _ meaning: MeaningChange.Meaning, on block: MovementBlock, _ db: Database
+    ) throws {
+        if meaning.splits != block.splits {
+            try replaceSplits(meaning.splits, movementID: block.id, db)
+        }
+        guard meaning.review != block.movement.review else { return }
+        // The review of a typed movement the server never saw travels with nothing: it is born
+        // seen there. On the device it is part of the block.
+        if try Outbox.isNewTypedMovement(block.id, db) {
+            var whole = block
+            whole.splits = meaning.splits
+            whole.movement.review = meaning.review
+            try saveTypedMovement(whole, db)
+        } else {
+            try Outbox.enqueue(
+                .setReview(id: UUID.v7(), movementID: block.id, review: meaning.review), db)
+        }
+    }
+
     private static func confirm(_ block: MovementBlock, _ db: Database) throws {
         let mutations = block.confirmed(newID: { UUID.v7() })
         if block.isEditableByHand {
@@ -398,9 +454,11 @@ public final class LocalStore: Sendable {
     /// account (`checkTransferAccounts`). On a typed movement the block travels with its facts
     /// (`saveTypedMovement`). A generated half follows its transfer: change that instead.
     public func replaceSplits(_ splits: [Split], movementID: UUID) throws {
-        let visible = try writer.read { db in
-            try Self.visibleBlocks(db).first { $0.id == movementID }
-        }
+        try writer.write { db in try Self.replaceSplits(splits, movementID: movementID, db) }
+    }
+
+    private static func replaceSplits(_ splits: [Split], movementID: UUID, _ db: Database) throws {
+        let visible = try visibleBlocks(db).first { $0.id == movementID }
         do throws(AdvanceError) {
             try visible?.movement.checkAdvances(splits)
         } catch {
@@ -408,29 +466,27 @@ public final class LocalStore: Sendable {
         }
         if var typed = visible, typed.isEditableByHand {
             typed.splits = splits
-            return try saveTypedMovement(typed)
+            return try saveTypedMovement(typed, db)
         }
         if visible?.movement.origin == .generated {
             throw StoreError.invalidManualMovement(.notEditable)
         }
-        try writer.write { db in
-            guard let block = try MovementBlock.fetchOne(db, id: movementID),
-                let base = try Outbox.splitsBase(movementID: movementID, db)
-            else { throw StoreError.movementNotFound }
-            do throws(SplitsError) {
-                try block.movement.checkSplits(splits)
-            } catch {
-                throw StoreError.invalidSplits(error)
-            }
-            try Self.checkCategories(of: splits, db)
-            try Self.checkEvents(of: splits, db)
-            try Self.checkTransfers(of: splits, on: block.movement, db)
-            try Outbox.enqueue(
-                .replaceSplits(
-                    id: UUID.v7(), movementID: movementID, baseSplitsVersion: base, splits: splits),
-                db)
-            try Self.applyTransfers(db)
+        guard let block = try MovementBlock.fetchOne(db, id: movementID),
+            let base = try Outbox.splitsBase(movementID: movementID, db)
+        else { throw StoreError.movementNotFound }
+        do throws(SplitsError) {
+            try block.movement.checkSplits(splits)
+        } catch {
+            throw StoreError.invalidSplits(error)
         }
+        try checkCategories(of: splits, db)
+        try checkEvents(of: splits, db)
+        try checkTransfers(of: splits, on: block.movement, db)
+        try Outbox.enqueue(
+            .replaceSplits(
+                id: UUID.v7(), movementID: movementID, baseSplitsVersion: base, splits: splits),
+            db)
+        try applyTransfers(db)
     }
 
     private static func checkTransfers(of splits: [Split], on movement: Movement, _ db: Database)
@@ -497,21 +553,53 @@ public final class LocalStore: Sendable {
         try applyTransfers(db)
     }
 
-    /// Only a typed movement. One the server never saw simply disappears from the outbox.
-    public func deleteTypedMovement(id: UUID) throws {
-        try writer.write { db in
+    /// Only a typed movement: it goes away here at once, and from the server once `release`d.
+    /// One the server never saw is deleted there too, after being created: its creation may be
+    /// on its way right now.
+    public func deleteTypedMovement(id: UUID) throws -> HeldEdits {
+        try holding { db in
             guard let block = try Self.visibleBlocks(db).first(where: { $0.id == id }) else {
                 throw StoreError.movementNotFound
             }
             guard block.isEditableByHand else {
                 throw StoreError.invalidManualMovement(.notEditable)
             }
-            try Self.delete(movementID: id, db)
+            try Outbox.enqueue(.deleteMovement(id: UUID.v7(), movementID: id), db)
             try Self.applyTransfers(db)
         }
     }
 
-    /// A movement only this device knows simply leaves the outbox; the server deletes others.
+    // MARK: Deletions that "Annulla" can still take back
+
+    /// Runs `change` and holds back what it queued: shown on the device, not sent yet. The ids
+    /// are held before the transaction ends, so no sync can read the rows in between.
+    private func holding(_ change: (Database) throws -> Void) throws -> HeldEdits {
+        try writer.write { db in
+            let last = try Outbox.lastSequence(db)
+            try change(db)
+            let ids = try Outbox.ids(after: last, db)
+            held.withLock { $0.formUnion(ids) }
+            return HeldEdits(ids: ids)
+        }
+    }
+
+    /// Time is up: the next sync sends them.
+    public func release(_ edits: HeldEdits) {
+        held.withLock { $0.subtract(edits.ids) }
+    }
+
+    /// "Annulla": they leave the outbox, as if never made (a generated half that went away with
+    /// its movement comes back).
+    public func takeBack(_ edits: HeldEdits) throws {
+        try writer.write { db in
+            for id in edits.ids { try Outbox.remove(id: id, db) }
+            try Self.applyTransfers(db)
+        }
+        release(edits)
+    }
+
+    /// A generated half only this device knows simply leaves the outbox; the server deletes
+    /// others.
     private static func delete(movementID id: UUID, _ db: Database) throws {
         if try Outbox.isNewTypedMovement(id, db) {
             try Outbox.removeAll(movementID: id, db)
@@ -649,8 +737,8 @@ public final class LocalStore: Sendable {
     }
 
     /// The event goes away; the splits that have it stay, without an event.
-    public func deleteEvent(id: UUID) throws {
-        try writer.write { db in
+    public func deleteEvent(id: UUID) throws -> HeldEdits {
+        try holding { db in
             guard try Self.visibleEvents(db).contains(where: { $0.id == id }) else {
                 throw StoreError.eventNotFound
             }
@@ -658,8 +746,8 @@ public final class LocalStore: Sendable {
         }
     }
 
-    public func deleteRule(id: UUID) throws {
-        try writer.write { db in
+    public func deleteRule(id: UUID) throws -> HeldEdits {
+        try holding { db in
             guard try Self.visibleRules(db).contains(where: { $0.id == id }) else {
                 throw StoreError.ruleNotFound
             }
@@ -952,8 +1040,10 @@ public final class LocalStore: Sendable {
         }
     }
 
+    /// What to send now: all of them but the ones held back (`HeldEdits`).
     func pendingMutations() throws -> [Mutation] {
-        try writer.read(Outbox.all)
+        let pending = try writer.read(Outbox.all)
+        return held.withLock { held in pending.filter { !held.contains($0.id) } }
     }
 
     /// What the server answered to `pushed`. Applied edits become the server's data; edits the

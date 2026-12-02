@@ -29,8 +29,9 @@ struct InboxCategorySheet: View {
             categories: categories, kind: Self.categoryKind(of: block) ?? .expense,
             selected: split?.categoryID, title: "Che cos'è?", subtitle: subtitle,
             remember: .rule(for: block, as: kind, in: rules)
-        ) { category in
-            model.classify(block.id, as: kind, category: category, andSee: true)
+        ) { category, remember in
+            model.classify(
+                block.id, as: kind, category: category, andSee: true, remember: remember)
         }
     }
 

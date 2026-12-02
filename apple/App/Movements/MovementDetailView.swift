@@ -526,11 +526,11 @@ struct MovementDetailView: View {
             selected: split?.categoryID, title: "Che cos'è?",
             subtitle: block.subtitle(accounts: accounts),
             remember: .rule(for: block, as: kind, in: rules)
-        ) { category in
+        ) { category, remember in
             model.classify(
                 block.id, as: kind, category: category,
                 transferAccountID: split?.transferAccountID,
-                transferAmount: split?.transferAmount)
+                transferAmount: split?.transferAmount, remember: remember)
         }
     }
 }

@@ -247,7 +247,7 @@ struct SplitEditorView: View {
             NavigationLink {
                 CategoryPicker(
                     categories: categories, kind: categoryKind, selected: value.categoryID
-                ) { piece.wrappedValue.categoryID = $0?.id }
+                ) { category, _ in piece.wrappedValue.categoryID = category?.id }
             } label: {
                 label.contentShape(.rect)
             }

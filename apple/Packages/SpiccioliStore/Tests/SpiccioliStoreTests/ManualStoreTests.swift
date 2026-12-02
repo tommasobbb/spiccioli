@@ -107,15 +107,17 @@ struct TypedMovementStoreTests {
         #expect(try store.movementBlocks().first?.splits.first?.kind == .refund)
     }
 
-    @Test func deletingOneNeverSentLeavesNothingBehind() throws {
+    @Test func deletingOneNeverSentStillTellsTheServerOnceReleased() throws {
         let store = try storeWithAccounts()
         let coffee = typedCoffee()
         try store.saveTypedMovement(coffee)
 
-        try store.deleteTypedMovement(id: coffee.id)
+        let held = try store.deleteTypedMovement(id: coffee.id)
 
         #expect(try store.movementBlocks().isEmpty)
-        #expect(try store.pendingEditCount() == 0)
+        #expect(try store.pendingMutations().count == 1)  // its creation, which may be going out
+        store.release(held)
+        #expect(try store.pendingMutations().count == 2)
     }
 
     @Test func aBankMovementIsNotDeletedByHand() throws {

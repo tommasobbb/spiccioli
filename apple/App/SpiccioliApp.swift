@@ -28,7 +28,7 @@ struct SpiccioliApp: App {
     @State private var moreDetails: TypedDraft?
     @State private var auth: AuthModel
     /// The app's toasts, shown over every screen.
-    @State private var toasts = ToastCenter()
+    @State private var toasts: ToastCenter
     /// The pages open in Tu, so a banner can open Banche.
     @State private var youPath = NavigationPath()
     /// Movimenti's account chip, so an account's detail can open Movimenti on it.
@@ -41,6 +41,8 @@ struct SpiccioliApp: App {
 
     init() {
         (store, storeProblem) = LocalData.open()
+        let toasts = ToastCenter()
+        _toasts = State(initialValue: toasts)
         let uploads = LocalData.pendingUploads()
         let tokens = DeviceTokenStore()
         let auth = AuthModel(
@@ -54,16 +56,16 @@ struct SpiccioliApp: App {
         engine = SyncEngine(store: store, remote: ServerChanges(client: client))
         let categories = CategoriesModel(store: store, engine: engine)
         _categories = State(initialValue: categories)
-        _rules = State(initialValue: RulesModel(store: store, engine: engine))
+        _rules = State(initialValue: RulesModel(store: store, engine: engine, toasts: toasts))
         let accounts = AccountsModel(store: store, engine: engine)
         _accounts = State(initialValue: accounts)
         let movements = MovementsModel(
-            store: store, engine: engine, client: client, message: storeProblem)
+            store: store, engine: engine, client: client, toasts: toasts, message: storeProblem)
         _movements = State(initialValue: movements)
         _events = State(
             initialValue: EventsModel(
                 store: store, engine: engine, movements: movements, categories: categories,
-                accounts: accounts))
+                accounts: accounts, toasts: toasts))
         _summary = State(
             initialValue: SummaryModel(
                 movements: movements, categories: categories, accounts: accounts))
@@ -124,6 +126,7 @@ struct SpiccioliApp: App {
                 Text(imports.outcome?.text ?? "")
             }
             .toastOverlay(toasts)
+            .haptics(toasts)
             .environment(toasts)
             .launchSplash()
             #if os(iOS)
