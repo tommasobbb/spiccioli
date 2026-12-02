@@ -466,7 +466,7 @@ struct EventFormView: View {
             }
         }
         .typeStyle(.strong)
-        .tint(Palette.accentText)
+        .tint(Palette.accentCalendar)
         .padding(.horizontal, Spacing.regular)
         .card(padding: 0)
     }

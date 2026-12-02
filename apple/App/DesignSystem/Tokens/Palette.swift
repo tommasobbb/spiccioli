@@ -16,6 +16,9 @@ enum Palette {
     static let accent = Color(light: 0x2F4BFF, dark: 0x3A55FF)
     /// Cobalt as text, symbol, caret or selection border: links, action icons, the active tab.
     static let accentText = Color(light: 0x2F4BFF, dark: 0xA3B1FF)
+    /// The tint of a system calendar, which uses one colour both as text (today, the arrows) and
+    /// under white (today picked): readable both ways.
+    static let accentCalendar = Color(light: 0x2F4BFF, dark: 0x6A7EFF)
     /// Cobalt-soft: action icons in lists, the active tab's background, quiet chips.
     static let accentSoft = Color(light: 0xD6DDFF, dark: 0x25307A)
     /// The hero card's fill, a slight diagonal gradient of the accent, the same in both themes.

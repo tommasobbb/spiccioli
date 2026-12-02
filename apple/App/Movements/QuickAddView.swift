@@ -185,7 +185,7 @@ struct QuickAddView: View {
         NavigationStack {
             DatePicker("Data", selection: $draft.day, in: ...Date(), displayedComponents: .date)
                 .datePickerStyle(.graphical)
-                .tint(Palette.accent)
+                .tint(Palette.accentCalendar)
                 .padding(Spacing.screen)
                 .navigationTitle("Quando?")
                 .toolbar {

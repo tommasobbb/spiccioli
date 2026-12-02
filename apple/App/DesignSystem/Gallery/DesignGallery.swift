@@ -57,6 +57,7 @@
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Spacing.small)]) {
                     swatch("accent", "il blu dell'app", Palette.accent)
                     swatch("accentText", "blu come testo", Palette.accentText)
+                    swatch("accentCalendar", "calendari", Palette.accentCalendar)
                     swatch("accentSoft", "azioni quiete", Palette.accentSoft)
                     swatch("attention", "guarda qui", Palette.attention)
                     swatch("attentionTint", "card di avviso", Palette.attentionTint)
@@ -167,8 +168,8 @@
         private var controls: some View {
             section("Interruttori e segmenti") {
                 VStack(spacing: Spacing.medium) {
-                    Toggle("Regola attiva", isOn: $toggleOn)
-                    Toggle("Avvisami", isOn: $toggleOff)
+                    Toggle("Regola attiva", isOn: $toggleOn).tint(Palette.accent)
+                    Toggle("Avvisami", isOn: $toggleOff).tint(Palette.accent)
                     PillSegmented(selection: $direction, options: ["Uscita", "Entrata"]) { $0 }
                 }
                 .typeStyle(.body)
