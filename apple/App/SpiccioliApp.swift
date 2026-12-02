@@ -210,7 +210,7 @@ struct SpiccioliApp: App {
             guard phase == .active else { return }
             Task {
                 await imports.uploadPending()
-                if movements.isOffline { await movements.syncNow() }
+                await movements.syncIfStale()
             }
         }
         // "Sei offline": sync again as soon as the network is back.

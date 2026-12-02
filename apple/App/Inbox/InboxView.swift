@@ -25,8 +25,8 @@ struct InboxView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     SyncNoticesView(
-                        notices: model.syncNotices, isRefreshing: model.isRefreshing,
-                        showBanks: showBanks)
+                        notices: model.syncNotices.filter { !$0.isHeadsUp },
+                        isRefreshing: model.isRefreshing, showBanks: showBanks)
                     if let message = model.message {
                         Banner(problem: message)
                     }

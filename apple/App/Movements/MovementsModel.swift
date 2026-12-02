@@ -157,7 +157,32 @@ final class MovementsModel {
 
     /// Sends this device's edits and downloads what changed on the server.
     func syncNow() async {
-        syncNotices = SyncNotices.from(await syncProblems(engine))
+        var problems = await syncProblems(engine)
+        if !problems.contains(.offline) { problems += await consentProblems() }
+        finishSync(problems)
+    }
+
+    /// When the last sync reached the server. Nil until one does.
+    private var lastSyncedAt: Date?
+
+    /// The app is back in front: sync, unless it did a moment ago (pulling down Control Center
+    /// makes the app inactive and active again too).
+    func syncIfStale() async {
+        guard !isRefreshing else { return }
+        if !isOffline, let lastSyncedAt, Date.now.timeIntervalSince(lastSyncedAt) < 60 { return }
+        await syncNow()
+    }
+
+    private func finishSync(_ problems: [SyncProblem]) {
+        syncNotices = SyncNotices.from(problems)
+        if !isOffline { lastSyncedAt = .now }
+    }
+
+    /// The banks' permissions that ran out or are about to. A sync that only misses these went
+    /// fine, so a failure here says nothing more.
+    private func consentProblems() async -> [SyncProblem] {
+        guard let connections = try? await client.connections() else { return [] }
+        return connections.compactMap(\.consentProblem)
     }
 
     /// True while a pull to refresh waits for the banks. The page says so: the system's spinner
@@ -175,7 +200,9 @@ final class MovementsModel {
         var problems: [SyncProblem] = []
         var newMovements = 0
         do {
-            for connection in try await client.connections() where connection.status == .active {
+            let connections = try await client.connections()
+            problems += connections.compactMap(\.consentProblem)
+            for connection in connections where connection.status == .active {
                 let result = try await client.sync(connectionID: connection.id)
                 newMovements += result.newMovements
                 if let problem = result.problem(for: connection.institution) {
@@ -188,7 +215,7 @@ final class MovementsModel {
             problems.append(syncProblem(for: error))
         }
         problems += await syncProblems(engine)
-        syncNotices = SyncNotices.from(problems)
+        finishSync(problems)
         return RefreshOutcome.from(newMovements: newMovements, problems: problems)
     }
 
@@ -339,6 +366,18 @@ final class MovementsModel {
         return true
     }
 
+}
+
+extension BankConnection {
+    /// What is wrong with the bank's permission, if anything. A pending connection has none yet.
+    var consentProblem: SyncProblem? {
+        guard status != .pending && status != .disconnected else { return nil }
+        return switch consent {
+        case .expired: .consentExpired(institution: institution)
+        case .expiringSoon: .consentExpiring(institution: institution)
+        case .active, nil: nil
+        }
+    }
 }
 
 extension SyncResult {

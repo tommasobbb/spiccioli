@@ -29,14 +29,43 @@ struct SyncNoticesTests {
             .other("Sincronizzazione non riuscita."),
             .bankBlocked(institution: "Fineco", reason: "limite"),
             .bankNotAnswering(institution: "Revolut"),
+            .consentExpiring(institution: "BPER"),
             .consentExpired(institution: "Intesa"),
         ])
         #expect(
             notices == [
                 .consentExpired(institutions: ["Intesa"]),
+                .consentExpiring(institutions: ["BPER"]),
                 .banksNotAnswering(institutions: ["Revolut"]),
                 .other("Sincronizzazione non riuscita."),
             ])
+    }
+
+    @Test func banksThatExpireSoonShareOneNotice() {
+        let notices = SyncNotices.from([
+            .consentExpiring(institution: "Fineco"), .consentExpiring(institution: "Revolut"),
+        ])
+        #expect(notices == [.consentExpiring(institutions: ["Fineco", "Revolut"])])
+        #expect(notices.map(\.isHeadsUp) == [true])
+    }
+
+    @Test func aPermissionThatRanOutSpeaksForTheOneThatExpiresSoon() {
+        let notices = SyncNotices.from([
+            .consentExpiring(institution: "Fineco"), .consentExpired(institution: "Fineco"),
+        ])
+        #expect(notices == [.consentExpired(institutions: ["Fineco"])])
+        #expect(notices.map(\.isHeadsUp) == [false])
+    }
+
+    @Test func offlineHidesAPermissionThatExpiresSoon() {
+        #expect(
+            SyncNotices.from([.consentExpiring(institution: "Fineco"), .offline]) == [.offline])
+    }
+
+    @Test func aRefreshStillEndsWellWhenAPermissionExpiresSoon() {
+        let expiring = SyncProblem.consentExpiring(institution: "Fineco")
+
+        #expect(RefreshOutcome.from(newMovements: 0, problems: [expiring]) == .upToDate)
     }
 
     @Test func aBankThatRefusedForNowIsNotABanner() {

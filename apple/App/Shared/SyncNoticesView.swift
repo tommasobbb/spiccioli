@@ -46,6 +46,11 @@ struct SyncNoticesView: View {
             Banner(
                 tone: .attention, title: "\(Self.list(banks)): permesso scaduto.",
                 text: "Non arrivano più movimenti.", actionTitle: "Rinnova", action: showBanks)
+        case .consentExpiring(let banks):
+            Banner(
+                tone: .attention, title: "\(Self.list(banks)): permesso in scadenza.",
+                text: "Rinnovalo per non perdere movimenti.", actionTitle: "Rinnova",
+                action: showBanks)
         case .banksNotAnswering(let banks):
             Banner(
                 tone: .calm,
