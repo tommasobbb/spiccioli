@@ -133,6 +133,35 @@ def test_an_existing_split_is_changed_in_place(db: Session, user: User) -> None:
     assert split.classified_by is ClassifiedBy.USER
 
 
+def test_a_confirm_is_taken_back_by_a_new_edit(db: Session, user: User) -> None:
+    """The app's "Annulla" after a sync: the same split back to automatic, the movement new."""
+    movement = seed(db, user)
+    movement.review = Review.NEW
+    db.flush()
+    [split] = live_splits(db, movement)
+    before = SplitDraft(split.id, split.amount, SplitKind.EXPENSE, ClassifiedBy.AUTO)
+    mine = SplitDraft(split.id, split.amount, SplitKind.EXPENSE, ClassifiedBy.USER)
+    base = splits_versions(db, [movement.id])[movement.id]
+    [confirmed, _] = push(
+        db,
+        user,
+        replace(movement, mine, base=base),
+        SetReview(uuid7(), movement.id, Review.SEEN),
+    )
+    assert confirmed.splits_version is not None
+
+    results = push(
+        db,
+        user,
+        replace(movement, before, base=confirmed.splits_version),
+        SetReview(uuid7(), movement.id, Review.NEW),
+    )
+
+    assert [r.outcome for r in results] == [Outcome.APPLIED, Outcome.APPLIED]
+    assert movement.review is Review.NEW
+    assert [s.classified_by for s in live_splits(db, movement)] == [ClassifiedBy.AUTO]
+
+
 def test_a_batch_sent_twice_is_applied_once(db: Session, user: User) -> None:
     movement = seed(db, user)
     db.commit()
