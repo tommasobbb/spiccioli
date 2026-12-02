@@ -135,12 +135,15 @@ public enum Balances {
     /// The balance of `account` now. Movements count by booking day: a movement booked the
     /// same day as the snapshot is taken as already in it. Pending movements never count.
     /// Without a snapshot a manual account starts from zero; a bank account has no balance.
+    /// A bank that only tells the available balance (Revolut): that figure as it is, because
+    /// what was pending is already out of it and booking it later would take it away twice.
     public static func balance(
         of account: Account, snapshots: [BalanceSnapshot], movements: [Movement],
         calendar: Calendar = .current
     ) -> Money? {
-        let last = lastSnapshot(of: account.id, snapshots: snapshots)
+        let last = lastSnapshot(of: account, snapshots: snapshots)
         guard last != nil || account.isManual else { return nil }
+        if let last, last.type == .available { return last.amount }
         let start = last.map { CalendarDay($0.observedAt, calendar: calendar) }
         var total = last?.amount.amount ?? 0
         for movement in movements
@@ -152,10 +155,10 @@ public enum Balances {
         return try? Money(total, currency: account.currency)
     }
 
-    /// When the balance of `accountID` was last seen (by the bank, or counted by me): the most
-    /// recent booked snapshot. Nil when it never was.
-    public static func lastObserved(of accountID: UUID, snapshots: [BalanceSnapshot]) -> Date? {
-        lastSnapshot(of: accountID, snapshots: snapshots)?.observedAt
+    /// When the balance of `account` was last seen (by the bank, or counted by me): the snapshot
+    /// its balance starts from. Nil when it never was.
+    public static func lastObserved(of account: Account, snapshots: [BalanceSnapshot]) -> Date? {
+        lastSnapshot(of: account, snapshots: snapshots)?.observedAt
     }
 
     /// All the balances in one figure without exchange rates (those are the server's facts):
@@ -172,12 +175,21 @@ public enum Balances {
         return (baseTotal, others)
     }
 
-    /// The latest booked snapshot of an account (ties: the largest id, as on every device).
-    private static func lastSnapshot(of accountID: UUID, snapshots: [BalanceSnapshot])
+    /// The latest booked snapshot of an account; the latest available one if there never was a
+    /// booked one, and only in the account's currency (PayPal's account has none, its balance is
+    /// in dollars).
+    private static func lastSnapshot(of account: Account, snapshots: [BalanceSnapshot])
         -> BalanceSnapshot?
     {
-        snapshots.filter { $0.accountID == accountID && $0.type == .booked }
-            .max { ($0.observedAt, $0.id.uuidString) < ($1.observedAt, $1.id.uuidString) }
+        let own = snapshots.filter { $0.accountID == account.id }
+        return latest(own.filter { $0.type == .booked })
+            ?? latest(
+                own.filter { $0.type == .available && $0.amount.currency == account.currency })
+    }
+
+    /// Ties: the largest id, as on every device.
+    private static func latest(_ snapshots: [BalanceSnapshot]) -> BalanceSnapshot? {
+        snapshots.max { ($0.observedAt, $0.id.uuidString) < ($1.observedAt, $1.id.uuidString) }
     }
 }
 
