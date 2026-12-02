@@ -10,14 +10,7 @@ extension Summary {
         months: Int = 6, categories: CategoryTree, baseCurrency: String,
         untrackedCash: Set<UUID> = [], window: TrackingWindow = .always
     ) -> CategoryHistory {
-        let first = window.shown(live(blocks)).map(\.movement.date).min()
-            .map(CalendarMonth.init(containing:))
-        let shown = (0..<months).reversed()
-            .map { back in (0..<back).reduce(month) { month, _ in month.previous } }
-            .filter { shownMonth in
-                guard let first else { return shownMonth == month }
-                return shownMonth >= first || shownMonth == month
-            }
+        let shown = shownMonths(of: blocks, endingIn: month, months: months, window: window)
         let totals = shown.map { shownMonth in
             let summary = spending(
                 of: blocks, in: shownMonth, categories: categories, baseCurrency: baseCurrency,
@@ -28,6 +21,22 @@ extension Summary {
                     ?? (try! Money(0, currency: baseCurrency)))
         }
         return CategoryHistory(months: totals)
+    }
+
+    /// The last `months` months up to `month`, oldest first, only from the month of the first
+    /// movement shown on (and always `month`).
+    static func shownMonths(
+        of blocks: [MovementBlock], endingIn month: CalendarMonth, months: Int,
+        window: TrackingWindow
+    ) -> [CalendarMonth] {
+        let first = window.shown(live(blocks)).map(\.movement.date).min()
+            .map(CalendarMonth.init(containing:))
+        return (0..<months).reversed()
+            .map { month.adding(months: -$0) }
+            .filter { shownMonth in
+                guard let first else { return shownMonth == month }
+                return shownMonth >= first || shownMonth == month
+            }
     }
 }
 

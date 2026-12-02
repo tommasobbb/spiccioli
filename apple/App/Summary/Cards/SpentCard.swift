@@ -46,14 +46,15 @@ struct SpentCard: View {
     }
 
     /// "↓ 212,40 € meno di ottobre" in lime (spending less is good news); "↑ 40,00 € più di
-    /// ottobre" in white: never red.
+    /// ottobre" in white: never red. While the month goes on, "meno che al 5 ottobre".
     private func comparison(_ change: Money) -> some View {
         let less = change.isNegative
         let amount = (less ? -change : change).shown()
-        let month = model.previousMonthName
-        return Pill(
-            title: less ? "↓ \(amount) meno di \(month)" : "↑ \(amount) più di \(month)",
-            tone: less ? .positive : .plain)
+        let sign = less ? "↓ \(amount) meno" : "↑ \(amount) più"
+        let than =
+            model.comparedDay.map { "che al \($0.day) \(model.previousMonthName)" }
+            ?? "di \(model.previousMonthName)"
+        return Pill(title: "\(sign) \(than)", tone: less ? .positive : .plain)
     }
 
     private func heroBox(_ title: String, _ money: Money) -> some View {

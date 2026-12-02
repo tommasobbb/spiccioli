@@ -27,17 +27,61 @@ final class SummaryModel {
     }
 
     /// How much more (positive) or less (negative) I spent than the month before; nil when the
-    /// month before has no spending to compare with. In euro, not in %: a percentage of almost
-    /// nothing says nothing.
+    /// month before has no spending to compare with. This month, still going on, is compared
+    /// with the same days of the one before. In euro, not in %: a percentage of almost nothing
+    /// says nothing.
     var changeFromPreviousMonth: Money? {
-        let previous = Summary.spending(
-            of: movements.blocks, in: month.previous, categories: categories.tree,
-            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
-            window: movements.window
-        ).totalExpenses
+        let before = days(of: month.previous)
+        let previous = before.spent(throughDay: comparedDay?.day ?? before.days.count)
         guard previous.amount > 0 else { return nil }
         return try? summary.totalExpenses.subtracting(previous)
     }
+
+    /// The day of the month before this one is compared through: nil for a month that is over,
+    /// compared whole, and when the month before is shorter than today's day.
+    var comparedDay: CalendarDay? {
+        guard isCurrentMonth else { return nil }
+        let day = CalendarDay(Date()).day
+        return month.previous.allDays.first { $0.day == day }
+    }
+
+    /// The month day by day.
+    var days: MonthDays { days(of: month) }
+
+    func days(of month: CalendarMonth) -> MonthDays {
+        Summary.days(
+            of: movements.blocks, in: month, categories: categories.tree,
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window)
+    }
+
+    /// The last `count` months up to the current one, or up to the month looked at when it is
+    /// further back.
+    func months(_ count: Int) -> [MonthTotals] {
+        let current = CalendarMonth(containing: CalendarDay(Date()))
+        return Summary.months(
+            of: movements.blocks, endingIn: current.months(since: month) < count ? current : month,
+            months: count, categories: categories.tree, baseCurrency: baseCurrency,
+            untrackedCash: accounts.untrackedCash, window: movements.window)
+    }
+
+    /// The expenses that cost me the most this month.
+    func largest(_ count: Int) -> [SummaryLine] {
+        Summary.largest(
+            count, of: movements.blocks, in: month, categories: categories.tree,
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window)
+    }
+
+    /// Where I spent this month, the most first.
+    var merchants: [MerchantTotal] {
+        Summary.merchants(
+            of: movements.blocks, in: month, categories: categories.tree,
+            baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
+            window: movements.window)
+    }
+
+    func hasCategory(_ id: UUID) -> Bool { categories.category(id: id) != nil }
 
     /// The movements behind a category of the summary, with how much counts there.
     func lines(of categoryID: UUID?) -> [SummaryLine] {

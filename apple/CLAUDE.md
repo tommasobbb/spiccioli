@@ -47,6 +47,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Two bank halves in two currencies are suggested within 3% of base value.
                           HomeLayout (the Home's cards, in order; `Preferences.homeCards`, nil = the
                           app's own choice): a card = a HomeCard case + a view in App/Summary/Cards.
+                          MonthInsights: a month's days (their sum is always the month's total),
+                          several months, largest lines, merchants (by movement name).
                           TrackingWindow ("Traccio da…", `Preferences.trackingStart`): the only place
                           that cuts by payment day; lists, Inbox, Summary/Events/WeekReview (`window:`)
                           and suggestions (shown if one movement is tracked) leave older movements

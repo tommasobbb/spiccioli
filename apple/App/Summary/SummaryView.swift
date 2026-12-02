@@ -70,7 +70,7 @@ struct SummaryView: View {
                 .sheet(isPresented: $reviewingWeek) { weekReviewView }
             #endif
             .sheet(isPresented: $editingHome) {
-                NavigationStack { HomeEditorView(model: home) }
+                NavigationStack { HomeEditorView(model: home, categories: categories) }
             }
             .sheet(item: $creatingTrip) { trip in
                 NavigationStack {
@@ -91,6 +91,12 @@ struct SummaryView: View {
                     model: model, categories: categories, categoryID: line.categoryID)
             }
             .navigationDestination(for: SummaryCash.self) { _ in CashSpendingView(model: model) }
+            .navigationDestination(for: SummaryMerchant.self) { merchant in
+                MerchantPage(model: model, key: merchant.key)
+            }
+            .navigationDestination(for: SummaryDay.self) { day in
+                DayPage(model: model, day: day.day)
+            }
             .navigationDestination(for: SummaryEvents.self) { _ in EventsView(model: events) }
             .navigationDestination(for: EventRoute.self) { route in
                 EventDetailView(model: events, eventID: route.eventID)
@@ -135,6 +141,20 @@ struct SummaryView: View {
                 }
             case .whereItWent:
                 WhereItWentCard(model: model, categories: categories)
+            case .pace:
+                PaceCard(model: model)
+            case .calendar:
+                CalendarCard(model: model)
+            case .largest:
+                LargestCard(model: model)
+            case .merchants:
+                MerchantsCard(model: model)
+            case .monthTrend(let months):
+                MonthTrendCard(model: model, months: months)
+            case .incomeAndSpending(let months):
+                IncomeAndSpendingCard(model: model, months: months)
+            case .category(let id):
+                CategoryCard(model: model, categoryID: id)
             }
         }
     }
