@@ -278,6 +278,15 @@ class SetTrackingStart:
     tracking_start: dt.date | None
 
 
+@dataclass(frozen=True, slots=True)
+class SetHomeCards:
+    """The cards of my Home, in order, on every device (None = the app's own choice).
+    Last writer wins, and only on this field."""
+
+    id: UUID
+    home_cards: list[str] | None
+
+
 type MovementMutation = SetTitle | SetReview | ReplaceSplits
 type RuleMutation = UpsertRule | DeleteRule
 type AccountMutation = UpsertAccount | RenameAccount | AddBalanceSnapshot
@@ -300,6 +309,7 @@ type Mutation = (
     | ManualMutation
     | SuggestionMutation
     | SetTrackingStart
+    | SetHomeCards
 )
 
 

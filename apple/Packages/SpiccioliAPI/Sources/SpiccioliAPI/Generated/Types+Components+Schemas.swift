@@ -971,6 +971,8 @@ extension Components {
                 case renameAccount(Components.Schemas.RenameAccountIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/ReplaceSplitsIn`.
                 case replaceSplits(Components.Schemas.ReplaceSplitsIn)
+                /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetHomeCardsIn`.
+                case setHomeCards(Components.Schemas.SetHomeCardsIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetReviewIn`.
                 case setReview(Components.Schemas.SetReviewIn)
                 /// - Remark: Generated from `#/components/schemas/PushIn/MutationsPayload/SetTitleIn`.
@@ -1023,6 +1025,8 @@ extension Components {
                         self = .renameAccount(try .init(from: decoder))
                     case "replace_splits":
                         self = .replaceSplits(try .init(from: decoder))
+                    case "set_home_cards":
+                        self = .setHomeCards(try .init(from: decoder))
                     case "set_review":
                         self = .setReview(try .init(from: decoder))
                     case "set_title":
@@ -1074,6 +1078,8 @@ extension Components {
                     case let .renameAccount(value):
                         try value.encode(to: encoder)
                     case let .replaceSplits(value):
+                        try value.encode(to: encoder)
+                    case let .setHomeCards(value):
                         try value.encode(to: encoder)
                     case let .setReview(value):
                         try value.encode(to: encoder)
@@ -1282,6 +1288,42 @@ extension Components {
             case any = "any"
             case outflow = "outflow"
             case inflow = "inflow"
+        }
+        /// The cards of the Home, in order, on every device. Last writer wins. Plain texts, not an
+        /// enum: an older app skips a card it does not know instead of failing the sync.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SetHomeCardsIn`.
+        internal struct SetHomeCardsIn: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SetHomeCardsIn/type`.
+            internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case setHomeCards = "set_home_cards"
+            }
+            /// - Remark: Generated from `#/components/schemas/SetHomeCardsIn/type`.
+            internal var _type: Components.Schemas.SetHomeCardsIn._TypePayload
+            /// - Remark: Generated from `#/components/schemas/SetHomeCardsIn/id`.
+            internal var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/SetHomeCardsIn/home_cards`.
+            internal var homeCards: [Swift.String]?
+            /// Creates a new `SetHomeCardsIn`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - id:
+            ///   - homeCards:
+            internal init(
+                _type: Components.Schemas.SetHomeCardsIn._TypePayload,
+                id: Swift.String,
+                homeCards: [Swift.String]? = nil
+            ) {
+                self._type = _type
+                self.id = id
+                self.homeCards = homeCards
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case id
+                case homeCards = "home_cards"
+            }
         }
         /// - Remark: Generated from `#/components/schemas/SetReviewIn`.
         internal struct SetReviewIn: Codable, Hashable, Sendable {
@@ -2333,6 +2375,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SyncedPreferences/tracking_start`.
             internal var trackingStart: Swift.String?
+            /// The cards of the Home, in order; null = the app's own choice.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedPreferences/home_cards`.
+            internal var homeCards: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/SyncedPreferences/version`.
             internal var version: Swift.Int
             /// Creates a new `SyncedPreferences`.
@@ -2340,19 +2386,23 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - trackingStart: The first payment day the app shows; null = all of them.
+            ///   - homeCards: The cards of the Home, in order; null = the app's own choice.
             ///   - version:
             internal init(
                 id: Swift.String,
                 trackingStart: Swift.String? = nil,
+                homeCards: [Swift.String]? = nil,
                 version: Swift.Int
             ) {
                 self.id = id
                 self.trackingStart = trackingStart
+                self.homeCards = homeCards
                 self.version = version
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case trackingStart = "tracking_start"
+                case homeCards = "home_cards"
                 case version
             }
         }

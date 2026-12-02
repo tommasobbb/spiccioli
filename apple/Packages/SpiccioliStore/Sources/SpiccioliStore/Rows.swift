@@ -419,19 +419,33 @@ extension Person {
 
 extension Preferences {
     init(row: Row) throws {
-        self.init(id: try row.value("id"), trackingStart: try row.optionalDay("tracking_start"))
+        let cards: String? = try row.value("home_cards")
+        self.init(
+            id: try row.value("id"), trackingStart: try row.optionalDay("tracking_start"),
+            homeCards: try cards.map {
+                try JSONDecoder().decode([String].self, from: Data($0.utf8))
+            })
     }
 
     /// One row at most: the server's replaces whatever was there.
     func save(_ db: Database) throws {
         try db.execute(sql: "DELETE FROM preferences")
         try db.execute(
-            sql: "INSERT INTO preferences (id, tracking_start) VALUES (?, ?)",
-            arguments: [id, trackingStart?.iso])
+            sql: "INSERT INTO preferences (id, tracking_start, home_cards) VALUES (?, ?, ?)",
+            arguments: [
+                id, trackingStart?.iso,
+                try homeCards.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) },
+            ])
     }
 
     static func fetchOne(_ db: Database) throws -> Preferences? {
         try Row.fetchOne(db, sql: "SELECT * FROM preferences").map(Preferences.init(row:))
+    }
+
+    /// Mine, or empty ones: the server's row (and its id) comes with the next pull and replaces
+    /// them.
+    static func fetchOrNew(_ db: Database) throws -> Preferences {
+        try fetchOne(db) ?? Preferences(id: UUID.v7())
     }
 }
 

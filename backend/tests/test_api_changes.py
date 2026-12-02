@@ -2,6 +2,7 @@
 
 from uuid import UUID, uuid7
 
+import pytest
 from fastapi.testclient import TestClient
 
 from spiccioli.domain.account import BalanceType
@@ -533,6 +534,23 @@ def test_a_left_out_tracking_start_means_all_of_them(client: TestClient) -> None
     client.post("/v1/changes", json={"mutations": mutations})
 
     assert client.get("/v1/changes").json()["preferences"]["tracking_start"] is None
+
+
+def test_home_cards_go_up_and_come_back_in_order(client: TestClient) -> None:
+    cards = ["pace", "spent", "month_trend:12"]
+    mutation = {"type": "set_home_cards", "id": str(uuid7()), "home_cards": cards}
+
+    pushed = client.post("/v1/changes", json={"mutations": [mutation]}).json()
+
+    assert [r["outcome"] for r in pushed["results"]] == ["applied"]
+    assert client.get("/v1/changes").json()["preferences"]["home_cards"] == cards
+
+
+@pytest.mark.parametrize("cards", [["x"] * 31, ["x" * 81], [""]])
+def test_home_cards_have_limits(client: TestClient, cards: list[str]) -> None:
+    mutation = {"type": "set_home_cards", "id": str(uuid7()), "home_cards": cards}
+
+    assert client.post("/v1/changes", json={"mutations": [mutation]}).status_code == 422
 
 
 def test_an_event_goes_up_and_comes_back_on_its_expense(client: TestClient) -> None:

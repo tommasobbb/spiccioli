@@ -699,6 +699,12 @@ enum OutboxSamples {
             "set tracking start, every movement", "set_tracking_start", "preferences", "{}",
             .setTrackingStart(id: id(41), day: nil)),
         stored(
+            "set home cards", "set_home_cards", "preferences", #"{"homeCards":["spent","pace"]}"#,
+            .setHomeCards(id: id(44), cards: ["spent", "pace"])),
+        stored(
+            "set home cards, the app's own choice", "set_home_cards", "preferences", "{}",
+            .setHomeCards(id: id(45), cards: nil)),
+        stored(
             "rename account", "rename_account", "account", #"{"name":"Revolut CHF"}"#,
             .renameAccount(id: id(42), accountID: id(63), name: "Revolut CHF")),
         stored(

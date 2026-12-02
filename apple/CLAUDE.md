@@ -55,7 +55,8 @@ Packages/SpiccioliStore/  the device's copy of the data: SQLite via GRDB, works 
                           allocations rows of `refund_allocations`, debtors of `advance_debtors`
                           (both deleted with their split); `people` holds the names.
                           `preferences`: one row at most (v15); its outbox target is a fixed id, so
-                          one tracking start waits at most; `visibleBlocks`/balances ignore it.
+                          one edit per field waits at most (tracking start, Home cards), and an
+                          edit changes only its field; `visibleBlocks`/balances ignore it.
                           An outbox row targets a movement, a category, a person, an event, a
                           rule, an account, a balance or a suggestion (target_kind, target_id). Money = TEXT amount + currency columns.
                           SyncEngine (actor) pushes the outbox, pulls /v1/changes page by page, then

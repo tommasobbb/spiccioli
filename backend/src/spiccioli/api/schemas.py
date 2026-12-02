@@ -207,6 +207,9 @@ class SyncedPreferences(BaseModel):
     tracking_start: dt.date | None = Field(
         description="The first payment day the app shows; null = all of them."
     )
+    home_cards: list[str] | None = Field(
+        description="The cards of the Home, in order; null = the app's own choice."
+    )
     version: int
 
 
@@ -609,6 +612,17 @@ class SetTrackingStartIn(BaseModel):
     tracking_start: dt.date | None = None  # left out = all of them
 
 
+class SetHomeCardsIn(BaseModel):
+    """The cards of the Home, in order, on every device. Last writer wins. Plain texts, not an
+    enum: an older app skips a card it does not know instead of failing the sync."""
+
+    type: Literal["set_home_cards"]
+    id: UUID
+    home_cards: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(
+        default=None, max_length=30
+    )  # left out = the app's own choice
+
+
 MutationIn = Annotated[
     SetTitleIn
     | SetReviewIn
@@ -630,7 +644,8 @@ MutationIn = Annotated[
     | DismissSuggestionIn
     | LinkTransferIn
     | UnlinkTransferIn
-    | SetTrackingStartIn,
+    | SetTrackingStartIn
+    | SetHomeCardsIn,
     Field(discriminator="type"),
 ]
 

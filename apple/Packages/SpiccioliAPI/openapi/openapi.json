@@ -1449,6 +1449,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SetTrackingStartIn"
+                },
+                {
+                  "$ref": "#/components/schemas/SetHomeCardsIn"
                 }
               ],
               "discriminator": {
@@ -1463,6 +1466,7 @@
                   "merge_movements": "#/components/schemas/MergeMovementsIn",
                   "rename_account": "#/components/schemas/RenameAccountIn",
                   "replace_splits": "#/components/schemas/ReplaceSplitsIn",
+                  "set_home_cards": "#/components/schemas/SetHomeCardsIn",
                   "set_review": "#/components/schemas/SetReviewIn",
                   "set_title": "#/components/schemas/SetTitleIn",
                   "set_tracking_start": "#/components/schemas/SetTrackingStartIn",
@@ -1648,6 +1652,37 @@
         ],
         "title": "RuleDirection",
         "description": "Which movements a rule looks at, by the sign of their amount."
+      },
+      "SetHomeCardsIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_home_cards",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "home_cards": {
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Home Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "SetHomeCardsIn",
+        "description": "The cards of the Home, in order, on every device. Last writer wins. Plain texts, not an\nenum: an older app skips a card it does not know instead of failing the sync."
       },
       "SetReviewIn": {
         "properties": {
@@ -2504,6 +2539,14 @@
             "format": "date",
             "title": "Tracking Start",
             "description": "The first payment day the app shows; null = all of them."
+          },
+          "home_cards": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Home Cards",
+            "description": "The cards of the Home, in order; null = the app's own choice."
           },
           "version": {
             "type": "integer",

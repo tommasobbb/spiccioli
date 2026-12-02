@@ -125,6 +125,9 @@ public enum Mutation: Hashable, Sendable {
     /// The first payment day the app shows, on every device (nil = every movement). Last writer
     /// wins; the server makes my preferences the first time.
     case setTrackingStart(id: UUID, day: CalendarDay?)
+    /// The cards of the Home in order, on every device (nil = the app's own choice). Last writer
+    /// wins, on this field only.
+    case setHomeCards(id: UUID, cards: [String]?)
 
     /// What a mutation changes. Edits of the same kind on the same target replace each other.
     public enum Target: Hashable, Sendable {
@@ -152,7 +155,7 @@ public enum Mutation: Hashable, Sendable {
             .addBalanceSnapshot(let id, _), .mergeMovements(let id, _, _),
             .unmergeMovements(let id, _, _, _), .dismissSuggestion(let id, _),
             .linkTransfer(let id, _, _), .unlinkTransfer(let id, _, _),
-            .setTrackingStart(let id, _):
+            .setTrackingStart(let id, _), .setHomeCards(let id, _):
             id
         }
     }
@@ -187,7 +190,7 @@ public enum Mutation: Hashable, Sendable {
             .rule(ruleID)
         case .dismissSuggestion(_, let dismissed):
             .suggestion(dismissed.id)
-        case .setTrackingStart:
+        case .setTrackingStart, .setHomeCards:
             .preferences
         }
     }

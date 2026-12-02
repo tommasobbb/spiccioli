@@ -316,15 +316,19 @@ public struct Person: Identifiable, Hashable, Sendable {
 }
 
 /// My settings that every device follows (preferenze): one row, made by the server the first
-/// time a device sets one. Each field changes on its own (`Mutation.setTrackingStart`).
+/// time a device sets one. Each field changes on its own (`Mutation.setTrackingStart`,
+/// `Mutation.setHomeCards`).
 public struct Preferences: Hashable, Sendable {
     public let id: UUID
     /// The first payment day the app shows ("Traccio da…"); nil = every movement.
     public var trackingStart: CalendarDay?
+    /// The cards of the Home in order, as they travel; nil = the app's own choice.
+    public var homeCards: [String]?
 
-    public init(id: UUID, trackingStart: CalendarDay?) {
+    public init(id: UUID, trackingStart: CalendarDay? = nil, homeCards: [String]? = nil) {
         self.id = id
         self.trackingStart = trackingStart
+        self.homeCards = homeCards
     }
 
     public var trackingWindow: TrackingWindow { TrackingWindow(start: trackingStart) }
