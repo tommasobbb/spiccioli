@@ -51,7 +51,7 @@ extension MovementsModel {
         do {
             return try store.addPerson(named: name)
         } catch {
-            message = "Scrivi un nome."
+            fail("Scrivi un nome.")
             return nil
         }
     }
@@ -98,7 +98,7 @@ extension MovementsModel {
         do throws(AdvanceError) {
             try block.movement.checkAdvances(splits)
         } catch {
-            message = error.message
+            fail(error.message)
             return
         }
         guard splits != block.splits else { return }
@@ -163,7 +163,7 @@ extension MovementsModel {
             splits = try block.matchingRefund(
                 splitID, to: allocations, categoryID: categoryID, from: personID)
         } catch {
-            message = error.message
+            fail(error.message)
             return false
         }
         save(splits, of: block)

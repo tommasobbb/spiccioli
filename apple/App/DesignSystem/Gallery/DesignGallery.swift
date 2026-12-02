@@ -381,6 +381,7 @@
                         text: "Riprovo da solo più tardi, non devi fare niente.")
                     Banner(problem: "Importo non valido.")
                     Toast(text: "Saldo aggiornato: 38,50 €")
+                    Toast(text: "Confermato: Bar", onUndo: {})
                     Button("Mostra un toast") { toasts.show("Questo è un toast di conferma") }
                         .buttonStyle(.primary(.small))
                 }

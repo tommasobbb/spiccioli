@@ -59,6 +59,17 @@ enum Outbox {
         return !inTable
     }
 
+    /// The place of the newest edit, 0 if none waits.
+    static func lastSequence(_ db: Database) throws -> Int64 {
+        try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM outbox") ?? 0
+    }
+
+    /// The edits queued after `sequence`.
+    static func ids(after sequence: Int64, _ db: Database) throws -> [UUID] {
+        try UUID.fetchAll(
+            db, sql: "SELECT id FROM outbox WHERE seq > ? ORDER BY seq", arguments: [sequence])
+    }
+
     static func remove(id: UUID, _ db: Database) throws {
         try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
     }
