@@ -104,9 +104,13 @@ struct RealignTests {
 
 @Suite("Balances (rule 4)")
 struct BalanceTests {
-    func snapshot(_ amount: String, on account: Account, at day: CalendarDay) -> BalanceSnapshot {
+    func snapshot(
+        _ amount: String, on account: Account, at day: CalendarDay, type: BalanceType = .booked,
+        currency: String = "EUR"
+    ) -> BalanceSnapshot {
         BalanceSnapshot(
-            id: UUID(), accountID: account.id, amount: eur(amount), type: .booked,
+            id: UUID(), accountID: account.id,
+            amount: try! Money(parsing: amount, currency: currency), type: type,
             observedAt: day.startOfDay().addingTimeInterval(18 * 3600))
     }
 
@@ -149,13 +153,47 @@ struct BalanceTests {
         #expect(Balances.balance(of: bankAccount, snapshots: [], movements: []) == nil)
     }
 
+    @Test func onlyAnAvailableBalanceIsShownAsItIs() {
+        let snapshots = [
+            snapshot("700", on: bankAccount, at: day(10), type: .available),
+            snapshot("691.37", on: bankAccount, at: day(15), type: .available),
+        ]
+        let balance = Balances.balance(
+            of: bankAccount, snapshots: snapshots,
+            movements: [booked("-20", on: bankAccount, booked: day(16))])  // was pending in it
+
+        #expect(balance == eur("691.37"))
+        #expect(
+            Balances.lastObserved(of: bankAccount, snapshots: snapshots)
+                == snapshots[1].observedAt)
+    }
+
+    @Test func aBookedBalanceWinsOverANewerAvailableOne() {
+        let balance = Balances.balance(
+            of: bankAccount,
+            snapshots: [
+                snapshot("900", on: bankAccount, at: day(15)),
+                snapshot("950", on: bankAccount, at: day(20), type: .available),
+            ],
+            movements: [booked("-20", on: bankAccount, booked: day(16))])
+
+        #expect(balance == eur("880"))
+    }
+
+    @Test func anAvailableBalanceInAnotherCurrencyIsNotTheAccounts() {
+        let snapshots = [
+            snapshot("0", on: bankAccount, at: day(15), type: .available, currency: "USD")
+        ]
+
+        #expect(Balances.balance(of: bankAccount, snapshots: snapshots, movements: []) == nil)
+        #expect(Balances.lastObserved(of: bankAccount, snapshots: snapshots) == nil)
+    }
+
     @Test func lastObservedIsTheLatestBookedSnapshot() {
         let latest = snapshot("900", on: bankAccount, at: day(15))
-        let available = BalanceSnapshot(
-            id: UUID(), accountID: bankAccount.id, amount: eur("950"), type: .available,
-            observedAt: day(20).startOfDay())
+        let available = snapshot("950", on: bankAccount, at: day(20), type: .available)
         let observed = Balances.lastObserved(
-            of: bankAccount.id,
+            of: bankAccount,
             snapshots: [
                 snapshot("1000", on: bankAccount, at: day(10)), latest, available,
                 snapshot("5", on: cashAccount, at: day(25)),
@@ -165,7 +203,7 @@ struct BalanceTests {
     }
 
     @Test func neverObservedWithoutSnapshots() {
-        #expect(Balances.lastObserved(of: cashAccount.id, snapshots: []) == nil)
+        #expect(Balances.lastObserved(of: cashAccount, snapshots: []) == nil)
     }
 }
 

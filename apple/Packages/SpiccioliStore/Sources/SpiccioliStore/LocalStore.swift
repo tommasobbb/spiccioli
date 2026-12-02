@@ -300,7 +300,7 @@ public final class LocalStore: Sendable {
         let snapshots = try visibleSnapshots(db)
         var dates: [UUID: Date] = [:]
         for account in try visibleAccounts(db) {
-            dates[account.id] = Balances.lastObserved(of: account.id, snapshots: snapshots)
+            dates[account.id] = Balances.lastObserved(of: account, snapshots: snapshots)
         }
         return dates
     }
