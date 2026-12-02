@@ -27,7 +27,7 @@ struct MovementsView: View {
                 // generator that yields rows on demand. Years of movements stay smooth.
                 LazyVStack(alignment: .leading, spacing: 14) {
                     header
-                    SearchField(prompt: "Cerca negozi, note, importi", text: $search)
+                    SearchField(prompt: "Cerca negozi e importi", text: $search)
                     if accounts.active.count > 1 { accountChips }
                     SyncNoticesView(
                         notices: model.syncNotices, isRefreshing: model.isRefreshing,
