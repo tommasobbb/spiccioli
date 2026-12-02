@@ -31,7 +31,7 @@ extension MovementBlock {
         return [
             movement.date.startOfDay().formatted(.dateTime.day().month(.abbreviated).year()),
             accounts.account(id: movement.accountID)?.displayName,
-            money.amount.formatted(.currency(code: money.currency).sign(strategy: .always())),
+            money.shown(signed: true),
         ]
         .compactMap { $0 }.joined(separator: " · ")
     }

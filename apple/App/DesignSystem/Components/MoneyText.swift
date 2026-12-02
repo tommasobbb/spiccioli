@@ -17,23 +17,27 @@ struct MoneyText: View {
     var body: some View {
         switch tone {
         case .plain:
-            Text(money.amount, format: .currency(code: money.currency)).monospacedDigit()
+            Text(money.shown()).monospacedDigit().accessibilityLabel(spoken)
         case .flow:
-            let text = Text(
-                money.amount, format: .currency(code: money.currency).sign(strategy: .always())
-            )
-            .monospacedDigit()
-            .fontWeight(.bold)
+            let text = Text(money.shown(signed: true))
+                .monospacedDigit()
+                .fontWeight(.bold)
             if money.amount > 0 {
                 text
+                    .accessibilityLabel(spoken)
                     .foregroundStyle(Palette.onPositiveTint)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Palette.positiveTint, in: .rect(cornerRadius: 7))
             } else {
-                text.foregroundStyle(Palette.ink)
+                text.accessibilityLabel(spoken).foregroundStyle(Palette.ink)
             }
         }
+    }
+
+    private var spoken: String {
+        AmountPrivacy.shared.isHidden
+            ? AmountPrivacy.spokenMask : money.shown(signed: tone == .flow)
     }
 }
 
@@ -49,20 +53,22 @@ struct HeroAmount: View {
         let (whole, rest) = Self.parts(of: money, signed: signed)
         let big = AppFont.display(size, relativeTo: .largeTitle).monospacedDigit()
         let small = AppFont.display(size / 2, relativeTo: .largeTitle).monospacedDigit()
-        Text("\(Text(whole).font(big).tracking(-size * 0.04))\(Text(rest).font(small))")
+        // Digits sit close together; the dots of a hidden amount would touch.
+        let tracking = size * (AmountPrivacy.shared.isHidden ? 0.04 : -0.04)
+        Text("\(Text(whole).font(big).tracking(tracking))\(Text(rest).font(small))")
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .accessibilityLabel(Text(money.amount, format: .currency(code: money.currency)))
+            .accessibilityLabel(
+                AmountPrivacy.shared.isHidden ? AmountPrivacy.spokenMask : money.shown())
     }
 
     /// "1.284,50 €" → ("1.284", ",50 €"): split at the locale's decimal separator.
-    static func parts(of money: Money, locale: Locale = .current, signed: Bool = false)
-        -> (String, String)
-    {
-        let currency = Decimal.FormatStyle.Currency(code: money.currency, locale: locale)
-        let formatted = money.amount.formatted(
-            signed ? currency.sign(strategy: .always()) : currency)
-        let separator = locale.decimalSeparator ?? ","
+    static func parts(of money: Money, signed: Bool = false) -> (String, String) {
+        if AmountPrivacy.shared.isHidden {
+            return (AmountPrivacy.mask, "\u{A0}\(AmountField.symbol(of: money.currency))")
+        }
+        let formatted = money.shown(signed: signed)
+        let separator = Locale.current.decimalSeparator ?? ","
         guard let range = formatted.range(of: separator, options: .backwards) else {
             return (formatted, "")
         }

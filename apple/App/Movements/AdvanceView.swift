@@ -156,7 +156,7 @@ struct AdvanceView: View {
             }
             if let expected = status.expected {
                 ProgressBar(value: NSDecimalNumber(decimal: progress).doubleValue)
-                Text("\(Text(format(status.refunded)).bold()) tornati su \(format(expected))")
+                Text("\(Text(status.refunded.shown()).bold()) tornati su \(expected.shown())")
                     .font(TypeStyle.caption.font)
                     .foregroundStyle(Palette.ink)
             }
@@ -320,7 +320,7 @@ struct AdvanceView: View {
             Spacer(minLength: Spacing.small)
             if let expected = status.expected {
                 if status.missing?.amount == 0 {
-                    Pill(title: "✓ \(format(expected))", tone: .positive)
+                    Pill(title: "✓ \(expected.shown())", tone: .positive)
                 } else {
                     MoneyText(money: expected)
                         .font(AppFont.text(15, weight: .bold))
@@ -352,9 +352,9 @@ struct AdvanceView: View {
     /// "restituiti 25,00 €", "mancano 25,00 €", or both.
     private func progress(_ status: DebtorStatus) -> String? {
         var parts: [String] = []
-        if status.refunded.amount > 0 { parts.append("restituiti \(format(status.refunded))") }
+        if status.refunded.amount > 0 { parts.append("restituiti \(status.refunded.shown())") }
         if let missing = status.missing, missing.amount > 0 {
-            parts.append("mancano \(format(missing))")
+            parts.append("mancano \(missing.shown())")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -517,9 +517,5 @@ struct AdvanceView: View {
             return
         }
         model.setDebtorShare(money, for: person.id, on: split.id, of: block.id)
-    }
-
-    private func format(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency))
     }
 }

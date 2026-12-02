@@ -195,9 +195,7 @@ struct MovementDetailView: View {
 
     /// "£8,45 · controvalore in arrivo": the other currencies under the amount.
     private func otherAmountsLine(_ movement: Movement) -> String? {
-        var parts = movement.otherAmounts.map {
-            $0.amount.formatted(.currency(code: $0.currency))
-        }
+        var parts = movement.otherAmounts.map { $0.shown() }
         if movement.isAwaitingRate { parts.append("controvalore in arrivo") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -305,7 +303,7 @@ struct MovementDetailView: View {
         case .closed: return "Chiuso: il resto è mio"
         case .open, .none:
             guard let missing = status.missing else { return "Non so ancora quanto" }
-            let money = missing.amount.formatted(.currency(code: missing.currency))
+            let money = missing.shown()
             let owing = model.debtorStatus(of: split, in: block)
                 .filter { ($0.missing?.amount ?? 0) > 0 }.count
             return owing > 0 ? "\(owing) ti devono ancora \(money)" : "Mi devono ancora \(money)"
@@ -399,7 +397,7 @@ struct MovementDetailView: View {
             Text("Unito con la tua spesa").typeStyle(.label).padding(.bottom, Spacing.small)
             KeyValueRow(part.counterparty ?? part.description) {
                 Text(
-                    "\(part.amount.amount.formatted(.currency(code: part.amount.currency))) · "
+                    "\(part.amount.shown()) · "
                         + part.date.startOfDay().formatted(.dateTime.day().month(.abbreviated))
                 )
                 .monospacedDigit()
@@ -435,7 +433,7 @@ struct MovementDetailView: View {
                 accounts.account(id: other.movement.accountID)?.displayName ?? "Un altro conto"
             ) {
                 Text(
-                    "\(other.movement.amount.amount.formatted(.currency(code: other.movement.amount.currency))) · "
+                    "\(other.movement.amount.shown()) · "
                         + other.movement.date.startOfDay().formatted(
                             .dateTime.day().month(.abbreviated))
                 )

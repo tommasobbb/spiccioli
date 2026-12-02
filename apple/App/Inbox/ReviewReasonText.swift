@@ -15,7 +15,7 @@ extension ReviewReason {
         switch self {
         case .amountChanged(let split):
             let name = categories.category(id: split.categoryID)?.displayName ?? split.kind.label
-            let amount = split.amount.amount.formatted(.currency(code: split.amount.currency))
+            let amount = split.amount.shown()
             return
                 "L'importo è cambiato: la differenza è finita su «\(name)» (ora \(amount)). Controlla come è diviso."
         }

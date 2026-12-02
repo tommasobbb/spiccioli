@@ -40,7 +40,7 @@ struct InboxCategorySheet: View {
         let movement = block.movement
         return [
             movement.displayTitle,
-            movement.amount.amount.formatted(.currency(code: movement.amount.currency)),
+            movement.amount.shown(),
             movement.date.startOfDay().formatted(.dateTime.weekday().day().month(.abbreviated)),
         ].joined(separator: " · ")
     }

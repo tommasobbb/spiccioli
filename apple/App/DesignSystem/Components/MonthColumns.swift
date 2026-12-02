@@ -58,7 +58,8 @@ struct MonthColumns: View {
 
     /// "214": the column says the size, the card's big number says the cents.
     private static func whole(_ value: Decimal) -> String {
-        value.formatted(.number.precision(.fractionLength(0)))
+        AmountPrivacy.shared.isHidden
+            ? AmountPrivacy.mask : value.formatted(.number.precision(.fractionLength(0)))
     }
 
     /// The column's height as a share of the largest, 0...1. Only a length on screen: money

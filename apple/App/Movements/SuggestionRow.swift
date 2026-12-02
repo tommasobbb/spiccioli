@@ -43,11 +43,9 @@ struct SuggestionRow: View {
             }
             .font(AppFont.text(13.5, relativeTo: .footnote))
             if let missing = model.stillExpected(for: suggestion, in: block) {
-                Text(
-                    "aspetti ancora \(missing.amount, format: .currency(code: missing.currency))"
-                )
-                .typeStyle(.caption)
-                .foregroundStyle(Palette.muted)
+                Text("aspetti ancora \(missing.shown())")
+                    .typeStyle(.caption)
+                    .foregroundStyle(Palette.muted)
             }
         }
         .padding(.horizontal, 10)

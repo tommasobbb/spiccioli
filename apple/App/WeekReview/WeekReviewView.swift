@@ -264,7 +264,7 @@ struct WeekReviewView: View {
         let unknown = debts.contains(where: \.hasUnknownShare)
         return Group {
             title(
-                model.owed(debts).map { "Ti devono \(format($0))" } ?? "Ti devono ancora",
+                model.owed(debts).map { "Ti devono \($0.shown())" } ?? "Ti devono ancora",
                 subtitle: unknown
                     ? "Su qualche spesa non so ancora quanto. Te lo ricordo io."
                     : "Te lo ricordo io, così non devi tenerlo a mente.")
@@ -306,7 +306,7 @@ struct WeekReviewView: View {
     /// "30,00 €", "30,00 € + ?" or "?" when I don't know their share yet.
     private func amount(of debt: OpenDebt) -> String {
         guard debt.missing.amount > 0 else { return "?" }
-        return format(debt.missing) + (debt.hasUnknownShare ? " + ?" : "")
+        return debt.missing.shown() + (debt.hasUnknownShare ? " + ?" : "")
     }
 
     /// "Cena da Mario e altre 2 · dal 23 nov".
@@ -323,10 +323,6 @@ struct WeekReviewView: View {
             default: "\(title) e altre \(others)"
             }
         return "\(what) · \(since)"
-    }
-
-    private func format(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency))
     }
 
     // MARK: The week
@@ -382,7 +378,7 @@ struct WeekReviewView: View {
     /// in white: never red. In euro, as on the Home.
     private func comparison(_ change: Money) -> some View {
         let less = change.isNegative
-        let amount = format(less ? -change : change)
+        let amount = (less ? -change : change).shown()
         return Pill(
             title: less
                 ? "↓ \(amount) meno della settimana prima"

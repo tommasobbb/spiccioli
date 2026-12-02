@@ -151,7 +151,7 @@ struct AccountsView: View {
         guard !account.isUntrackedCash, let balance = model.balances[account.id] else {
             return account.displayName
         }
-        let amount = balance.amount.formatted(.currency(code: balance.currency))
+        let amount = balance.shown()
         return "\(account.displayName) · \(amount)"
     }
 

@@ -97,7 +97,7 @@ struct CategorySpendingView: View {
 
     /// "238 €": an average needs no cents.
     private static func whole(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency).precision(.fractionLength(0)))
+        money.shown(wholeUnits: true)
     }
 
     private func subcategories(_ children: [CategoryTotal]) -> some View {
@@ -178,7 +178,7 @@ struct SummaryLineRow: View {
             line.paid != line.amount ? line.paid.amount : -movement.baseAmount.amount
         let month = line.accrual.map { "mese \($0.number) di \($0.of)" }
         guard paid != line.amount.amount else { return month }
-        let of = "su " + paid.formatted(.currency(code: line.amount.currency))
+        let of = "su " + paid.shown(in: line.amount.currency)
         return month.map { $0 + " · " + of } ?? of
     }
 

@@ -42,6 +42,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: spiccioli
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # App/Assets.xcassets: light, dark, tinted + macOS sizes
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Spiccioli usa Face ID per proteggere i tuoi dati."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: "1" # iPhone only for now
         ENABLE_APP_SANDBOX: YES

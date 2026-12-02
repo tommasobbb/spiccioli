@@ -164,7 +164,7 @@ struct MovementMeaningCard: View {
                 return "Giroconto"
             }
             let arrived = Transfers.arrived(split, on: target).map {
-                " (\($0.amount.formatted(.currency(code: $0.currency))))"
+                " (\($0.shown()))"
             }
             return "Giroconto → \(target.displayName)\(arrived ?? "")"
         }

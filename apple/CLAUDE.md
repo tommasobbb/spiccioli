@@ -26,6 +26,7 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           read from the rules above; ClosedWeeks = the weeks closed and "no Satispay"
                           weeks, kept on the device in UserDefaults, not synced); RecentCategories (the
                           quick add's chips); CashCount (balance + gap, or the balance only);
+                          AppLock (when the app locks: launch, or ≥ 1 minute in the background);
                           SyncNotices (sync problems → one banner per kind, offline first);
                           Model/AmountInput (an amount typed on the keypad, key by key). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
@@ -105,6 +106,11 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           (Debug only, from sign-in and Tu) shows them all. Screens use these,
                           never raw colours or fonts. Category looks (pastel + symbol by default
                           key): App/Categories/CategoryLooks.swift.
+                          Amounts become text only through `Money.shown` (App/Shared/MoneyFormat), so
+                          "Nascondi importi" (AmountPrivacy, the eye in Home and Tu, ⇧⌘H on the Mac)
+                          hides them all; fields where one is typed stay readable.
+                          App/Privacy (iPhone only): Face ID lock (AppLockModel, toggle in Tu) and the
+                          cover, a UIWindow above sheets and alerts, also shown in the app switcher.
                           Every screen is in this style (first launch = Benvenuto + Codice only);
                           keep logic in the models and packages, not in views.
 project.yml               XcodeGen spec. Edit this, never the generated .xcodeproj (gitignored).
