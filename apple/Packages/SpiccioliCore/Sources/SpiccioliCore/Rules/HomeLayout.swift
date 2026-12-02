@@ -1,3 +1,5 @@
+import Foundation
+
 // The Home is a list of cards I choose and order ("Modifica Home"), the same on every device.
 // - It travels as a list of texts (`Preferences.homeCards`): a text this version of the app does
 //   not know is skipped, so a newer device can have cards an older one has not.
@@ -6,33 +8,106 @@
 // - The header and the banks' notices are not cards: they are always there.
 
 /// A card of the Home.
-public enum HomeCard: String, CaseIterable, Hashable, Sendable, Identifiable {
+public enum HomeCard: Hashable, Sendable, Identifiable {
     /// What I spent this month, what came in, what is left.
     case spent
+    /// Ritmo del mese: spent through each day, against the month before.
+    case pace
     /// Chiudi la settimana.
-    case weekReview = "week_review"
+    case weekReview
     /// The Inbox and the events.
     case shortcuts
     /// Trips the app proposes as events.
     case trips
     /// Dove sono andati: the month by category.
-    case whereItWent = "where_it_went"
+    case whereItWent
+    /// Andamento: spent in each of the last 6 or 12 months.
+    case monthTrend(months: Int)
+    /// Entrate e uscite in each of the last 6 or 12 months.
+    case incomeAndSpending(months: Int)
+    /// One category: its spending against its usual.
+    case category(UUID)
+    /// The largest expenses of the month.
+    case largest
+    /// Where I spent the most this month.
+    case merchants
+    /// The month as a calendar, by how much each day cost.
+    case calendar
+
+    /// How many months a card over several months can show.
+    public static let monthChoices = [6, 12]
+
+    /// One of each, as they are added; the category card is made with a category.
+    public static let catalog: [HomeCard] = [
+        .spent, .pace, .calendar, .whereItWent, .largest, .merchants, .monthTrend(months: 6),
+        .incomeAndSpending(months: 6), .weekReview, .shortcuts, .trips,
+    ]
+
+    /// What makes a card the same one: its options aside, but two categories are two cards.
+    public var id: String {
+        switch self {
+        case .spent: "spent"
+        case .pace: "pace"
+        case .weekReview: "week_review"
+        case .shortcuts: "shortcuts"
+        case .trips: "trips"
+        case .whereItWent: "where_it_went"
+        case .monthTrend: "month_trend"
+        case .incomeAndSpending: "income_and_spending"
+        case .category(let id): "category:\(id.uuidString.lowercased())"
+        case .largest: "largest"
+        case .merchants: "merchants"
+        case .calendar: "calendar"
+        }
+    }
+
+    /// How it travels: the id, and the months when it has them ("month_trend:12").
+    public var text: String {
+        switch self {
+        case .monthTrend(let months), .incomeAndSpending(let months): "\(id):\(months)"
+        default: id
+        }
+    }
+
+    public init?(text: String) {
+        if let card = Self.catalog.first(where: { $0.text == text }) {
+            self = card
+            return
+        }
+        let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        let months = Int(parts[1]).flatMap { Self.monthChoices.contains($0) ? $0 : nil }
+        switch (parts[0], months, UUID(uuidString: parts[1])) {
+        case ("month_trend", let months?, _): self = .monthTrend(months: months)
+        case ("income_and_spending", let months?, _): self = .incomeAndSpending(months: months)
+        case ("category", _, let id?): self = .category(id)
+        default: return nil
+        }
+    }
 
     /// About the month looked at: a month with nothing in it has nothing to show there.
     public var isAboutTheMonth: Bool {
         switch self {
-        case .spent, .whereItWent: true
-        case .weekReview, .shortcuts, .trips: false
+        case .spent, .pace, .whereItWent, .largest, .merchants, .calendar: true
+        case .weekReview, .shortcuts, .trips, .monthTrend, .incomeAndSpending, .category: false
         }
     }
 
-    public var id: String { text }
+    /// The months it shows, when it shows several and I can choose.
+    public var months: Int? {
+        switch self {
+        case .monthTrend(let months), .incomeAndSpending(let months): months
+        default: nil
+        }
+    }
 
-    /// How it travels.
-    public var text: String { rawValue }
-
-    public init?(text: String) {
-        self.init(rawValue: text)
+    /// The same card over `months` months.
+    public func showing(months: Int) -> HomeCard {
+        switch self {
+        case .monthTrend: .monthTrend(months: months)
+        case .incomeAndSpending: .incomeAndSpending(months: months)
+        default: self
+        }
     }
 }
 
@@ -57,7 +132,7 @@ public struct HomeLayout: Hashable, Sendable {
 
     /// The app's own choice, until I change it.
     public static let standard = HomeLayout(cards: [
-        .spent, .weekReview, .shortcuts, .trips, .whereItWent,
+        .spent, .pace, .weekReview, .shortcuts, .trips, .whereItWent, .monthTrend(months: 6),
     ])
 
     /// Nil for the app's own choice: a Home put back as it was follows the app again.
@@ -65,13 +140,18 @@ public struct HomeLayout: Hashable, Sendable {
         self == .standard ? nil : cards.map(\.text)
     }
 
-    /// The cards not on the Home: those that can be added.
+    /// The cards of the catalog not on the Home: those that can be added.
     public var addable: [HomeCard] {
-        HomeCard.allCases.filter { card in !cards.contains { $0.id == card.id } }
+        HomeCard.catalog.filter { card in !cards.contains { $0.id == card.id } }
     }
 
     public mutating func add(_ card: HomeCard) {
         self = HomeLayout(cards: cards + [card])
+    }
+
+    /// The card with the same id, with other options.
+    public mutating func replace(with card: HomeCard) {
+        cards = cards.map { $0.id == card.id ? card : $0 }
     }
 
     public mutating func remove(_ card: HomeCard) {

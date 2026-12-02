@@ -124,6 +124,11 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
     /// From the 1st to the last day of the month.
     public var days: ClosedRange<CalendarDay> { firstDay...next.firstDay.adding(days: -1) }
 
+    /// The same days, one by one.
+    public var allDays: [CalendarDay] {
+        (1...days.upperBound.day).map { firstDay.adding(days: $0 - 1) }
+    }
+
     public static func < (lhs: CalendarMonth, rhs: CalendarMonth) -> Bool {
         (lhs.year, lhs.month) < (rhs.year, rhs.month)
     }

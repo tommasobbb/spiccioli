@@ -11,40 +11,67 @@ struct MonthColumn: Identifiable {
 /// A few months side by side, each column as tall as its value against the largest, the whole
 /// number above it: the past in cobalt-soft, the last month (the one looked at) in cobalt.
 /// `onAccent` is for a cobalt card (the days of a week): faint white columns with no number,
-/// the largest in lime.
+/// the largest in lime. `highlighted` is another column to put in cobalt; with `onTap` the columns
+/// are buttons. More than six columns have room for one number, the highlighted one's.
 struct MonthColumns: View {
     let columns: [MonthColumn]
     var height: CGFloat = 96
     var onAccent = false
+    var highlighted: AnyHashable?
+    var onTap: ((AnyHashable) -> Void)?
 
     var body: some View {
         let largest = columns.map(\.value).max() ?? 0
         let highlighted =
-            onAccent ? columns.first { $0.value == largest && largest > 0 }?.id : columns.last?.id
-        HStack(alignment: .bottom, spacing: 10) {
+            onAccent
+            ? columns.first { $0.value == largest && largest > 0 }?.id
+            : self.highlighted ?? columns.last?.id
+        HStack(alignment: .bottom, spacing: columns.count > 6 ? 4 : 10) {
             ForEach(columns) { column in
-                let isHighlighted = column.id == highlighted
-                VStack(spacing: 6) {
-                    if !onAccent {
-                        Text(Self.whole(column.value))
-                            .font(AppFont.text(10.5, weight: .bold, relativeTo: .caption2))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.ink)
+                if let onTap {
+                    Button {
+                        onTap(column.id)
+                    } label: {
+                        view(of: column, largest: largest, highlighted: highlighted)
+                            .contentShape(.rect)
                     }
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 8, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
-                        topTrailingRadius: 8
-                    )
-                    .fill(fill(highlighted: isHighlighted))
-                    .frame(height: max(height * Self.share(of: column.value, in: largest), 4))
-                    Text(column.label)
-                        .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
-                        .foregroundStyle(onAccent ? Palette.onAccent : Palette.muted)
+                    .buttonStyle(.plain)
+                } else {
+                    view(of: column, largest: largest, highlighted: highlighted)
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func view(of column: MonthColumn, largest: Decimal, highlighted: AnyHashable?)
+        -> some View
+    {
+        let isHighlighted = column.id == highlighted
+        return VStack(spacing: 6) {
+            if !onAccent {
+                // Always there, so the columns stay aligned; more than six are too thin
+                // for a number each.
+                Text(Self.whole(column.value))
+                    .font(AppFont.text(10.5, weight: .bold, relativeTo: .caption2))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize()
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                    .opacity(columns.count <= 6 || isHighlighted ? 1 : 0)
+            }
+            UnevenRoundedRectangle(
+                topLeadingRadius: 8, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
+                topTrailingRadius: 8
+            )
+            .fill(fill(highlighted: isHighlighted))
+            .frame(height: max(height * Self.share(of: column.value, in: largest), 4))
+            Text(column.label)
+                .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
+                .foregroundStyle(onAccent ? Palette.onAccent : Palette.muted)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func fill(highlighted: Bool) -> Color {
