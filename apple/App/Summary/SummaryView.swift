@@ -329,7 +329,7 @@ struct SummaryView: View {
     }
 
     private func color(of categoryID: UUID?) -> Color {
-        (categories.look(of: categoryID) ?? .unclassified).tint
+        (categories.look(of: categoryID) ?? .unclassified).color
     }
 }
 

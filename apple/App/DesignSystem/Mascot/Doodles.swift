@@ -3,7 +3,7 @@ import SwiftUI
 /// The hand-drawn doodles around the mascot and on hero cards: decoration only, hidden from
 /// VoiceOver. Drawn like the mascot (the mockup's SVG on a Canvas), so they stay sharp.
 enum Doodle {
-    /// A lime coin with an ink rim and a drawn "€" (the Saldo dei conti card).
+    /// A lime coin with a dark rim and a drawn "€" (the Saldo dei conti card).
     static func coin(size: CGFloat = 30) -> some View {
         CoinDoodle().frame(width: size, height: size).accessibilityHidden(true)
     }
@@ -73,7 +73,7 @@ private struct SparkleDoodle: View {
             path.closeSubpath()
             context.fill(path, with: .color(fill))
             context.stroke(
-                path, with: .color(Palette.ink),
+                path, with: .color(Palette.onBright),
                 style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
         }
     }
@@ -92,9 +92,10 @@ private struct ReceiptDoodle: View {
             var paper = Path()
             paper.addLines(edge)
             paper.closeSubpath()
-            context.fill(paper, with: .color(Palette.surface))
+            context.fill(paper, with: .color(.white))
             context.stroke(
-                paper, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round)
+                paper, with: .color(Palette.onBright),
+                style: StrokeStyle(lineWidth: 2, lineJoin: .round)
             )
             var lines = Path()
             for (y, end) in [(8.0, 18.0), (12.5, 18.0), (17.0, 14.0)] {
@@ -102,7 +103,8 @@ private struct ReceiptDoodle: View {
                 lines.addLine(to: CGPoint(x: end, y: y))
             }
             context.stroke(
-                lines, with: .color(Palette.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                lines, with: .color(Palette.onBright),
+                style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
     }
 }
@@ -114,7 +116,7 @@ private struct ConfettiDoodle: View {
         (280, 12, -35), (30, 70, 50), (260, 64, -15), (200, 52, 20), (90, 58, -40),
     ]
     private static let colors = [
-        Palette.positive, Palette.attention, Palette.surface, Palette.positive, Palette.surface,
+        Palette.positive, Palette.attention, Color.white, Palette.positive, Color.white,
         Palette.attention,
     ]
 
@@ -135,7 +137,7 @@ private struct ConfettiDoodle: View {
                             .concatenating(CGAffineTransform(translationX: x, y: y)))
                 }
                 context.fill(piece, with: .color(Self.colors[index % Self.colors.count]))
-                context.stroke(piece, with: .color(Palette.ink), lineWidth: 1.5)
+                context.stroke(piece, with: .color(Palette.onBright), lineWidth: 1.5)
             }
         }
     }
@@ -165,7 +167,7 @@ private struct PlaneDoodle: View {
             let plane = Self.plane.applying(place)
             context.fill(plane, with: .color(Palette.positive))
             context.stroke(
-                plane, with: .color(Palette.ink),
+                plane, with: .color(Palette.onBright),
                 style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
         }
     }
@@ -263,7 +265,7 @@ private struct CoinDoodle: View {
         Canvas { context, canvas in
             // The mockup's 30 × 30 box.
             context.scaleBy(x: canvas.width / 30, y: canvas.height / 30)
-            let ink = Palette.ink
+            let ink = Palette.onBright
             let rim = Path(ellipseIn: CGRect(x: 3, y: 3, width: 24, height: 24))
             context.fill(rim, with: .color(Palette.positive))
             context.stroke(rim, with: .color(ink), lineWidth: 2.2)

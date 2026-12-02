@@ -2,18 +2,24 @@ import SwiftUI
 
 /// How a category looks: a tint (a category pastel, or grey for a transfer) and an SF Symbol.
 struct CategoryLook: Hashable {
-    let tint: Color
+    /// Behind the badge's symbol.
+    let badge: Color
+    /// In charts.
+    let color: Color
     let symbol: String
-    /// The symbol's colour: ink on a pastel, white on a brand's own colour (Satispay).
-    var symbolColor = Palette.ink
+    /// The symbol's colour: the pastel's own, or white on a brand's colour (Satispay).
+    let symbolColor: Color
 
     init(_ pastel: CategoryPastel, _ symbol: String) {
-        tint = pastel.color
+        badge = pastel.badge
+        color = pastel.color
+        symbolColor = pastel.symbol
         self.symbol = symbol
     }
 
     init(tint: Color, symbol: String, symbolColor: Color = Palette.ink) {
-        self.tint = tint
+        badge = tint
+        color = tint
         self.symbol = symbol
         self.symbolColor = symbolColor
     }
@@ -23,8 +29,8 @@ struct CategoryLook: Hashable {
     static let unclassified = CategoryLook(tint: Palette.fill, symbol: "questionmark")
 }
 
-/// A rounded square in the category's pastel with its symbol in ink. Same look everywhere: lists,
-/// charts, the category picker.
+/// A rounded square in the category's pastel (a deep shade of it on dark) with its symbol. Same
+/// look everywhere: lists, the category picker.
 struct CategoryBadge: View {
     enum Size {
         case small, regular, large
@@ -62,7 +68,7 @@ struct CategoryBadge: View {
             .font(.system(size: size.icon, weight: .semibold))
             .foregroundStyle(look.symbolColor)
             .frame(width: size.side, height: size.side)
-            .background(look.tint, in: .rect(cornerRadius: size.radius))
+            .background(look.badge, in: .rect(cornerRadius: size.radius))
             .accessibilityHidden(true)
     }
 }

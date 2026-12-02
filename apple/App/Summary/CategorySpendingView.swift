@@ -105,7 +105,7 @@ struct CategorySpendingView: View {
             ForEach(children) { child in
                 NavigationLink(value: SummaryCategory(categoryID: child.categoryID)) {
                     LegendRow(
-                        color: model.look(of: categoryID).tint,
+                        color: model.look(of: categoryID).color,
                         title: model.name(of: child.categoryID), amount: child.amount
                     )
                     .contentShape(.rect)

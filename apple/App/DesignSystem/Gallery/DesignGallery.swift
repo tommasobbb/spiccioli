@@ -42,7 +42,7 @@
         private var header: some View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text("B rivista · bianco freddo").typeStyle(.label)
+                    Text("B rivista · chiaro e A notte").typeStyle(.label)
                     Text("spiccioli").typeStyle(.title)
                 }
                 Spacer()
@@ -56,16 +56,23 @@
             section("Colori") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Spacing.small)]) {
                     swatch("accent", "il blu dell'app", Palette.accent)
+                    swatch("accentText", "blu come testo", Palette.accentText)
+                    swatch("accentSoft", "azioni quiete", Palette.accentSoft)
                     swatch("attention", "guarda qui", Palette.attention)
-                    swatch("positive", "entrate, fatto", Palette.positive)
+                    swatch("attentionTint", "card di avviso", Palette.attentionTint)
+                    swatch("positive", "fatto", Palette.positive)
+                    swatch("positiveTint", "entrate", Palette.positiveTint)
                     swatch("ink", "testo", Palette.ink)
                     swatch("muted", "testo secondario", Palette.muted)
                     swatch("surface", "card", Palette.surface)
+                    swatch("raised", "il cursore", Palette.raised)
+                    swatch("slab", "toast, banche", Palette.slab)
                     swatch("destructive", "esci, scollega", Palette.destructive)
                 }
                 HStack(spacing: 6) {
                     ForEach(CategoryPastel.allCases, id: \.self) { pastel in
                         Circle().fill(pastel.color).frame(width: 26, height: 26)
+                            .overlay { Circle().fill(pastel.badge).padding(6) }
                     }
                     Text("categorie").typeStyle(.caption)
                 }

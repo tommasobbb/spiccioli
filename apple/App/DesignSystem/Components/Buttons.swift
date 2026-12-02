@@ -95,7 +95,8 @@ struct IconButtonStyle: ButtonStyle {
             .foregroundStyle(isSmall ? Palette.accentText : Palette.ink)
             .frame(width: isSmall ? 34 : 42, height: isSmall ? 34 : 42)
             .background(isSmall ? Palette.accentSoft : Palette.surface, in: .circle)
-            .shadow(color: Palette.shadow.opacity(isSmall ? 0 : 0.1), radius: 2, y: 1)  // smallShadow
+            // smallShadow
+            .shadow(color: Palette.shadow.opacity(isSmall ? 0 : 0.1), radius: 2, y: 1)
             .contentShape(.circle)
             .pressable(configuration.isPressed, enabled: isEnabled)
     }

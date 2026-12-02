@@ -316,7 +316,7 @@ struct EventDetailView: View {
             CategoryBar(
                 segments: summary.expenses.map { total in
                     CategorySegment(
-                        id: total.categoryID, color: model.look(of: total.categoryID).tint,
+                        id: total.categoryID, color: model.look(of: total.categoryID).color,
                         value: total.amount.amount)
                 }
             )
@@ -324,7 +324,7 @@ struct EventDetailView: View {
             ForEach(summary.expenses) { total in
                 Divider().overlay(Palette.hairline)
                 LegendRow(
-                    color: model.look(of: total.categoryID).tint,
+                    color: model.look(of: total.categoryID).color,
                     title: model.categoryName(of: total.categoryID), amount: total.amount)
             }
         }
