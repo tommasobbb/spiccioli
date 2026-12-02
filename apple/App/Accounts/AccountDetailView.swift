@@ -138,7 +138,7 @@ struct AccountDetailView: View {
                 Divider().overlay(Palette.hairline)
                 Button("Tutti e \(recent.count) in Movimenti") { showMovements(account.id) }
                     .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.accentText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .rowPadding()
                     .buttonStyle(.plain)
@@ -179,6 +179,7 @@ struct AccountDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .tint(Palette.accent)
         .card()
     }
 

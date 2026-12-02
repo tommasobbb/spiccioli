@@ -451,11 +451,13 @@ struct EventFormView: View {
     private var datesCard: some View {
         DividedRows {
             Toggle("Date", isOn: $hasDates.animation(.snappy))
+                .tint(Palette.accent)
                 .rowPadding()
             if hasDates {
                 DatePicker("Dal", selection: $start, displayedComponents: .date)
                     .rowPadding()
                 Toggle("In corso", isOn: $goingOn.animation(.snappy))
+                    .tint(Palette.accent)
                     .rowPadding()
                 if !goingOn {
                     DatePicker("Al", selection: $end, in: start..., displayedComponents: .date)
@@ -464,7 +466,7 @@ struct EventFormView: View {
             }
         }
         .typeStyle(.strong)
-        .tint(Palette.accent)
+        .tint(Palette.accentText)
         .padding(.horizontal, Spacing.regular)
         .card(padding: 0)
     }

@@ -23,7 +23,7 @@ struct SyncNoticesView: View {
     /// "Aggiorno le banche…": the system's spinner hides under the status bar on the tabs.
     private var refreshing: some View {
         HStack(spacing: 10) {
-            ProgressView().controlSize(.small).tint(Palette.accent)
+            ProgressView().controlSize(.small).tint(Palette.accentText)
             Text("Aggiorno le banche…")
                 .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
             Spacer(minLength: 0)

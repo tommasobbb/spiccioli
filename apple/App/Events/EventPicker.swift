@@ -72,7 +72,7 @@ struct EventPicker: View {
                 if id == selected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.accentText)
                 }
             }
         }

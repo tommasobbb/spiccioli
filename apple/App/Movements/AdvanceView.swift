@@ -264,7 +264,7 @@ struct AdvanceView: View {
             HStack(spacing: Spacing.medium) {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.accentText)
                     .frame(width: 42)
                 TextField("Aggiungi chi mi deve", text: $newName)
                     .font(AppFont.text(15, weight: .semibold))
