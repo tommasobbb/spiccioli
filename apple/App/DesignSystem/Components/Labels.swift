@@ -67,10 +67,17 @@ struct Pill: View {
             .font(AppFont.text(12, weight: .bold, relativeTo: .caption))
             .lineLimit(1)
             .fixedSize()
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(textColor)
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
             .background(color, in: .capsule)
+    }
+
+    private var textColor: Color {
+        switch tone {
+        case .positive, .attention: Palette.onBright
+        case .accent, .plain, .neutral: Palette.ink
+        }
     }
 
     private var color: Color {

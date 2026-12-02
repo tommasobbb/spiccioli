@@ -101,7 +101,7 @@ struct CategoryPicker: View {
                 if isChosen {
                     RoundedRectangle(cornerRadius: Radius.small)
                         .fill(Palette.surface)
-                        .strokeBorder(Palette.accent, lineWidth: 2)
+                        .strokeBorder(Palette.accentText, lineWidth: 2)
                 }
             }
             .contentShape(.rect(cornerRadius: Radius.small))
@@ -136,7 +136,7 @@ struct CategoryPicker: View {
         HStack(spacing: Spacing.medium) {
             Image(systemName: "sparkles")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.accentText)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ricordalo per \(remember.name)").typeStyle(.strong)
                 Text("Creo una regola: la prossima volta te la propongo io")

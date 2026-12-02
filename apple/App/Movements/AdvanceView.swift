@@ -264,7 +264,7 @@ struct AdvanceView: View {
             HStack(spacing: Spacing.medium) {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.accentText)
                     .frame(width: 42)
                 TextField("Aggiungi chi mi deve", text: $newName)
                     .font(AppFont.text(15, weight: .semibold))
@@ -304,14 +304,13 @@ struct AdvanceView: View {
     /// "✓" once it all came back).
     private func debtorRow(_ status: DebtorStatus, index: Int) -> some View {
         let name = model.person(status.personID)?.name ?? "Qualcuno"
+        let pastel = CategoryPastel.allCases[index % CategoryPastel.allCases.count]
         return HStack(spacing: Spacing.medium) {
             Text(name.prefix(1).uppercased())
                 .font(AppFont.display(18))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(pastel.symbol)
                 .frame(width: 42, height: 42)
-                .background(
-                    CategoryPastel.allCases[index % CategoryPastel.allCases.count].color,
-                    in: .rect(cornerRadius: Radius.badge))
+                .background(pastel.badge, in: .rect(cornerRadius: Radius.badge))
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).typeStyle(.strong)
                 if let line = progress(status) {

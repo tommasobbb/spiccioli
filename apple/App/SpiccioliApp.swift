@@ -101,7 +101,7 @@ struct SpiccioliApp: App {
             Group {
                 if auth.isSignedIn { tabs } else { SignInView(model: auth) }
             }
-            .tint(Palette.accent)  // links, toggles, pickers: the app's colour (design system)
+            .tint(Palette.accentText)  // links, toggles, pickers: the app's colour (design system)
             // A Satispay export opened from another app ("Apri in…" / "Condividi"). Also when
             // signed out: the file waits on disk until a token is back.
             .onOpenURL { url in

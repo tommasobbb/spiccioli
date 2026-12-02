@@ -22,37 +22,63 @@ struct Spicciolo: View {
     /// The width; the height is a bit more (legs, hat).
     var size: CGFloat = 100
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Canvas { context, canvas in
-            // The mockup's coordinates: a 124 × 150 box starting at y = -16 (room for the hat).
-            context.scaleBy(x: canvas.width / 124, y: canvas.height / 150)
-            context.translateBy(x: 0, y: 16)
+            // The mockup's coordinates: a 124 × 150 box starting at y = -16 (room for the hat),
+            // with a margin all round for the sticker's border.
+            let margin = margin
+            context.scaleBy(
+                x: canvas.width / (124 + 2 * margin), y: canvas.height / (150 + 2 * margin))
+            context.translateBy(x: margin, y: 16 + margin)
+            // On dark the outline would vanish: the whole figure becomes a sticker.
+            if isSticker {
+                MascotDrawing(context: context, mood: mood, sticker: true).drawFigure()
+            }
             MascotDrawing(context: context, mood: mood).draw()
         }
+        // Negative: the margin does not count in the layout, the figure keeps its size.
+        .padding(-size * margin / 124)
         .frame(width: size, height: size * 150 / 124)
         .accessibilityHidden(true)
     }
+
+    private var isSticker: Bool { colorScheme == .dark }
+
+    /// In the drawing's own units.
+    private var margin: CGFloat { isSticker ? 8 : 0 }
 }
 
 /// The drawing commands, one mood at a time (ported from the mockup's SVG).
 private struct MascotDrawing {
     let context: GraphicsContext
     let mood: Spicciolo.Mood
+    /// Draws the light border only: the same lines, wider and all in one light colour.
+    var sticker = false
 
-    private let ink = Palette.ink
+    private let ink = Palette.onBright
+    private let stickerColor = Color(hex: 0xF3F5FC)
     private let coin = Palette.attention
     private let coinDark = Color(hex: 0xD95F0B)
     private let cheek = Color(hex: 0xFFB27A)
 
-    func draw() {
+    /// What the sticker's border goes round: limbs, coin, hat.
+    func drawFigure() {
         // Behind the coin: legs and arms.
         line(polyline((50, 104), (46, 122), (38, 122)))
         line(polyline((70, 104), (74, 122), (82, 122)))
         drawArms()
-        // The coin: body, dotted rim, shine, cheeks.
-        let body = circle(60, 62, 44)
         context.fill(body, with: .color(coin))
         line(body)
+        if mood == .party { drawPartyHat() }
+    }
+
+    private var body: Path { circle(60, 62, 44) }
+
+    func draw() {
+        drawFigure()
+        // The coin's dotted rim, shine, cheeks.
         context.stroke(
             circle(60, 62, 35), with: .color(coinDark),
             style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [2, 5]))
@@ -117,18 +143,17 @@ private struct MascotDrawing {
             context.fill(circle(77, 52, 1.7), with: .color(.white))
             line(curve((68, 44), (75, 39), (82, 43)), width: 3)
             line(curve((53, 78), (60, 74), (67, 79)))
-            text("?", size: 22, color: Palette.accent, at: (98, 18))
+            text("?", size: 22, color: Palette.accentText, at: (98, 18))
         case .sleepy:
             line(curve((40, 58), (46, 63), (52, 58)))
             line(curve((68, 58), (74, 63), (80, 58)))
             line(polyline((55, 77), (65, 77)))
-            text("z", size: 18, color: ink, at: (96, 14))
-            text("z", size: 13, color: ink, at: (108, 0))
+            text("z", size: 18, color: Palette.ink, at: (96, 14))
+            text("z", size: 13, color: Palette.ink, at: (108, 0))
         case .party:
             line(curve((40, 60), (46, 52), (52, 60)))
             line(curve((68, 60), (74, 52), (80, 60)))
             drawPartyMouth()
-            drawPartyHat()
         }
     }
 
@@ -168,8 +193,9 @@ private struct MascotDrawing {
 
     private func line(_ path: Path, color: Color? = nil, width: CGFloat = 3.5) {
         context.stroke(
-            path, with: .color(color ?? ink),
-            style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            path, with: .color(sticker ? stickerColor : color ?? ink),
+            style: StrokeStyle(
+                lineWidth: sticker ? width + 8 : width, lineCap: .round, lineJoin: .round))
     }
 
     private func text(_ string: String, size: CGFloat, color: Color, at point: (CGFloat, CGFloat)) {

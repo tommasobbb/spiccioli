@@ -284,8 +284,9 @@ struct WeekReviewView: View {
         let label = HStack(spacing: Spacing.medium) {
             Text(debt.personID == nil ? "?" : String(name.prefix(1)).uppercased())
                 .font(AppFont.display(17, relativeTo: .headline))
+                .foregroundStyle(tint.symbol)
                 .frame(width: 42, height: 42)
-                .background(tint.color, in: .rect(cornerRadius: Radius.badge))
+                .background(tint.badge, in: .rect(cornerRadius: Radius.badge))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(name) · \(amount(of: debt))").typeStyle(.strong)
                 Text(detail(of: debt)).typeStyle(.caption).foregroundStyle(Palette.muted)

@@ -28,7 +28,7 @@ struct SummaryLinesSection: View {
                     withAnimation(.snappy) { showingAll.toggle() }
                 }
                 .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.accentText)
             }
         }
         .padding(.top, Spacing.small)
