@@ -159,7 +159,23 @@ final class MovementsModel {
     func syncNow() async {
         var problems = await syncProblems(engine)
         if !problems.contains(.offline) { problems += await consentProblems() }
+        finishSync(problems)
+    }
+
+    /// When the last sync reached the server. Nil until one does.
+    private var lastSyncedAt: Date?
+
+    /// The app is back in front: sync, unless it did a moment ago (pulling down Control Center
+    /// makes the app inactive and active again too).
+    func syncIfStale() async {
+        guard !isRefreshing else { return }
+        if !isOffline, let lastSyncedAt, Date.now.timeIntervalSince(lastSyncedAt) < 60 { return }
+        await syncNow()
+    }
+
+    private func finishSync(_ problems: [SyncProblem]) {
         syncNotices = SyncNotices.from(problems)
+        if !isOffline { lastSyncedAt = .now }
     }
 
     /// The banks' permissions that ran out or are about to. A sync that only misses these went
@@ -199,7 +215,7 @@ final class MovementsModel {
             problems.append(syncProblem(for: error))
         }
         problems += await syncProblems(engine)
-        syncNotices = SyncNotices.from(problems)
+        finishSync(problems)
         return RefreshOutcome.from(newMovements: newMovements, problems: problems)
     }
 
