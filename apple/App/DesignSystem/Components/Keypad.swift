@@ -73,7 +73,7 @@ private struct KeypadKeyStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(configuration.isPressed ? Palette.accentSoft : Palette.surface, in: shape)
             .overlay { shape.strokeBorder(Palette.hairline) }
-            .shadow(color: Palette.ink.opacity(0.08), radius: 1, y: 1)
+            .shadow(color: Palette.shadow.opacity(0.08), radius: 1, y: 1)
             .contentShape(shape)
     }
 }
@@ -94,7 +94,7 @@ struct TypingAmount: View {
             Text("\(Text(whole).font(big).tracking(-size * 0.04))\(Text(cents).font(small))")
                 .foregroundStyle(input.isEmpty ? Palette.muted : Palette.ink)
             Capsule()
-                .fill(Palette.accent)
+                .fill(Palette.accentText)
                 .frame(width: 3, height: size * 0.7)
                 .opacity(caretOn ? 1 : 0)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] }

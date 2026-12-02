@@ -31,7 +31,7 @@ final class ToastCenter {
     }
 }
 
-/// The toast itself: an ink pill with the happy mascot and the line in bold.
+/// The toast itself: a slab with the happy mascot and the line in bold.
 struct Toast: View {
     let text: String
 
@@ -46,8 +46,8 @@ struct Toast: View {
         .foregroundStyle(Palette.onAccent)
         .padding(.vertical, 10)
         .padding(.horizontal, 14)
-        .background(Palette.ink, in: .rect(cornerRadius: 16))
-        .shadow(color: Palette.ink.opacity(0.25), radius: 14, y: 8)
+        .background(Palette.slab, in: .rect(cornerRadius: 16))
+        .shadow(color: Palette.shadow.opacity(0.25), radius: 14, y: 8)
     }
 }
 

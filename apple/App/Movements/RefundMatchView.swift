@@ -116,10 +116,10 @@ struct RefundMatchView: View {
                 .foregroundStyle(Palette.ink)
             // Money coming in: on lime, as every positive amount.
             HeroAmount(money: refund, size: 48, signed: true)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.onPositiveTint)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 2)
-                .background(Palette.positive, in: .rect(cornerRadius: 14))
+                .background(Palette.positiveTint, in: .rect(cornerRadius: 14))
             Text(
                 [
                     movement.date.startOfDay().formatted(
@@ -157,7 +157,7 @@ struct RefundMatchView: View {
             HStack(spacing: Spacing.medium) {
                 Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(isChosen ? Palette.accent : Palette.muted)
+                    .foregroundStyle(isChosen ? Palette.accentText : Palette.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(candidate.movement.displayTitle).typeStyle(.strong).lineLimit(1)
                     Text(detail(of: candidate)).typeStyle(.caption).lineLimit(1)

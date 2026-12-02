@@ -7,7 +7,7 @@ struct ActionIcon: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.accentText)
             .frame(width: 38, height: 38)
             .background(Palette.accentSoft, in: .rect(cornerRadius: 12))
     }

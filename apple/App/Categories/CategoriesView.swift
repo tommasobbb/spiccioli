@@ -145,7 +145,7 @@ struct CategoriesView: View {
                 Text("Sottocategoria")
             }
             .font(AppFont.text(15, weight: .bold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.accentText)
         }
         .buttonStyle(.plain)
         .padding(.leading, Self.indent)

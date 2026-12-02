@@ -49,7 +49,7 @@ struct QuickAddView: View {
                 .disabled(input.decimal == 0 || account == nil)
             Button("Più dettagli") { onMoreDetails(fullDraft) }
                 .font(AppFont.text(14, weight: .bold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.accentText)
                 .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Spacing.screen)
@@ -185,7 +185,7 @@ struct QuickAddView: View {
         NavigationStack {
             DatePicker("Data", selection: $draft.day, in: ...Date(), displayedComponents: .date)
                 .datePickerStyle(.graphical)
-                .tint(Palette.accent)
+                .tint(Palette.accentCalendar)
                 .padding(Spacing.screen)
                 .navigationTitle("Quando?")
                 .toolbar {

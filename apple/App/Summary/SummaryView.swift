@@ -284,7 +284,7 @@ struct SummaryView: View {
                         withAnimation(.snappy) { showingAllCategories.toggle() }
                     }
                     .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.accentText)
                 }
             }
             .padding(.top, 10)
@@ -329,7 +329,7 @@ struct SummaryView: View {
     }
 
     private func color(of categoryID: UUID?) -> Color {
-        (categories.look(of: categoryID) ?? .unclassified).tint
+        (categories.look(of: categoryID) ?? .unclassified).color
     }
 }
 
