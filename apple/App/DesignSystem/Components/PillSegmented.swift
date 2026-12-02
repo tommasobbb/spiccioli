@@ -23,7 +23,7 @@ struct PillSegmented<Value: Hashable>: View {
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 9)
-                                    .fill(Palette.surface)
+                                    .fill(Palette.raised)
                                     .smallShadow()
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }

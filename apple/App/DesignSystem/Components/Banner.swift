@@ -4,13 +4,13 @@ import SwiftUI
 /// bold, then what it means or what to do. One tone per meaning, never alarm red.
 struct Banner: View {
     enum Tone {
-        /// Ink with light text: no network. Calm, the app keeps working.
+        /// The slab with white text: no network. Calm, the app keeps working.
         case offline
         /// Lime with the happy mascot: an import that worked.
         case success
         /// Faint tangerine: something the user has to fix (a permission ran out, an edit failed).
         case attention
-        /// White: a trouble that fixes itself (a bank not answering).
+        /// The card's own colour: a trouble that fixes itself (a bank not answering).
         case calm
     }
 
@@ -35,7 +35,7 @@ struct Banner: View {
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(tone == .offline ? Palette.onAccent : Palette.ink)
+        .foregroundStyle(textColor)
         .padding(.vertical, Spacing.medium)
         .padding(.horizontal, 14)
         .background(fill, in: .rect(cornerRadius: Radius.small))
@@ -70,9 +70,17 @@ struct Banner: View {
         }
     }
 
+    private var textColor: Color {
+        switch tone {
+        case .offline: Palette.onAccent
+        case .success: Palette.onBright
+        case .attention, .calm: Palette.ink
+        }
+    }
+
     private var fill: Color {
         switch tone {
-        case .offline: Palette.ink
+        case .offline: Palette.slab
         case .success: Palette.positive
         case .attention: Palette.attentionTint
         case .calm: Palette.surface

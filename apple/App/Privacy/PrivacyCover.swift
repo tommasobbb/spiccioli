@@ -93,7 +93,7 @@ import SwiftUI
                     if lock.isLocked {
                         Button("Sblocca") { Task { await lock.unlock() } }
                             .font(AppFont.text(16, weight: .bold, relativeTo: .body))
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.accentText)
                             .padding(.horizontal, 32)
                             .frame(height: 50)
                             .background(Palette.surface, in: .capsule)

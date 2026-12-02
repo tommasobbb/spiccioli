@@ -6,7 +6,7 @@ struct MoneyText: View {
     enum Tone {
         /// Just the amount, in the surrounding font and colour (balances, totals, other currencies).
         case plain
-        /// Money moving: negative in bold ink, positive in bold ink on a lime chip, with its sign.
+        /// Money moving: negative in bold ink, positive in bold on a lime chip, with its sign.
         /// Never red or green.
         case flow
     }
@@ -22,15 +22,15 @@ struct MoneyText: View {
             let text = Text(money.shown(signed: true))
                 .monospacedDigit()
                 .fontWeight(.bold)
-                .foregroundStyle(Palette.ink)
             if money.amount > 0 {
                 text
                     .accessibilityLabel(spoken)
+                    .foregroundStyle(Palette.onPositiveTint)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Palette.positive, in: .rect(cornerRadius: 7))
+                    .background(Palette.positiveTint, in: .rect(cornerRadius: 7))
             } else {
-                text.accessibilityLabel(spoken)
+                text.accessibilityLabel(spoken).foregroundStyle(Palette.ink)
             }
         }
     }

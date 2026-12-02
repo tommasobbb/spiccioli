@@ -10,7 +10,7 @@ struct SignInView: View {
         NavigationStack {
             WelcomeStep(model: model)
         }
-        .tint(Palette.accent)
+        .tint(Palette.accentText)
     }
 }
 
@@ -70,6 +70,7 @@ private struct WelcomeStep: View {
         var start = AttributedString("I tuoi soldi, tutti in un ")
         var marked = AttributedString("posto solo")
         marked.backgroundColor = Palette.positive
+        marked.foregroundColor = Palette.onBright
         start.append(marked)
         start.append(AttributedString("."))
         return start
@@ -169,7 +170,7 @@ private struct CodeStep: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "laptopcomputer")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.accentText)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.tight) {

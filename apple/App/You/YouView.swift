@@ -250,6 +250,7 @@ struct YouView: View {
                     title: "Blocca con Face ID", systemImage: "faceid",
                     detail: "All'avvio e dopo un minuto fuori")
             }
+            .tint(Palette.accent)
             .alert(
                 "Blocco non attivato",
                 isPresented: Binding(

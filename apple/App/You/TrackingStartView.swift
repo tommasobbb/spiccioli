@@ -63,7 +63,7 @@ struct TrackingStartView: View {
         )
         .datePickerStyle(.graphical)
         .labelsHidden()
-        .tint(Palette.accent)
+        .tint(Palette.accentCalendar)
         .card()
     }
 
