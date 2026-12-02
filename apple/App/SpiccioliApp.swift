@@ -17,6 +17,7 @@ struct SpiccioliApp: App {
     @State private var imports: SatispayImports
     @State private var summary: SummaryModel
     @State private var events: EventsModel
+    @State private var home: HomeLayoutModel
     @State private var weekReview: WeekReviewModel
     @State private var banks: BanksModel
     @State private var tab = AppTab.home
@@ -69,6 +70,7 @@ struct SpiccioliApp: App {
         _summary = State(
             initialValue: SummaryModel(
                 movements: movements, categories: categories, accounts: accounts))
+        _home = State(initialValue: HomeLayoutModel(store: store, engine: engine))
         _weekReview = State(
             initialValue: WeekReviewModel(
                 movements: movements, categories: categories, accounts: accounts))
@@ -157,7 +159,7 @@ struct SpiccioliApp: App {
                 SummaryView(
                     model: summary, movements: movements, categories: categories, rules: rules,
                     accounts: accounts, weekReview: weekReview, imports: imports, events: events,
-                    showInbox: { tab = .inbox }, showBanks: showBanks
+                    home: home, showInbox: { tab = .inbox }, showBanks: showBanks
                 )
             }
             Tab(AppTab.inbox.title, systemImage: AppTab.inbox.systemImage, value: .inbox) {
@@ -219,6 +221,7 @@ struct SpiccioliApp: App {
         .task { await movements.observeSuggestions() }
         .task { await movements.observePeople() }
         .task { await movements.observeTrackingWindow() }
+        .task { await home.observe() }
         .task { await events.observe() }
         .task { await events.observeTrips() }
         // The split editor picks events: it is opened from many screens, so they get the
