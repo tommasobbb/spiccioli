@@ -33,6 +33,10 @@ struct SpiccioliApp: App {
     @State private var youPath = NavigationPath()
     /// Movimenti's account chip, so an account's detail can open Movimenti on it.
     @State private var movementsAccount: UUID?
+    #if os(iOS)
+        /// Face ID, and the cover in the app switcher.
+        @State private var appLock = AppLockModel()
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -122,7 +126,23 @@ struct SpiccioliApp: App {
             .toastOverlay(toasts)
             .environment(toasts)
             .launchSplash()
+            #if os(iOS)
+                .privacyCover(appLock)
+                .environment(appLock)
+            #endif
         }
+        #if os(macOS)
+            .commands {
+                CommandGroup(after: .toolbar) {
+                    Button(
+                        AmountPrivacy.shared.isHidden ? "Mostra importi" : "Nascondi importi"
+                    ) {
+                        AmountPrivacy.shared.isHidden.toggle()
+                    }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                }
+            }
+        #endif
     }
 
     /// Shown once signed in: its tasks start the syncs, so nothing runs without a token.

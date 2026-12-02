@@ -162,9 +162,12 @@ struct SummaryView: View {
     /// The answer to the Home's question: how much I spent this month.
     private func hero(_ summary: SpendingSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Speso a \(model.month.shortName)")
-                .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                .opacity(0.85)
+            HStack(spacing: 0) {
+                Text("Speso a \(model.month.shortName)")
+                    .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                    .opacity(0.85)
+                HideAmountsButton().padding(.vertical, -14)  // tappable, without a taller line
+            }
             HeroAmount(money: summary.totalExpenses)
                 .padding(.top, 6).padding(.bottom, 10)
             HStack(spacing: 6) {
@@ -200,8 +203,7 @@ struct SummaryView: View {
     /// ottobre" in white: never red.
     private func comparison(_ change: Money) -> some View {
         let less = change.isNegative
-        let amount = (less ? -change : change).amount
-            .formatted(.currency(code: change.currency))
+        let amount = (less ? -change : change).shown()
         let month = model.previousMonthName
         return Pill(
             title: less ? "↓ \(amount) meno di \(month)" : "↑ \(amount) più di \(month)",

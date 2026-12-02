@@ -193,7 +193,7 @@ struct RefundMatchView: View {
         ]
         if let status = candidate.status, candidate.isOpen {
             if let missing = status.missing {
-                parts.append("mancano " + format(missing))
+                parts.append("mancano " + missing.shown())
             } else {
                 parts.append("non so quanto")
             }
@@ -284,9 +284,5 @@ struct RefundMatchView: View {
         if !senderChosen {
             sender = model.proposedSender(of: block, for: chosen)
         }
-    }
-
-    private func format(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency))
     }
 }

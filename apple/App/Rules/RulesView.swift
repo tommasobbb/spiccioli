@@ -107,10 +107,14 @@ private struct RuleRow: View {
         var parts: [String] = []
         if let account = model.account(id: rule.accountID) { parts.append(account.displayName) }
         if rule.direction != .any { parts.append(rule.direction.label.lowercased()) }
+        // As written in the rule, or dots when amounts are hidden.
+        func shown(_ amount: Decimal) -> String {
+            AmountPrivacy.shared.isHidden ? AmountPrivacy.mask : "\(amount)"
+        }
         switch (rule.amountMin, rule.amountMax) {
-        case (let low?, let high?): parts.append("da \(low) a \(high) €")
-        case (let low?, nil): parts.append("da \(low) € in su")
-        case (nil, let high?): parts.append("fino a \(high) €")
+        case (let low?, let high?): parts.append("da \(shown(low)) a \(shown(high)) €")
+        case (let low?, nil): parts.append("da \(shown(low)) € in su")
+        case (nil, let high?): parts.append("fino a \(shown(high)) €")
         case (nil, nil): break
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

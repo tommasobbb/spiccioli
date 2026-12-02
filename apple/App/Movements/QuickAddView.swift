@@ -230,7 +230,7 @@ struct QuickAddView: View {
         let currency = account?.currency ?? "EUR"
         var line = "Salvato: "
         if !what.isEmpty { line += "\(what), " }
-        line += amount.formatted(.currency(code: currency))
+        line += amount.shown(in: currency)
         if let account {
             line += account.type == .cash ? " in contanti" : " su \(account.displayName)"
         }

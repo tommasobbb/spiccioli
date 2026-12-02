@@ -144,9 +144,8 @@ struct AccrualView: View {
 
     /// "A gennaio non vedrai un picco di 480,00 €: ogni mese conta 40,00 €."
     private var sentence: String {
-        let format = { (money: Money) in money.amount.formatted(.currency(code: money.currency)) }
-        return "A \(paidIn.shortName) non vedrai un picco di \(format(amount)): "
-            + "ogni mese conta \(format(monthly))."
+        "A \(paidIn.shortName) non vedrai un picco di \(amount.shown()): "
+            + "ogni mese conta \(monthly.shown())."
     }
 
     /// A year before and after the payment, and the start already chosen if it is further.

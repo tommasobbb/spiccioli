@@ -144,11 +144,7 @@ struct MovementsView: View {
         HStack {
             Text(Self.title(of: day.date))
             Spacer()
-            Text(
-                day.total.amount,
-                format: .currency(code: day.total.currency).sign(strategy: .always())
-            )
-            .monospacedDigit()
+            Text(day.total.shown(signed: true)).monospacedDigit()
         }
         .typeStyle(.label)
         .padding(.horizontal, 2)

@@ -137,7 +137,7 @@ struct EventsView: View {
     /// "Weekend a Torino", "giugno 2026 · 186,20 €".
     private func archivedRow(_ event: Event) -> some View {
         let total = model.summary(of: event).total
-        let amount = total.amount.formatted(.currency(code: total.currency))
+        let amount = total.shown()
         return ActionRowLabel(
             title: event.name, systemImage: "airplane",
             detail: [event.datesText, amount].compactMap { $0 }.joined(separator: " · "),
@@ -364,8 +364,7 @@ struct EventSuggestionRow: View {
 
     /// "ven 3 ott · Revolut · −12,30 €".
     private var notes: String {
-        let amount = movement.amount.amount.formatted(
-            .currency(code: movement.amount.currency).sign(strategy: .always()))
+        let amount = movement.amount.shown(signed: true)
         return [
             movement.date.startOfDay().formatted(.dateTime.weekday().day().month(.abbreviated)),
             account, amount,

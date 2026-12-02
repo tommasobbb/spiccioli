@@ -158,7 +158,7 @@ struct SplitEditorView: View {
                 Spacer()
                 if let remainder {
                     if remainder.amount == 0 {
-                        Pill(title: "✓ \(format(remainder))", tone: .positive)
+                        Pill(title: "✓ \(remainder.shown())", tone: .positive)
                     } else {
                         MoneyText(money: remainder).font(AppFont.text(15, weight: .bold))
                     }
@@ -395,9 +395,5 @@ struct SplitEditorView: View {
 
     private func index(of piece: PieceDraft) -> Int {
         draft.pieces.firstIndex { $0.id == piece.id } ?? 0
-    }
-
-    private func format(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency))
     }
 }

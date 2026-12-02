@@ -71,11 +71,11 @@ struct CountCashView: View {
             .card()
         case .missing(let missing):
             choices(
-                "Mancano \(Self.text(missing)): piccole spese che non hai segnato?",
+                "Mancano \(missing.shown()): piccole spese che non hai segnato?",
                 record: "Sì, segnale come spesa")
         case .extra(let extra):
             choices(
-                "Ce ne sono \(Self.text(extra)) in più: da dove arrivano?",
+                "Ce ne sono \(extra.shown()) in più: da dove arrivano?",
                 record: "Sì, segnali da classificare")
         }
     }
@@ -102,16 +102,12 @@ struct CountCashView: View {
     }
 
     private var expected: String {
-        model.balances[account.id].map(Self.text) ?? ""
-    }
-
-    private static func text(_ money: Money) -> String {
-        money.amount.formatted(.currency(code: money.currency))
+        model.balances[account.id].map { $0.shown() } ?? ""
     }
 
     private func save() {
         if model.countCash(account, counted: input.decimal, recordDifference: recordDifference) {
-            let counted = input.decimal.formatted(.currency(code: account.currency))
+            let counted = input.decimal.shown(in: account.currency)
             toasts.show("Saldo aggiornato: \(counted)")
             dismiss()
         }

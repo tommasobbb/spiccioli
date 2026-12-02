@@ -18,6 +18,9 @@ struct YouView: View {
     let showMovements: (UUID) -> Void
     @State private var pickingFile = false
     @State private var signingOut = false
+    #if os(iOS)
+        @Environment(AppLockModel.self) private var appLock
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -26,6 +29,10 @@ struct YouView: View {
                     Text("Tu").typeStyle(.title)
                         .padding(.top, Spacing.tight)
                     NavigationLink(value: YouRoute.accounts) { balanceCard }
+                        // Over the link, not in it: a button inside a link is not reliable.
+                        .overlay(alignment: .bottomTrailing) {
+                            HideAmountsButton().padding(Spacing.small)
+                        }
                     LazyVGrid(columns: Self.grid, spacing: Spacing.medium) {
                         banksTile
                         tile(
@@ -196,6 +203,10 @@ struct YouView: View {
                     title: "Traccio da", systemImage: "calendar",
                     detail: movements.trackingStartText ?? "Da sempre", opensPage: true)
             }
+            #if os(iOS)
+                Divider().overlay(Palette.hairline)
+                lockRow
+            #endif
             Divider().overlay(Palette.hairline)
             Button {
                 pickingFile = true
@@ -227,6 +238,29 @@ struct YouView: View {
         .padding(.horizontal, Spacing.regular)  // separators start at the text's edge
         .card(padding: 0)
     }
+
+    #if os(iOS)
+        private var lockRow: some View {
+            Toggle(
+                isOn: Binding(
+                    get: { appLock.isEnabled },
+                    set: { enabled in Task { await appLock.setEnabled(enabled) } })
+            ) {
+                ActionRowLabel(
+                    title: "Blocca con Face ID", systemImage: "faceid",
+                    detail: "All'avvio e dopo un minuto fuori")
+            }
+            .alert(
+                "Blocco non attivato",
+                isPresented: Binding(
+                    get: { appLock.message != nil }, set: { if !$0 { appLock.message = nil } })
+            ) {
+                Button("OK") {}
+            } message: {
+                Text(appLock.message ?? "")
+            }
+        }
+    #endif
 
     private static var signOutTitle: String {
         #if os(macOS)
