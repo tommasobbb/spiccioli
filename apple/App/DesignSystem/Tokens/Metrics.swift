@@ -26,12 +26,12 @@ extension View {
     /// The cards' shadow: a faint dark edge plus a wide blue glow below, no border.
     func softShadow() -> some View {
         self
-            .shadow(color: Palette.ink.opacity(0.05), radius: 1, y: 1)
-            .shadow(color: Palette.accent.opacity(0.14), radius: 14, y: 10)
+            .shadow(color: Palette.shadow.opacity(0.05), radius: 1, y: 1)
+            .shadow(color: Palette.glow.opacity(0.14), radius: 14, y: 10)
     }
 
     /// A small object's shadow (round icon buttons, the segmented control's thumb).
     func smallShadow() -> some View {
-        shadow(color: Palette.ink.opacity(0.1), radius: 2, y: 1)
+        shadow(color: Palette.shadow.opacity(0.1), radius: 2, y: 1)
     }
 }
