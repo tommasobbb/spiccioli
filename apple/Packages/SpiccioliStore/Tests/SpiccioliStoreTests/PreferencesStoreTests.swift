@@ -99,6 +99,67 @@ struct PreferencesStoreTests {
         #expect(rows == 1)
     }
 
+    @Test func theHomeCardsAreSeenAtOnceAndOnlyTheLastOnesWait() throws {
+        let store = try LocalStore.inMemory()
+        #expect(try store.homeCards() == nil)
+
+        try store.setHomeCards(["spent"])
+        try store.setHomeCards(["pace", "spent"])
+
+        #expect(try store.homeCards() == ["pace", "spent"])
+        #expect(try store.pendingMutations().count == 1)
+    }
+
+    @Test func aWaitingTrackingStartAndWaitingHomeCardsDoNotReplaceEachOther() throws {
+        let store = try LocalStore.inMemory()
+
+        try store.setTrackingStart(december1)
+        try store.setHomeCards(["pace"])
+
+        #expect(try store.pendingMutations().count == 2)
+        #expect(try store.trackingWindow() == TrackingWindow(start: december1))
+        #expect(try store.homeCards() == ["pace"])
+    }
+
+    @Test func anEditSentChangesOnlyItsOwnField() throws {
+        let store = try LocalStore.inMemory()
+        let mine = Preferences(id: UUID(), trackingStart: december1, homeCards: ["spent"])
+        try store.apply(
+            ChangePage(
+                until: 2, hasMore: false, preferences: Synced(mine, version: 2, deletedAt: nil)))
+        func send() throws {
+            let pushed = try store.pendingMutations()
+            try store.acknowledge(
+                pushed: pushed, results: pushed.map { MutationResult(id: $0.id, outcome: .applied) }
+            )
+        }
+
+        try store.setTrackingStart(nil)
+        try send()
+        #expect(try store.homeCards() == ["spent"])
+
+        try store.setTrackingStart(december1)
+        try send()
+        try store.setHomeCards([])
+        try send()
+        #expect(try store.trackingWindow() == TrackingWindow(start: december1))
+        #expect(try store.homeCards() == [])  // an empty Home is not the default one
+    }
+
+    @Test func theHomeCardsOfAnotherDeviceArriveAndBothFieldsComeBackFromTheRow() throws {
+        let store = try LocalStore.inMemory()
+        let preferences = Preferences(
+            id: UUID(), trackingStart: december1, homeCards: ["pace", "month_trend:6"])
+
+        try store.apply(
+            ChangePage(
+                until: 2, hasMore: false,
+                preferences: Synced(preferences, version: 2, deletedAt: nil)))
+
+        #expect(try store.homeCards() == ["pace", "month_trend:6"])
+        #expect(try store.trackingWindow() == TrackingWindow(start: december1))
+    }
+
     @Test func theBalancesDoNotChange() throws {
         let store = try storeWithAccounts()
         try store.apply(page(2, [bankCoffee("-10.00", day: 20), decemberCoffee("-5.00", day: 2)]))

@@ -198,6 +198,30 @@ public final class LocalStore: Sendable {
         return window
     }
 
+    /// The cards of the Home with this device's pending edit on top; nil = the app's own choice.
+    public func homeCards() throws -> [String]? {
+        try writer.read(Self.visibleHomeCards)
+    }
+
+    /// The Home's cards now, then again after every change. For SwiftUI.
+    public func homeCardsUpdates() -> some AsyncSequence<[String]?, any Error> {
+        ValueObservation.tracking(Self.visibleHomeCards).removeDuplicates().values(in: writer)
+    }
+
+    /// The cards of the Home in order (nil = the app's own choice), saved now and sent at the
+    /// next sync to every device.
+    public func setHomeCards(_ cards: [String]?) throws {
+        try writer.write { db in
+            try Outbox.enqueue(.setHomeCards(id: UUID.v7(), cards: cards), db)
+        }
+    }
+
+    static func visibleHomeCards(_ db: Database) throws -> [String]? {
+        var cards = try Preferences.fetchOne(db)?.homeCards
+        for case .setHomeCards(_, let edited) in try Outbox.all(db) { cards = edited }
+        return cards
+    }
+
     /// Edits not on the server yet.
     public func pendingEditCount() throws -> Int {
         try writer.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0 }
@@ -1090,9 +1114,14 @@ public final class LocalStore: Sendable {
                     try no.save(db)
                     continue
                 case .setTrackingStart(_, let day):
-                    // The server's row (and its id) comes with the next pull and replaces this.
-                    let id = try Preferences.fetchOne(db)?.id ?? UUID.v7()
-                    try Preferences(id: id, trackingStart: day).save(db)
+                    var preferences = try Preferences.fetchOrNew(db)
+                    preferences.trackingStart = day
+                    try preferences.save(db)
+                    continue
+                case .setHomeCards(_, let cards):
+                    var preferences = try Preferences.fetchOrNew(db)
+                    preferences.homeCards = cards
+                    try preferences.save(db)
                     continue
                 case .linkTransfer(_, let a, let b), .unlinkTransfer(_, let a, let b):
                     for id in [a, b] {

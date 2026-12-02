@@ -122,7 +122,8 @@ extension Components.Schemas.SyncedPreferences {
                 id: try parseID(id),
                 trackingStart: try trackingStart.map { (day) throws(APIError) in
                     try parseDay(day)
-                }),
+                },
+                homeCards: homeCards),
             version: Int64(version), deletedAt: nil)
     }
 }
@@ -448,6 +449,8 @@ extension Mutation {
         case .setTrackingStart(let id, let day):
             .setTrackingStart(
                 .init(_type: .setTrackingStart, id: apiID(id), trackingStart: day?.iso))
+        case .setHomeCards(let id, let cards):
+            .setHomeCards(.init(_type: .setHomeCards, id: apiID(id), homeCards: cards))
         }
     }
 }

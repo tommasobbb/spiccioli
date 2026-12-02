@@ -254,6 +254,12 @@ enum Schema {
                 t.column("tracking_start", .text)
             }
         }
+        // The cards of my Home, in order: a JSON list of texts (null = the app's own choice).
+        migrator.registerMigration("v16") { db in
+            try db.alter(table: "preferences") { t in
+                t.add(column: "home_cards", .text)
+            }
+        }
         return migrator
     }
 }

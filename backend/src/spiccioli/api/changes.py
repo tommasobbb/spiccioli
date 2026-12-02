@@ -24,6 +24,7 @@ from spiccioli.api.schemas import (
     PushIn,
     PushOut,
     RenameAccountIn,
+    SetHomeCardsIn,
     SetReviewIn,
     SetTitleIn,
     SetTrackingStartIn,
@@ -85,6 +86,7 @@ from spiccioli.services.mutations import (
     Mutation,
     RenameAccount,
     ReplaceSplits,
+    SetHomeCards,
     SetReview,
     SetTitle,
     SetTrackingStart,
@@ -238,6 +240,8 @@ def _mutation(m: MutationIn) -> Mutation:
             return UnlinkTransfer(m.id, m.a, m.b)
         case SetTrackingStartIn():
             return SetTrackingStart(m.id, m.tracking_start)
+        case SetHomeCardsIn():
+            return SetHomeCards(m.id, m.home_cards)
         case _:
             return ReplaceSplits(m.id, m.movement_id, m.base_splits_version, _drafts(m.splits))
 
@@ -379,7 +383,9 @@ def _person(p: Person) -> SyncedPerson:
 
 
 def _preferences(p: Preferences) -> SyncedPreferences:
-    return SyncedPreferences(id=p.id, tracking_start=p.tracking_start, version=p.version)
+    return SyncedPreferences(
+        id=p.id, tracking_start=p.tracking_start, home_cards=p.home_cards, version=p.version
+    )
 
 
 def _event(e: Event) -> SyncedEvent:

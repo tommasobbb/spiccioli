@@ -402,6 +402,9 @@ class Preferences(SyncedMixin, Base):
 
     `tracking_start`: the first payment day the app shows (None = all of them). Meaning, not a
     fact: the server only keeps it to sync it; older movements stay here and on the devices.
+
+    `home_cards`: the cards of the Home in order, as the app writes them (None = the app's own
+    choice). Opaque here: what each one is, the app knows.
     """
 
     __tablename__ = "preferences"
@@ -411,6 +414,7 @@ class Preferences(SyncedMixin, Base):
     )
 
     tracking_start: Mapped[dt.date | None] = mapped_column(Date)
+    home_cards: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class DismissedSuggestion(SyncedMixin, Base):

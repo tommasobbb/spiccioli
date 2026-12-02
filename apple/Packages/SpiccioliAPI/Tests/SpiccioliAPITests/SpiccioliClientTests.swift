@@ -524,6 +524,40 @@ struct SpiccioliClientSyncTests {
         #expect(sent[1]["tracking_start"] == nil)  // left out: every movement
     }
 
+    @Test func theHomeCardsArriveAndArePushed() async throws {
+        let json = """
+            {
+              "until": 4, "has_more": false, "connections": [], "accounts": [], "balances": [],
+              "categories": [], "people": [], "events": [], "rules": [],
+              "dismissed_suggestions": [], "movements": [],
+              "preferences": {"id": "019aa1c2-0000-7000-8000-0000000000b1",
+                              "tracking_start": null, "version": 4,
+                              "home_cards": ["pace", "a card of the future"]}
+            }
+            """
+        let page = try await client(CannedTransport(status: 200, json: json))
+            .changes(since: 0, limit: 500)
+        #expect(page.preferences?.value.homeCards == ["pace", "a card of the future"])
+
+        let recorder = BodyRecorder()
+        let mutations: [Mutation] = [
+            .setHomeCards(id: UUID(), cards: ["spent", "pace"]),
+            .setHomeCards(id: UUID(), cards: nil),
+        ]
+        let results = mutations.map { #"{"id": "\#($0.id)", "outcome": "applied"}"# }
+        let transport = CannedTransport(
+            status: 200, json: #"{"results": [\#(results.joined(separator: ","))]}"#,
+            recorder: recorder)
+
+        _ = try await client(transport).push(mutations)
+
+        let sent = try #require(
+            try jsonObject(await recorder.body)["mutations"] as? [[String: Any]])
+        #expect(sent.map { $0["type"] as? String } == ["set_home_cards", "set_home_cards"])
+        #expect(sent[0]["home_cards"] as? [String] == ["spent", "pace"])
+        #expect(sent[1]["home_cards"] == nil)  // left out: the app's own choice
+    }
+
     @Test func aPageWithoutPreferencesHasNone() async throws {
         let page = try await client(CannedTransport(status: 200, json: changesJSON))
             .changes(since: 0, limit: 500)

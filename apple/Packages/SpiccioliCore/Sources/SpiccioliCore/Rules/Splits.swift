@@ -227,7 +227,7 @@ extension MovementBlock {
             .upsertAccount, .renameAccount,
             .deleteMovement,
             .addBalanceSnapshot, .dismissSuggestion, .linkTransfer, .unlinkTransfer,
-            .unmergeMovements, .setTrackingStart:
+            .unmergeMovements, .setTrackingStart, .setHomeCards:
             break  // nothing to change on the block: the store adds or removes rows
         }
         return block

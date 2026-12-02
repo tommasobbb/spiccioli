@@ -137,6 +137,7 @@ enum Outbox {
         case linkTransfer = "link_transfer"
         case unlinkTransfer = "unlink_transfer"
         case setTrackingStart = "set_tracking_start"
+        case setHomeCards = "set_home_cards"
 
         init(_ mutation: Mutation) {
             switch mutation {
@@ -161,6 +162,7 @@ enum Outbox {
             case .linkTransfer: self = .linkTransfer
             case .unlinkTransfer: self = .unlinkTransfer
             case .setTrackingStart: self = .setTrackingStart
+            case .setHomeCards: self = .setHomeCards
             }
         }
     }
@@ -222,6 +224,8 @@ enum Outbox {
         var merged: BlockPayload?
         /// The first payment day shown, ISO; left out = every movement.
         var trackingStart: String?
+        /// The cards of the Home; left out = the app's own choice.
+        var homeCards: [String]?
     }
 
     private static func payload(of mutation: Mutation) throws -> String {
@@ -267,6 +271,8 @@ enum Outbox {
             payload.linkedWith = b
         case .setTrackingStart(_, let day):
             payload.trackingStart = day?.iso
+        case .setHomeCards(_, let cards):
+            payload.homeCards = cards
         }
         return String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
     }
@@ -335,6 +341,8 @@ enum Outbox {
             return .unlinkTransfer(id: id, a: target, b: try required(p.linkedWith))
         case .setTrackingStart:
             return .setTrackingStart(id: id, day: try p.trackingStart.map(day(_:)))
+        case .setHomeCards:
+            return .setHomeCards(id: id, cards: p.homeCards)
         }
     }
 
