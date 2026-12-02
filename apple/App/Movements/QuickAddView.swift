@@ -70,7 +70,7 @@ struct QuickAddView: View {
             NavigationStack {
                 CategoryPicker(
                     categories: categories, kind: categoryKind, selected: draft.categoryID
-                ) { draft.categoryID = $0?.id }
+                ) { category, _ in draft.categoryID = category?.id }
             }
         }
         #if os(iOS)

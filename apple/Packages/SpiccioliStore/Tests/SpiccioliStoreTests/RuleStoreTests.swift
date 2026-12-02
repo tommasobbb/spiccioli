@@ -69,7 +69,7 @@ struct RuleStoreTests {
         try store.apply(
             ChangePage(until: 1, hasMore: false, rules: [Synced(bar, version: 1, deletedAt: nil)]))
 
-        try store.deleteRule(id: bar.id)
+        _ = try store.deleteRule(id: bar.id)
 
         #expect(try store.rules().isEmpty)
         #expect(throws: StoreError.ruleNotFound) { try store.deleteRule(id: bar.id) }
@@ -176,7 +176,7 @@ struct RuleSyncTests {
         try phone.saveRule(bar)
         try await engine.sync()
 
-        try phone.deleteRule(id: bar.id)
+        phone.release(try phone.deleteRule(id: bar.id))
         try await engine.sync()
 
         #expect(await server.rule(bar.id)?.deletedAt != nil)

@@ -85,7 +85,7 @@ struct EventStoreTests {
     @Test func aDeletedEventGoesAndItsSplitsStayWithoutIt() throws {
         let (store, trip, block) = try coffeeInATrip()
 
-        try store.deleteEvent(id: trip.id)
+        store.release(try store.deleteEvent(id: trip.id))
 
         #expect(try store.events().isEmpty)
         let splits = try #require(try store.movementBlocks().first { $0.id == block.id }).splits
@@ -96,7 +96,7 @@ struct EventStoreTests {
 
     @Test func onceTheServerTakesTheDeleteTheTablesForgetTheEvent() throws {
         let (store, trip, block) = try coffeeInATrip()
-        try store.deleteEvent(id: trip.id)
+        store.release(try store.deleteEvent(id: trip.id))
         let pushed = try store.pendingMutations()
 
         try store.acknowledge(
@@ -110,7 +110,7 @@ struct EventStoreTests {
 
     @Test func aSplitCanBeEditedRightAfterItsEventIsDeleted() throws {
         let (store, trip, block) = try coffeeInATrip()
-        try store.deleteEvent(id: trip.id)
+        _ = try store.deleteEvent(id: trip.id)
         var splits = try #require(try store.movementBlocks().first { $0.id == block.id }).splits
         splits[0].kind = .refund
 

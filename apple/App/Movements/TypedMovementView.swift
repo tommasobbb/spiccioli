@@ -214,7 +214,8 @@ struct TypedMovementView: View {
         let category = categories.category(id: draft.categoryID)
         return NavigationLink {
             CategoryPicker(categories: categories, kind: kind, selected: draft.categoryID) {
-                draft.categoryID = $0?.id
+                category, _ in
+                draft.categoryID = category?.id
             }
         } label: {
             HStack(spacing: Spacing.medium) {

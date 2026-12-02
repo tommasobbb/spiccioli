@@ -21,16 +21,18 @@ final class EventsModel {
     private let movements: MovementsModel
     private let categories: CategoriesModel
     private let accounts: AccountsModel
+    private let toasts: ToastCenter
 
     init(
         store: LocalStore, engine: SyncEngine, movements: MovementsModel,
-        categories: CategoriesModel, accounts: AccountsModel
+        categories: CategoriesModel, accounts: AccountsModel, toasts: ToastCenter
     ) {
         self.store = store
         self.engine = engine
         self.movements = movements
         self.categories = categories
         self.accounts = accounts
+        self.toasts = toasts
     }
 
     /// Follows the store for as long as the app runs.
@@ -155,10 +157,19 @@ final class EventsModel {
         update(changed)
     }
 
-    /// Gone for good: its splits stay, without an event. False when it cannot be deleted.
+    /// Gone for good once the toast is: its splits stay, without an event. False when it cannot
+    /// be deleted.
     @discardableResult
     func delete(_ event: Event) -> Bool {
-        edit { try store.deleteEvent(id: event.id) }
+        var held: HeldEdits?
+        guard edit({ held = try store.deleteEvent(id: event.id) }), let held else { return false }
+        toasts.play(.light)
+        toasts.show(
+            "Evento eliminato: \(event.name)",
+            undo: ToastCenter.Undo(
+                perform: { self.edit { try self.store.takeBack(held) } },
+                expire: { self.edit { self.store.release(held) } }))
+        return true
     }
 
     /// Saves locally (the screen updates at once), then tries to send it.

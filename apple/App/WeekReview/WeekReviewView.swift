@@ -19,6 +19,7 @@ struct WeekReviewView: View {
     @State private var confirmingSuggestions = false
     @State private var confirmingInbox = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         let step = model.step(from: current)
@@ -47,6 +48,7 @@ struct WeekReviewView: View {
         #if os(macOS)
             .frame(minWidth: 440, minHeight: 680)
         #endif
+        .toastOverlay(toasts)  // a full screen cover: the root's toasts are under it
         .onAppear { model.start() }
     }
 
@@ -410,7 +412,10 @@ struct WeekReviewView: View {
         .padding(.horizontal, Spacing.screen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.accent)
-        .onAppear { model.close() }
+        .onAppear {
+            model.close()
+            toasts.play(.success)
+        }
         .safeAreaInset(edge: .bottom) {
             Button("Torna alla home") { dismiss() }
                 .buttonStyle(.positive(.regular, fullWidth: true))

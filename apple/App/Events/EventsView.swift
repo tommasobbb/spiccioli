@@ -175,8 +175,8 @@ struct EventDetailView: View {
     private static func deleteMessage(movements: Int) -> String {
         switch movements {
         case 0: "Non ha spese: sparisce e basta."
-        case 1: "La spesa resta, ma senza evento. Non si può annullare."
-        default: "Le \(movements) spese restano, ma senza evento. Non si può annullare."
+        case 1: "La spesa resta, ma senza evento."
+        default: "Le \(movements) spese restano, ma senza evento."
         }
     }
 
