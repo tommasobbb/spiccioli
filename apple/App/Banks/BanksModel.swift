@@ -17,11 +17,9 @@ final class BanksModel {
         self.client = client
     }
 
-    /// Connections whose permission is running out or ran out. A pending one has no consent yet.
+    /// Connections whose permission is running out or ran out.
     var toRenew: [BankConnection] {
-        connections.filter {
-            $0.status != .pending && ($0.consent == .expiringSoon || $0.consent == .expired)
-        }
+        connections.filter { $0.consentProblem != nil }
     }
 
     /// The bank behind an account ("Fineco"), once the connections are loaded.

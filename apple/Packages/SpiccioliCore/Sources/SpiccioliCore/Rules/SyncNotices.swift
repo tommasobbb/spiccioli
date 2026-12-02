@@ -11,6 +11,8 @@ public enum SyncProblem: Hashable, Sendable {
     case bankNotAnswering(institution: String)
     /// The bank's permission ran out: only the user can renew it.
     case consentExpired(institution: String)
+    /// The bank's permission runs out soon: it still works, but only the user can renew it.
+    case consentExpiring(institution: String)
     /// The bank refused for now (daily limit, synced a moment ago): nothing to do.
     case bankBlocked(institution: String, reason: String)
     /// Anything else, already in words.
@@ -33,18 +35,28 @@ public enum SyncNotice: Hashable, Sendable {
     case offline
     /// The user has to act: renew these banks' permission.
     case consentExpired(institutions: [String])
+    /// Nothing is wrong yet: these banks' permission runs out soon.
+    case consentExpiring(institutions: [String])
     /// Nothing to do: these banks will be tried again.
     case banksNotAnswering(institutions: [String])
     case other(String)
+
+    /// True for what is not trouble yet: Home says it, the working screens do not, and a refresh
+    /// that only met this went fine.
+    public var isHeadsUp: Bool {
+        if case .consentExpiring = self { return true }
+        return false
+    }
 }
 
 public enum SyncNotices {
-    /// The notices for `problems`, most pressing first: offline, then what the user must do,
-    /// then what fixes itself, then the rest. Offline hides the banks' troubles: without the
+    /// The notices for `problems`, most pressing first: offline, then what the user must do
+    /// now, then soon, then what fixes itself, then the rest. Offline hides the banks' troubles: without the
     /// server the app knows nothing new about them. Repeated problems count once.
     public static func from(_ problems: [SyncProblem]) -> [SyncNotice] {
         if problems.contains(.offline) { return [.offline] }
         var expired: [String] = []
+        var expiring: [String] = []
         var notAnswering: [String] = []
         var others: [String] = []
         for problem in problems {
@@ -53,14 +65,19 @@ public enum SyncNotices {
                 break
             case .consentExpired(let institution):
                 append(institution, to: &expired)
+            case .consentExpiring(let institution):
+                append(institution, to: &expiring)
             case .bankNotAnswering(let institution):
                 append(institution, to: &notAnswering)
             case .other(let text):
                 append(text, to: &others)
             }
         }
+        // Two permissions with one bank, one run out: that one speaks for both.
+        expiring.removeAll(where: expired.contains)
         var notices: [SyncNotice] = []
         if !expired.isEmpty { notices.append(.consentExpired(institutions: expired)) }
+        if !expiring.isEmpty { notices.append(.consentExpiring(institutions: expiring)) }
         if !notAnswering.isEmpty { notices.append(.banksNotAnswering(institutions: notAnswering)) }
         return notices + others.map(SyncNotice.other)
     }
@@ -98,7 +115,7 @@ public enum RefreshOutcome: Hashable, Sendable {
     /// `newMovements`: what the banks brought, all together; `problems`: what the refresh met.
     public static func from(newMovements: Int, problems: [SyncProblem]) -> RefreshOutcome {
         if newMovements > 0 { return .newMovements(newMovements) }
-        if !SyncNotices.from(problems).isEmpty { return .silent }
+        if SyncNotices.from(problems).contains(where: { !$0.isHeadsUp }) { return .silent }
         let blocked = SyncNotices.blockedBanks(in: problems)
         return blocked.isEmpty ? .upToDate : .blocked(blocked)
     }
