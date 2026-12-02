@@ -3,11 +3,11 @@ import SpiccioliCore
 import SpiccioliStore
 
 extension APIError {
-    /// A short Italian sentence for the development screens.
+    /// What went wrong, as a short Italian sentence.
     var message: String {
         switch self {
         case .unreachable:
-            "Server non raggiungibile. È acceso? (make api)"
+            "Il server non risponde. Controlla la connessione e riprova."
         case .cancelled:
             "Richiesta annullata."
         case .server(401, _):
