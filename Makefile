@@ -10,7 +10,7 @@ SWIFT_SOURCES = $(APPLE)/App $(CORE) $(STORE)/Package.swift $(STORE)/Sources $(S
 	$(API_PKG)/Package.swift $(API_PKG)/Tests \
 	$(shell find $(API_PKG)/Sources -name '*.swift' -not -path '*/Generated/*')
 
-.PHONY: help db db-down api api-https sync-due rates token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac icon
+.PHONY: help db db-down api api-https sync-due rates token migrate openapi generate-client test test-backend test-core test-store test-api lint lint-swift fmt app app-ios app-mac icon bank-icons
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -89,6 +89,9 @@ app-ios: ## Build the app for the iOS simulator
 
 icon: ## Redraw the app icon PNGs from apple/Design/AppIcon (macOS, needs Node)
 	$(APPLE)/Design/AppIcon/render.sh
+
+bank-icons: ## Download the banks' app icons into the app's assets (apple/Tools/fetch_bank_icons.py)
+	python3 -I $(APPLE)/Tools/fetch_bank_icons.py
 
 app-mac: ## Build the app for macOS
 	cd $(APPLE) && xcodegen generate --quiet
