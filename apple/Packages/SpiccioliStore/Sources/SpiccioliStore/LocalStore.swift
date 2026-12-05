@@ -954,10 +954,12 @@ public final class LocalStore: Sendable {
     }
 
     private static func applyRules(_ db: Database) throws -> Int {
-        let engine = RuleEngine(rules: try visibleRules(db), categories: try visibleCategories(db))
+        let accounts = try visibleAccounts(db)
+        let engine = RuleEngine(
+            rules: try visibleRules(db), categories: try visibleCategories(db), accounts: accounts)
         guard !engine.rules.isEmpty else { return 0 }
         let mutations = engine.mutations(
-            for: try visibleBlocks(db), accounts: try visibleAccounts(db), newID: { UUID.v7() })
+            for: try visibleBlocks(db), accounts: accounts, newID: { UUID.v7() })
         for mutation in mutations { try Outbox.enqueue(mutation, db) }
         return mutations.count
     }

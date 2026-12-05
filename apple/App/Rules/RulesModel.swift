@@ -78,7 +78,8 @@ final class RulesModel {
         }
         do {
             let all = try store.rules()
-            let engine = RuleEngine(rules: all, categories: try store.categories())
+            let engine = RuleEngine(
+                rules: all, categories: try store.categories(), accounts: try store.accounts())
             if let winner = engine.rule(for: block.movement), winner.kind == new.kind,
                 winner.categoryID == new.categoryID
             {
