@@ -61,6 +61,7 @@ struct RulesView: View {
             }
         }
         .task { await model.observe() }
+        .onDisappear { model.message = nil }  // the model outlives the screen: no stale notes
     }
 }
 

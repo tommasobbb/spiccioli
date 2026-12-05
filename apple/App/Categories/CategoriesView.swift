@@ -59,6 +59,7 @@ struct CategoriesView: View {
         }
         .designList()
         .screenTitle("Categorie", sparkle: true)
+        .onDisappear { model.message = nil }  // the model outlives the screen: no stale notes
         .navigationDestination(for: CategoryRoute.self) { route in
             CategoryDetailView(model: model, id: route.categoryID)
         }
