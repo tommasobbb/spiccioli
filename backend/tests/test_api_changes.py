@@ -263,6 +263,51 @@ def test_a_left_out_parent_and_name_are_none(client: TestClient) -> None:
     assert [r["outcome"] for r in pushed["results"]] == ["applied"]
 
 
+def _upsert_look(category: dict[str, object], **look: str) -> dict[str, object]:
+    return {
+        "type": "upsert_category",
+        "id": str(uuid7()),
+        "category_id": category["id"],
+        "kind": category["kind"],
+        "position": category["position"],
+        "archived": False,
+        **look,
+    }
+
+
+def test_a_chosen_look_syncs_and_leaving_it_out_brings_back_the_default(
+    client: TestClient,
+) -> None:
+    first = client.get("/v1/changes").json()
+    groceries = next(c for c in first["categories"] if c["key"] == "groceries")
+    assert (groceries["symbol"], groceries["color"]) == (None, None)
+
+    chosen = client.post(
+        "/v1/changes",
+        json={"mutations": [_upsert_look(groceries, symbol="basket", color="mint")]},
+    ).json()
+    after = client.get("/v1/changes", params={"since": first["until"]}).json()
+    reset = client.post("/v1/changes", json={"mutations": [_upsert_look(groceries)]}).json()
+    last = client.get("/v1/changes", params={"since": after["until"]}).json()
+
+    assert [r["outcome"] for r in chosen["results"] + reset["results"]] == ["applied"] * 2
+    [category] = after["categories"]
+    assert (category["symbol"], category["color"]) == ("basket", "mint")
+    [category] = last["categories"]
+    assert (category["symbol"], category["color"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "look", [{"symbol": "Cart"}, {"symbol": "cart fill"}, {"color": "#FFD9BD"}, {"color": ""}]
+)
+def test_a_malformed_look_is_refused(client: TestClient, look: dict[str, str]) -> None:
+    groceries = next(c for c in client.get("/v1/changes").json()["categories"] if c["key"])
+
+    response = client.post("/v1/changes", json={"mutations": [_upsert_look(groceries, **look)]})
+
+    assert response.status_code == 422
+
+
 def test_a_device_creates_a_rule_and_pulls_it_back(client: TestClient) -> None:
     rule_id = str(uuid7())
     push = client.post(

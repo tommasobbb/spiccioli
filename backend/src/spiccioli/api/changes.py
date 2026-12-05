@@ -171,7 +171,15 @@ def _mutation(m: MutationIn) -> Mutation:
             return UpsertEvent(m.id, m.event_id, m.name, m.start_date, m.end_date, m.archived)
         case UpsertCategoryIn():
             return UpsertCategory(
-                m.id, m.category_id, m.parent_id, m.kind, m.name, m.position, m.archived
+                m.id,
+                m.category_id,
+                m.parent_id,
+                m.kind,
+                m.name,
+                m.position,
+                m.archived,
+                symbol=m.symbol,
+                color=m.color,
             )
         case UpsertRuleIn():
             return UpsertRule(
@@ -409,6 +417,8 @@ def _category(c: Category) -> SyncedCategory:
         name=c.name,
         position=c.position,
         archived_at=c.archived_at,
+        symbol=c.symbol,
+        color=c.color,
         version=c.version,
         deleted_at=c.deleted_at,
     )

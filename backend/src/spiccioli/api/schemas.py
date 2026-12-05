@@ -146,6 +146,8 @@ class SyncedCategory(BaseModel):
     name: str | None
     position: int
     archived_at: dt.datetime | None
+    symbol: str | None = Field(description="An SF Symbol name; null = the app's default look.")
+    color: str | None = Field(description="A pastel's name; null = the app's default look.")
     version: int
     deleted_at: dt.datetime | None
 
@@ -433,6 +435,9 @@ class UpsertCategoryIn(BaseModel):
     name: str | None = Field(default=None, max_length=100)  # left out: only for default ones
     position: int = Field(ge=0)
     archived: bool
+    # Left out = the app's default look. A value a device does not know falls back to it too.
+    symbol: str | None = Field(default=None, pattern=r"^[a-z0-9.]{1,64}$", examples=["cart"])
+    color: str | None = Field(default=None, pattern=r"^[a-z]{1,16}$", examples=["mint"])
 
 
 PositiveAmountIn = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,4})?$", examples=["3.00"])]

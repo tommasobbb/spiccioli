@@ -2151,6 +2151,16 @@
             "format": "date-time",
             "title": "Archived At"
           },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol",
+            "description": "An SF Symbol name; null = the app's default look."
+          },
+          "color": {
+            "type": "string",
+            "title": "Color",
+            "description": "A pastel's name; null = the app's default look."
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -2892,6 +2902,22 @@
           "archived": {
             "type": "boolean",
             "title": "Archived"
+          },
+          "symbol": {
+            "type": "string",
+            "pattern": "^[a-z0-9.]{1,64}$",
+            "title": "Symbol",
+            "examples": [
+              "cart"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^[a-z]{1,16}$",
+            "title": "Color",
+            "examples": [
+              "mint"
+            ]
           }
         },
         "type": "object",
