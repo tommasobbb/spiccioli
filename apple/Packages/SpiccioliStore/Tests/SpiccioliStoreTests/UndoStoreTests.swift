@@ -132,7 +132,7 @@ struct UndoMeaningTests {
         try store.undo(classified)
         let report = try await engine.sync()
 
-        #expect(report == SyncReport(applied: 0, dropped: 1))
+        #expect(report == SyncReport(conflicts: 1))
         #expect(try block(seeded.id, in: store).splits.map(\.kind) == [.expense])
     }
 
