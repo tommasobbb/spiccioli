@@ -420,6 +420,10 @@ struct TransfersBetweenCurrenciesTests {
         #expect(Transfers.suggestedAmount(for: abroad(), to: cashAccount) == nil)
     }
 
+    @Test func nothingIsSuggestedTowardABankAccount() {
+        #expect(Transfers.suggestedAmount(for: abroad(), to: dollarPocket) == nil)
+    }
+
     @Test func nothingIsSuggestedForSeveralSplits() {
         var atm = abroad()  // 90 € to the cash and 2,30 € of fee: how much of the 100 $?
         atm.splits = [
