@@ -1,8 +1,9 @@
 import SpiccioliCore
 import SwiftUI
 
-/// One movement: the amount on top, what it is (confirmed with one tap), the rare actions as a
-/// list with a line each, and the bank's facts at the bottom.
+/// One movement: the amount on top, what it is (confirmed with one tap), what is already set on it,
+/// the rare actions still possible, and the bank's facts at the bottom. Each group under a small
+/// label, like a settings page.
 struct MovementDetailView: View {
     let model: MovementsModel
     let categories: CategoriesModel
@@ -48,7 +49,7 @@ struct MovementDetailView: View {
                     .card(.attention)
                 }
                 if !suggestions.isEmpty {
-                    sectionTitle("Da confermare")
+                    sectionLabel("Da confermare")
                     ForEach(suggestions) { suggestion in
                         SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
                             .card()
@@ -57,6 +58,7 @@ struct MovementDetailView: View {
                 if movement.origin == .generated {
                     generatedHalf(block)
                 } else {
+                    sectionLabel("Che cos'è")
                     MovementMeaningCard(
                         model: model, categories: categories, accounts: accounts, block: block,
                         onPickCategory: { pickingCategory = true },
@@ -69,12 +71,15 @@ struct MovementDetailView: View {
                     linked(with: other)
                 }
                 if movement.origin != .generated {
-                    if let refund = block.refundSplit, !refund.allocations.isEmpty {
-                        matchedRefund(block, refund)
+                    let extras = Extras(block)
+                    if extras.isSomethingSet {
+                        sectionLabel("Già impostato")
+                        settled(block, extras)
                     }
-                    actions(block)
+                    sectionLabel("Puoi anche")
+                    possible(block, extras)
                 }
-                sectionTitle("Dalla banca")
+                sectionLabel("Dalla banca")
                 bankFacts(block)
             }
             .padding(.horizontal, Spacing.screen)
@@ -156,41 +161,62 @@ struct MovementDetailView: View {
         return block.movement.displayTitle
     }
 
-    /// Badge, name, "sab 22 nov · Fineco", the amount, and what waits on it.
+    /// Badge on a halo of its pastel, name, the amount, then the day, the account and what
+    /// waits on it as small chips.
     private func hero(_ block: MovementBlock) -> some View {
         let movement = block.movement
         return VStack(spacing: Spacing.small) {
-            CategoryBadge(look: categories.look(of: block.splits), size: .large)
+            badge(categories.look(of: block.splits))
             Text(title(of: block))
                 .font(AppFont.display(28, relativeTo: .title))
                 .tracking(-0.6)
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
-            Text(
-                [
-                    movement.date.startOfDay().formatted(
-                        .dateTime.weekday(.abbreviated).day().month(.abbreviated)),
-                    accounts.account(id: movement.accountID)?.displayName,
-                ]
-                .compactMap { $0 }.joined(separator: " · ")
-            )
-            .typeStyle(.caption)
             HeroAmount(
-                money: movement.amount, size: 52,
+                money: movement.amount, size: 48,
                 signed: block.splits.first?.kind != .transfer || block.splits.count > 1
             )
             .foregroundStyle(Palette.ink)
-            .padding(.top, Spacing.tight)
             if let other = otherAmountsLine(movement) {
                 Text(other).typeStyle(.caption)
             }
-            HStack(spacing: Spacing.small) {
-                if movement.review != .seen { Pill(title: "Da vedere", tone: .attention) }
-                if movement.status == .pending { Pill(title: "In attesa", tone: .neutral) }
+            // One line when it fits, else one chip under the other.
+            ViewThatFits {
+                HStack(spacing: Spacing.small) { facts(movement) }
+                VStack(spacing: 6) { facts(movement) }
             }
+            .padding(.top, Spacing.tight)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Spacing.tight)
+    }
+
+    /// The large badge with a white ring, on a soft circle of its own pastel, and a sparkle.
+    private func badge(_ look: CategoryLook) -> some View {
+        CategoryBadge(look: look, size: .large)
+            .padding(4)
+            .background(Palette.background, in: .rect(cornerRadius: 22))
+            .frame(width: 140, height: 108)
+            .background {
+                Circle().fill(look.badge.opacity(0.55)).frame(width: 96, height: 96)
+            }
+            .overlay(alignment: .topTrailing) {
+                Doodle.sparkle(size: 22).padding(.trailing, 8)
+            }
+    }
+
+    /// "sab 22 nov", "Fineco", "Da vedere", "In attesa".
+    @ViewBuilder
+    private func facts(_ movement: Movement) -> some View {
+        Chip(
+            title: movement.date.startOfDay().formatted(
+                .dateTime.weekday(.abbreviated).day().month(.abbreviated)),
+            systemImage: "calendar")
+        if let account = accounts.account(id: movement.accountID) {
+            Chip(title: account.displayName)
+        }
+        if movement.review != .seen { Pill(title: "Da vedere", tone: .attention) }
+        if movement.status == .pending { Pill(title: "In attesa", tone: .neutral) }
     }
 
     /// "£8,45 · controvalore in arrivo": the other currencies under the amount.
@@ -221,74 +247,118 @@ struct MovementDetailView: View {
 
     // MARK: - Rare actions
 
-    /// Only the actions that apply: splitting, paying for others, several months, an event, a
-    /// refund, a rule.
-    private func actions(_ block: MovementBlock) -> some View {
-        let single = block.splits.count == 1 ? block.splits.first : nil
-        let several = block.splits.count > 1
-        return DividedRows {
-            if single != nil {
+    /// What is already set: paying for others (with what came back), several months, an event,
+    /// the expenses a refund pays back.
+    @ViewBuilder
+    private func settled(_ block: MovementBlock, _ extras: Extras) -> some View {
+        if extras.hasSettledRows {
+            DividedRows {
+                ForEach(extras.advances.filter { $0.split.advance != nil }, id: \.split.id) {
+                    advanceRow(block, $0.split, piece: $0.piece)
+                }
+                if let split = extras.single, extras.hasAccrual { accrualRow(block, split) }
+                if let split = extras.single, extras.hasEvent { eventRow(split) }
+            }
+            .card(padding: Spacing.regular)
+        }
+        if let refund = extras.matchedRefund {
+            matchedRefund(block, refund)
+        }
+    }
+
+    /// Only the actions that apply and are not set yet: splitting, paying for others, several
+    /// months, an event, a refund, a rule.
+    private func possible(_ block: MovementBlock, _ extras: Extras) -> some View {
+        DividedRows {
+            if extras.single != nil {
                 actionButton(
                     "Dividi in parti", detail: "Es. spesa e prodotti per la casa",
-                    systemImage: "arrow.triangle.branch"
+                    systemImage: "arrow.triangle.branch", tint: .mint
                 ) { splitting = SplitsDraft(block) }
             }
-            ForEach(Array(block.splits.enumerated()), id: \.element.id) { index, split in
-                if Advances.canPayForOthers(split) {
-                    let piece = several ? "Parte \(index + 1)" : nil
-                    NavigationLink {
-                        AdvanceView(
-                            model: model, categories: categories, accounts: accounts,
-                            movementID: block.id, splitID: split.id, pieceName: piece)
-                    } label: {
-                        ActionRowLabel(
-                            title: ["Ho pagato anche per altri", piece].compactMap { $0 }
-                                .joined(separator: " · "),
-                            systemImage: "person.2", detail: advanceDetail(split, block),
-                            opensPage: true)
-                    }
-                    .buttonStyle(.plain)
-                }
+            ForEach(extras.advances.filter { $0.split.advance == nil }, id: \.split.id) {
+                advanceRow(block, $0.split, piece: $0.piece)
             }
-            if let split = single, split.kind != nil, split.kind != .transfer {
-                NavigationLink {
-                    accrualView(block, split)
-                } label: {
-                    ActionRowLabel(
-                        title: "Spalma su più mesi", systemImage: "calendar",
-                        detail: split.accrual.map {
-                            "\($0.months) mesi, da \($0.start.displayName)"
-                        } ?? "Per assicurazioni, abbonamenti annuali", opensPage: true)
-                }
-                .buttonStyle(.plain)
+            if let split = extras.single, extras.canAccrue, !extras.hasAccrual {
+                accrualRow(block, split)
             }
-            if let split = single, split.kind == .expense || split.kind == .refund {
-                actionButton(
-                    "Aggiungi a un evento",
-                    detail: events.event(id: split.eventID)?.name
-                        ?? "Viaggi, matrimoni, traslochi",
-                    systemImage: "airplane"
-                ) { pickingEvent = true }
-            }
+            if let split = extras.single, extras.canEvent, !extras.hasEvent { eventRow(split) }
             if let refund = block.refundSplit, refund.allocations.isEmpty {
                 actionButton(
                     "È un rimborso? Di cosa?", detail: "Lo abbino a quello che ho anticipato",
-                    systemImage: "arrow.uturn.backward"
+                    systemImage: "arrow.uturn.backward", tint: .lime
                 ) { match(block, refund) }
             }
             actionButton(
                 "Crea una regola", detail: "La prossima volta lo classifico io",
-                systemImage: "wand.and.stars"
+                systemImage: "wand.and.stars", tint: .lilac
             ) { newRule = rules.draft(from: block) }
         }
         .card(padding: Spacing.regular)
     }
 
+    /// "Ho pagato anche per altri" before, "Pagato anche per altri" with a lime bar of what came
+    /// back after.
+    @ViewBuilder
+    private func advanceRow(_ block: MovementBlock, _ split: Split, piece: String?) -> some View {
+        let isSet = split.advance != nil
+        NavigationLink {
+            AdvanceView(
+                model: model, categories: categories, accounts: accounts,
+                movementID: block.id, splitID: split.id, pieceName: piece)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                ActionRowLabel(
+                    title: [isSet ? "Pagato anche per altri" : "Ho pagato anche per altri", piece]
+                        .compactMap { $0 }.joined(separator: " · "),
+                    systemImage: "person.2", detail: advanceDetail(split, block), tint: .peach,
+                    opensPage: true)
+                if isSet, let progress = advanceProgress(split, block) {
+                    ProgressBar(value: progress).padding(.bottom, Spacing.medium)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// What came back of what I expect, 0...1; nil while I don't know how much.
+    private func advanceProgress(_ split: Split, _ block: MovementBlock) -> Double? {
+        guard let status = model.advanceStatus(of: split, in: block),
+            let expected = status.expected, expected.amount > 0
+        else { return nil }
+        return NSDecimalNumber(decimal: status.refunded.amount / expected.amount).doubleValue
+    }
+
+    private func accrualRow(_ block: MovementBlock, _ split: Split) -> some View {
+        NavigationLink {
+            accrualView(block, split)
+        } label: {
+            ActionRowLabel(
+                title: split.accrual == nil ? "Spalma su più mesi" : "Su più mesi",
+                systemImage: "calendar",
+                detail: split.accrual.map { "\($0.months) mesi, da \($0.start.displayName)" }
+                    ?? "Per assicurazioni, abbonamenti annuali", tint: .cobalt, opensPage: true)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func eventRow(_ split: Split) -> some View {
+        let event = events.event(id: split.eventID)
+        return actionButton(
+            event == nil ? "Aggiungi a un evento" : "Evento",
+            detail: event?.name ?? "Viaggi, matrimoni, traslochi",
+            systemImage: "airplane", tint: .butter
+        ) { pickingEvent = true }
+    }
+
     private func actionButton(
-        _ title: String, detail: String, systemImage: String, action: @escaping () -> Void
+        _ title: String, detail: String, systemImage: String, tint: CategoryPastel,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            ActionRowLabel(title: title, systemImage: systemImage, detail: detail, opensPage: true)
+            ActionRowLabel(
+                title: title, systemImage: systemImage, detail: detail, tint: tint,
+                opensPage: true)
         }
         .buttonStyle(.plain)
     }
@@ -480,23 +550,21 @@ struct MovementDetailView: View {
 
     // MARK: - From the bank
 
+    /// What the bank said. The day and the account are already at the top; the raw description
+    /// sits in its own box, in a typewriter face, as it came.
     private func bankFacts(_ block: MovementBlock) -> some View {
         let movement = block.movement
-        let format = { (day: CalendarDay) in
-            day.startOfDay().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        }
         return VStack(spacing: 0) {
             KeyValueRow("Controparte", divider: false) { Text(movement.counterparty ?? "—") }
-            KeyValueRow("Descrizione") { Text(movement.description).font(TypeStyle.caption.font) }
-            KeyValueRow("Pagato il") { Text(format(movement.date)) }
             if let booked = movement.bookingDate {
-                KeyValueRow("Contabilizzato il") { Text(format(booked)) }
+                KeyValueRow("Contabilizzato il") {
+                    Text(
+                        booked.startOfDay().formatted(
+                            .dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                }
             }
             KeyValueRow("Stato") {
                 Text(movement.status == .pending ? "In attesa" : "Contabilizzato")
-            }
-            if let account = accounts.account(id: movement.accountID) {
-                KeyValueRow("Conto") { Text(account.displayName) }
             }
             if movement.origin == .manual {
                 KeyValueRow("Origine") {
@@ -505,13 +573,26 @@ struct MovementDetailView: View {
                             ? "Segnato a mano" : "Segnato a mano, poi arrivato dalla banca")
                 }
             }
+            KeyValueRow("Descrizione") { EmptyView() }
+            Text(movement.description)
+                .font(AppFont.mono())
+                .foregroundStyle(Palette.muted)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.medium)
+                .padding(.vertical, 10)
+                .background(Palette.fill.opacity(0.7), in: .rect(cornerRadius: 12))
         }
-        .padding(.vertical, -Spacing.tight)
+        .padding(.top, -Spacing.tight)
         .card()
     }
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title).typeStyle(.section).padding(.top, Spacing.small)
+    /// "CHE COS'È": a small label over a group, as in a settings page.
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title).typeStyle(.label)
+            .padding(.horizontal, 2)
+            .padding(.top, 6)
+            .padding(.bottom, -6)
     }
 
     // MARK: - Category
@@ -533,4 +614,35 @@ struct MovementDetailView: View {
                 transferAmount: split?.transferAmount, remember: remember)
         }
     }
+}
+
+/// Which rare actions a movement has, and which of them are already set: they show in "Già
+/// impostato" once set, in "Puoi anche" before.
+private struct Extras {
+    /// The movement's only piece; nil with several.
+    let single: Split?
+    /// The pieces I can pay for others, with "Parte 2" when there are several.
+    let advances: [(piece: String?, split: Split)]
+    let canAccrue: Bool
+    let canEvent: Bool
+    let matchedRefund: Split?
+
+    init(_ block: MovementBlock) {
+        let single = block.splits.count == 1 ? block.splits.first : nil
+        let several = block.splits.count > 1
+        self.single = single
+        advances = block.splits.enumerated()
+            .filter { Advances.canPayForOthers($0.element) }
+            .map { (several ? "Parte \($0.offset + 1)" : nil, $0.element) }
+        canAccrue = single.map { $0.kind != nil && $0.kind != .transfer } ?? false
+        canEvent = single.map { $0.kind == .expense || $0.kind == .refund } ?? false
+        matchedRefund = block.refundSplit.flatMap { $0.allocations.isEmpty ? nil : $0 }
+    }
+
+    var hasAccrual: Bool { canAccrue && single?.accrual != nil }
+    var hasEvent: Bool { canEvent && single?.eventID != nil }
+    var hasSettledRows: Bool {
+        hasAccrual || hasEvent || advances.contains { $0.split.advance != nil }
+    }
+    var isSomethingSet: Bool { hasSettledRows || matchedRefund != nil }
 }

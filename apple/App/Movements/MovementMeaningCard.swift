@@ -1,9 +1,9 @@
 import SpiccioliCore
 import SwiftUI
 
-/// In the detail, what the movement is: its category (or, for a transfer, the other account)
-/// with who chose it, its nature, "Cambia" and "✓ Giusta" while not seen. With several pieces,
-/// one small row per piece and "Modifica le parti".
+/// In the detail, what the movement is: one row with its category (or, for a transfer, the other
+/// account) and who chose it, which opens the choice; its type as a menu; "Sì, è giusta" while not
+/// seen. With several pieces, one small row per piece and "Modifica le parti".
 struct MovementMeaningCard: View {
     let model: MovementsModel
     let categories: CategoriesModel
@@ -27,47 +27,63 @@ struct MovementMeaningCard: View {
 
     @ViewBuilder
     private func single(_ split: Split) -> some View {
-        HStack {
-            Text(split.kind == .transfer ? "Giroconto" : "Categoria").typeStyle(.label)
-            Spacer()
-            Text(source(of: split)).typeStyle(.caption)
-        }
-        FlowLayout {
-            if split.kind == .transfer {
-                accountMenu(split)
-            } else {
-                Button(action: onPickCategory) {
-                    Chip(
-                        title: categories.path(of: split.categoryID) ?? "Scegli la categoria",
-                        systemImage: categories.look(of: [split]).symbol, style: .soft)
-                }
-                .buttonStyle(.plain)
+        if split.kind == .transfer {
+            accountMenu(split)
+        } else {
+            Button(action: onPickCategory) {
+                choiceRow(
+                    look: categories.look(of: [split]),
+                    title: categories.path(of: split.categoryID) ?? "Scegli la categoria",
+                    detail: detail(of: split))
             }
+            .buttonStyle(.plain)
+        }
+        Divider().overlay(Palette.hairline)
+        HStack {
+            Text("Tipo")
+                .font(AppFont.text(14, relativeTo: .subheadline))
+                .foregroundStyle(Palette.muted)
+            Spacer()
             kindMenu(split)
         }
         if split.kind == .transfer {
             arrived(split)
         }
         // Nothing to call right while it is not classified: ⋯ › Segna come visto does that.
-        let unseen = block.movement.review != .seen && split.kind != nil
-        if split.kind != .transfer || unseen {
-            HStack(spacing: 10) {
-                if split.kind != .transfer {
-                    Button("Cambia", action: onPickCategory)
-                        .buttonStyle(.ghost(.small, fullWidth: true))
-                }
-                if unseen { confirmButton }
-            }
+        if block.movement.review != .seen && split.kind != nil {
+            confirmButton
         }
+    }
+
+    /// Badge, what it is and who said so, "Cambia ›": the whole row opens the choice.
+    private func choiceRow(look: CategoryLook, title: String, detail: String) -> some View {
+        HStack(spacing: Spacing.medium) {
+            CategoryBadge(look: look)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).typeStyle(.strong).lineLimit(2)
+                Text(detail).typeStyle(.caption)
+            }
+            Spacer(minLength: Spacing.small)
+            Text("Cambia")
+                .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
+                .foregroundStyle(Palette.ink)
+            Chevron()
+        }
+        .contentShape(.rect)
+    }
+
+    /// "Spesa · scelta da te", "Spesa · automatica"; "Da classificare" before anything says it.
+    private func detail(of split: Split) -> String {
+        guard split.kind != nil else { return "Da classificare" }
+        return "\(split.kind.label) · \(source(of: split))"
     }
 
     /// "automatica" when a rule said it, "scelta da te" once I did. (Which rule is not stored.)
     private func source(of split: Split) -> String {
-        guard split.kind != nil else { return "da classificare" }
-        return split.classifiedBy == .user ? "scelta da te" : "automatica"
+        split.classifiedBy == .user ? "scelta da te" : "automatica"
     }
 
-    /// "Natura: Spesa": a menu of the kinds. A category that does not fit the new kind goes.
+    /// "Spesa ⌄": a menu of the kinds. A category that does not fit the new kind goes.
     private func kindMenu(_ split: Split) -> some View {
         Menu {
             ForEach(SplitKind?.choices, id: \.self) { kind in
@@ -79,12 +95,12 @@ struct MovementMeaningCard: View {
                 }
             }
         } label: {
-            Chip(title: "Natura: \(split.kind.label)", systemImage: "chevron.down")
+            Chip(title: split.kind.label, systemImage: "chevron.down")
         }
         .buttonStyle(.plain)
     }
 
-    /// "Verso Revolut" (or "Dal conto" for money in): a menu of my other accounts.
+    /// "Verso Revolut" (or "Da Revolut" for money in): a menu of my other accounts.
     private func accountMenu(_ split: Split) -> some View {
         let outflow = block.movement.amount.isNegative
         let target = accounts.account(id: split.transferAccountID)
@@ -94,10 +110,11 @@ struct MovementMeaningCard: View {
                 Button(account.displayName) { setTarget(account.id) }
             }
         } label: {
-            Chip(
+            choiceRow(
+                look: .transfer,
                 title: target.map { (outflow ? "Verso " : "Da ") + $0.displayName }
                     ?? (outflow ? "Verso quale conto?" : "Da quale conto?"),
-                systemImage: "arrow.left.arrow.right", style: .soft)
+                detail: "Giroconto · \(source(of: split))")
         }
         .buttonStyle(.plain)
     }
@@ -130,11 +147,7 @@ struct MovementMeaningCard: View {
 
     @ViewBuilder
     private var pieces: some View {
-        HStack {
-            Text("Parti").typeStyle(.label)
-            Spacer()
-            Text("\(block.splits.count) parti").typeStyle(.caption)
-        }
+        Text("Diviso in \(block.splits.count) parti").typeStyle(.caption)
         VStack(spacing: 0) {
             ForEach(block.splits) { split in
                 if split.id != block.splits.first?.id {
@@ -150,11 +163,9 @@ struct MovementMeaningCard: View {
                 .padding(.vertical, Spacing.small)
             }
         }
-        HStack(spacing: 10) {
-            Button("Modifica le parti", action: onEditSplits)
-                .buttonStyle(.ghost(.small, fullWidth: true))
-            if block.movement.review != .seen { confirmButton }
-        }
+        Button("Modifica le parti", action: onEditSplits)
+            .buttonStyle(.ghost(.small, fullWidth: true))
+        if block.movement.review != .seen { confirmButton }
     }
 
     /// "Spesa › Supermercato", "Giroconto → Contanti (100,00 CHF)", "Rimborso".
@@ -171,9 +182,10 @@ struct MovementMeaningCard: View {
         return categories.path(of: split.categoryID) ?? split.kind.label
     }
 
-    /// "✓ Giusta": seen, and what a rule said it is becomes mine (as ✓ in the Inbox).
+    /// "✓ Sì, è giusta": seen, and what a rule said it is becomes mine (as ✓ in the Inbox). The
+    /// screen's one cobalt button.
     private var confirmButton: some View {
-        Button("Giusta", systemImage: "checkmark") { model.confirm(block.id) }
-            .buttonStyle(.primary(.small, fullWidth: true))
+        Button("Sì, è giusta", systemImage: "checkmark") { model.confirm(block.id) }
+            .buttonStyle(.primary(.regular, fullWidth: true))
     }
 }
