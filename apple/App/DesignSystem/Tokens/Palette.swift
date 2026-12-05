@@ -48,8 +48,8 @@ enum Palette {
     /// Not red: red never appears, not even for danger.
     static let destructive = Color(light: 0xC2410C, dark: 0xFF9A5C)
 
-    /// Satispay's own red, only on its account badge (as in the mockup). We have no other
-    /// brand's colours, so banks are a slab (`BankMark`).
+    /// Satispay's own red, only on its account badge (as in the mockup). Banks show their app's
+    /// icon, or a slab with their initial (`BankMark`): no other brand colour is made up.
     static let satispay = Color(hex: 0xFF3D3D)
 
     /// Behind every screen: cool white, or night blue.

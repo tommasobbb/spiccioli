@@ -301,6 +301,7 @@
                 HStack(spacing: Spacing.medium) {
                     BankMark(name: "Fineco")
                     BankMark(name: "Revolut")
+                    BankMark(name: "Banca Esempio")  // no bundled icon: its initial
                     Spacer()
                     Doodle.coin(size: 36).rotationEffect(.degrees(12))
                 }

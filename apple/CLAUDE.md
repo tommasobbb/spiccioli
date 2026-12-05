@@ -28,7 +28,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           quick add's chips); CashCount (balance + gap, or the balance only);
                           AppLock (when the app locks: launch, or ≥ 1 minute in the background);
                           SyncNotices (sync problems → one banner per kind, offline first);
-                          Model/AmountInput (an amount typed on the keypad, key by key). An Advance (with its debtors) lives on its
+                          Model/AmountInput (an amount typed on the keypad, key by key). Model/BankIcon:
+                          bank name → bundled app icon key (BankMark; `make bank-icons` downloads them). An Advance (with its debtors) lives on its
                           expense split, RefundAllocations and the sender (`personID`) on the
                           refund split: they travel inside `replaceSplits`, no mutation of their
                           own. People are synced on their own (`upsertPerson`), events too
