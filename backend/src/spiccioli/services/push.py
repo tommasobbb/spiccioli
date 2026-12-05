@@ -475,11 +475,21 @@ class _Batch:
         base_amount = _mirrored_base_amount(source, -mirrored.amount)
         movement = self.session.get(Movement, mutation.movement_id)
         if movement is not None:
-            if movement.user_id != self.user.id or movement.deleted_at is not None:
+            if movement.user_id != self.user.id:
                 return MutationResult.rejected(mutation.id, Rejection.NOT_FOUND)
             if movement.origin is not Origin.GENERATED:
                 return MutationResult.rejected(mutation.id, Rejection.NOT_GENERATED)
-        current = {split.id: split for split in self._live_splits(movement.id)} if movement else {}
+        deleted = movement is not None and movement.deleted_at is not None
+        if movement is not None and deleted:
+            # A half deleted when its transfer went elsewhere, wanted again: its ids come from
+            # the split's, so the device asks for the same one, knowing nothing of the deleted
+            # block. It comes back with its splits (still deleted until every check passes).
+            current = {split.id: split for split in self._all_splits(movement.id)}
+            self.base_versions[movement.id] = mutation.base_splits_version
+        else:
+            current = (
+                {split.id: split for split in self._live_splits(movement.id)} if movement else {}
+            )
         if (
             movement is not None
             and movement.transfer_with == source.id
@@ -502,6 +512,10 @@ class _Batch:
 
         if movement is None:
             movement = self._new_movement(mutation.movement_id, Origin.GENERATED)
+        if deleted:
+            movement.deleted_at = None
+            for split in current.values():
+                split.deleted_at = None
         _write_facts(movement, account, facts, base_amount, currency=currency)
         movement.transfer_with = source.id
         self.session.flush()  # the half exists before the source points to it (foreign key)
@@ -622,6 +636,10 @@ class _Batch:
         if movement is None or movement.user_id != self.user.id or movement.deleted_at:
             return None
         return movement
+
+    def _all_splits(self, movement_id: UUID) -> list[Split]:
+        """Deleted ones too."""
+        return list(self.session.scalars(select(Split).where(Split.movement_id == movement_id)))
 
     def _live_splits(self, movement_id: UUID) -> list[Split]:
         return list(

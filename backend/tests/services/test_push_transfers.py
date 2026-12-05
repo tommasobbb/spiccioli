@@ -253,6 +253,45 @@ def test_deleting_the_half_unlinks_the_transfer(db: Session, user: User) -> None
     assert atm.transfer_with is None
 
 
+def test_a_half_deleted_and_wanted_again_comes_back(db: Session, user: User) -> None:
+    # The transfer pointed elsewhere for a while, then back to Cash: the device generates the
+    # same half (its ids come from the split's), knowing nothing of the deleted one.
+    wallet = cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+    splits, _ = withdrawal(atm, wallet)
+    generated = half(atm, wallet)
+    push(db, user, splits, generated, DeleteMovement(uuid7(), generated.movement_id))
+
+    [result] = push(db, user, replace(generated, id=uuid7()))
+
+    assert result.outcome is Outcome.APPLIED
+    other = db.get_one(Movement, generated.movement_id)
+    assert other.deleted_at is None
+    assert (atm.transfer_with, other.transfer_with) == (other.id, atm.id)
+    [back] = live_splits(db, other)
+    assert back.id == generated.splits[0].id
+    assert result.splits_version == splits_versions(db, [other.id])[other.id]
+
+
+def test_a_deleted_half_stays_deleted_when_it_is_refused(db: Session, user: User) -> None:
+    wallet = cash(db, user)
+    atm = from_bank(db, user, bank_account(db, user), "-202.00")
+    splits, _ = withdrawal(atm, wallet)
+    generated = half(atm, wallet)
+    push(db, user, splits, generated, DeleteMovement(uuid7(), generated.movement_id))
+    [moved] = generated.splits
+    wrong = replace(generated, id=uuid7(), splits=(replace(moved, amount=Decimal("150.00")),))
+
+    [result] = push(db, user, wrong)
+
+    assert (result.outcome, result.rejection) == (
+        Outcome.REJECTED,
+        Rejection.SPLITS_DO_NOT_ADD_UP,
+    )
+    assert db.get_one(Movement, generated.movement_id).deleted_at == NOW
+    assert atm.transfer_with is None
+
+
 def test_the_bank_movement_itself_cannot_be_deleted(db: Session, user: User) -> None:
     atm = from_bank(db, user, bank_account(db, user), "-202.00")
 
