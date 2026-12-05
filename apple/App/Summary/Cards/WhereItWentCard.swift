@@ -25,7 +25,7 @@ struct WhereItWentCard: View {
                         withAnimation(.snappy) { showingAllCategories.toggle() }
                     }
                     .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.accentText)
+                    .foregroundStyle(Palette.ink)
                 }
             }
             .padding(.top, 10)
@@ -36,14 +36,14 @@ struct WhereItWentCard: View {
                     Divider().overlay(Palette.hairline)
                     NavigationLink(value: SummaryCategory(categoryID: total.categoryID)) {
                         LegendRow(
-                            color: color(of: total.categoryID),
+                            look: categories.look(of: total.categoryID) ?? .unclassified,
                             title: model.name(of: total.categoryID), amount: total.amount)
                     }
                 }
                 if summary.cash.amount != 0 {
                     Divider().overlay(Palette.hairline)
                     NavigationLink(value: SummaryCash()) {
-                        LegendRow(color: Self.cashColor, title: "Contanti", amount: summary.cash)
+                        LegendRow(look: Self.cashLook, title: "Contanti", amount: summary.cash)
                     }
                 }
             }
@@ -53,7 +53,8 @@ struct WhereItWentCard: View {
 
     private static let categoriesShown = 5
     /// Cash withdrawn and not followed: butter, as the "Contanti" badge in the mockup.
-    private static let cashColor = CategoryPastel.butter.color
+    private static let cashLook = CategoryLook(.butter, "banknote")
+    private static var cashColor: Color { cashLook.color }
 
     /// One stretch per category (all of them, also those the legend hides), then cash.
     private func segments(of summary: SpendingSummary) -> [CategorySegment] {

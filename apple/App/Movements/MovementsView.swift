@@ -110,6 +110,11 @@ struct MovementsView: View {
     private var header: some View {
         HStack {
             Text("Movimenti").typeStyle(.title)
+                .overlay(alignment: .topTrailing) {
+                    // A small coin tossed next to the title.
+                    Doodle.coin(size: 20).rotationEffect(.degrees(14)).offset(x: 24, y: -2)
+                        .accessibilityHidden(true)
+                }
             Spacer()
             Button("Nuovo movimento", systemImage: "plus", action: add)
                 .buttonStyle(.icon)
@@ -139,17 +144,33 @@ struct MovementsView: View {
         .buttonStyle(.plain)
     }
 
-    /// "OGGI · MER 26 NOV" with the day's total on the right.
+    /// "Oggi  mer 26 nov" with the day's total on the right, muted: the day leads.
     private func dayHeader(_ day: MovementList.Day) -> some View {
-        HStack {
-            Text(Self.title(of: day.date))
+        let (name, date) = Self.titleParts(of: day.date)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(name)
+                .font(AppFont.display(17, relativeTo: .headline))
+                .foregroundStyle(Palette.ink)
+            if let date { Text(date).typeStyle(.caption) }
             Spacer()
-            Text(day.total.shown(signed: true)).monospacedDigit()
+            Text(day.total.shown(signed: true))
+                .font(AppFont.text(13, weight: .bold, relativeTo: .caption))
+                .monospacedDigit()
+                .foregroundStyle(Palette.muted)
         }
-        .typeStyle(.label)
         .padding(.horizontal, 2)
-        .padding(.top, Spacing.tight)
-        .padding(.bottom, -6)
+        .padding(.top, Spacing.small)
+        .padding(.bottom, -4)
+    }
+
+    /// ("Oggi", "mer 26 nov"), ("Ieri", "mar 25 nov"), ("lun 24 nov", nil).
+    static func titleParts(of day: CalendarDay) -> (String, String?) {
+        let date = day.startOfDay().formatted(
+            .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        let today = CalendarDay(Date())
+        if day == today { return ("Oggi", date) }
+        if day == today.adding(days: -1) { return ("Ieri", date) }
+        return (date, nil)
     }
 
     private func dayCard(_ day: MovementList.Day) -> some View {
@@ -166,16 +187,6 @@ struct MovementsView: View {
             }
         }
         .card(padding: Spacing.regular)
-    }
-
-    /// "Oggi · mer 26 nov", "Ieri · mar 25 nov", "lun 24 nov".
-    static func title(of day: CalendarDay) -> String {
-        let date = day.startOfDay().formatted(
-            .dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        let today = CalendarDay(Date())
-        if day == today { return "Oggi · \(date)" }
-        if day == today.adding(days: -1) { return "Ieri · \(date)" }
-        return date
     }
 
     /// The +: Spesa rapida on the iPhone, the full form on the Mac (as ⌘N).

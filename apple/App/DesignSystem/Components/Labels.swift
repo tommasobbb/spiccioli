@@ -2,15 +2,17 @@ import SwiftUI
 
 /// A filter or a choice, 30 pt high. Wrap it in a Button to make it tappable.
 struct Chip: View {
-    enum Style {
+    enum Style: Equatable {
         /// Faint grey: not selected.
         case normal
-        /// Cobalt with white text: the selected filter.
+        /// Ink with white text (inverted on dark): the selected filter.
         case selected
         /// Cobalt-soft: a quiet suggestion.
         case soft
         /// Dashed outline: "add a new one".
         case dashed
+        /// The category's own pastel and symbol colour: a category to change ("Ristoranti?").
+        case category(CategoryLook)
     }
 
     let title: String
@@ -27,15 +29,24 @@ struct Chip: View {
         .fixedSize()  // never truncated: a row of chips scrolls or wraps instead
         .padding(.horizontal, 11)
         .frame(height: 30)
-        .foregroundStyle(style == .selected ? Palette.onAccent : Palette.ink)
+        .foregroundStyle(foreground)
         .background { background }
         .accessibilityAddTraits(style == .selected ? .isSelected : [])
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .selected: Palette.onSelection
+        case .category(let look): look.symbolColor
+        case .normal, .soft, .dashed: Palette.ink
+        }
     }
 
     @ViewBuilder private var background: some View {
         switch style {
         case .normal: Capsule().fill(Palette.fill)
-        case .selected: Capsule().fill(Palette.accent)
+        case .selected: Capsule().fill(Palette.selection)
+        case .category(let look): Capsule().fill(look.badge)
         case .soft: Capsule().fill(Palette.accentSoft)
         case .dashed:
             Capsule().strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))

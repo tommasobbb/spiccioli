@@ -493,6 +493,7 @@ struct WeekReviewCard: View {
             detail: isClosed
                 ? "\(weekName) ✓"
                 : [weekName, pendingText].compactMap(\.self).joined(separator: " · "),
+            tint: isClosed ? .lime : .peach,
             opensPage: true
         )
         .padding(.horizontal, Spacing.regular)

@@ -28,7 +28,7 @@ struct TripSuggestionCard: View {
             }
             HStack(spacing: Spacing.small) {
                 Button("Non era un viaggio", action: onDismiss).buttonStyle(.ghost(.small))
-                Button("Crea evento", action: onCreate).buttonStyle(.primary(.small))
+                Button("Crea evento", action: onCreate).buttonStyle(.confirm(.small))
             }
             .padding(.top, Spacing.small)
         }

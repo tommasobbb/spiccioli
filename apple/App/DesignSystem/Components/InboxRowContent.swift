@@ -8,8 +8,8 @@ import SwiftUI
 struct InboxRowContent: View {
     /// What the chip on the right says.
     enum Guess: Equatable {
-        /// What a rule or the bank says it is: "Spesa?".
-        case suggested(String)
+        /// What a rule or the bank says it is: "Spesa?", in that category's pastel.
+        case suggested(String, CategoryLook)
         /// Nothing says what it is yet: "Scegli".
         case choose
     }
@@ -37,7 +37,8 @@ struct InboxRowContent: View {
             if let guess {
                 Button(action: onGuess) {
                     switch guess {
-                    case .suggested(let name): Chip(title: name, style: .soft)
+                    case .suggested(let name, let look):
+                        Chip(title: name, systemImage: look.symbol, style: .category(look))
                     case .choose: Chip(title: "Scegli", style: .dashed)
                     }
                 }

@@ -142,7 +142,7 @@ struct EventsView: View {
         return ActionRowLabel(
             title: event.name, systemImage: "airplane",
             detail: [event.datesText, amount].compactMap { $0 }.joined(separator: " · "),
-            opensPage: true)
+            tint: .butter, opensPage: true)
     }
 }
 
@@ -325,7 +325,7 @@ struct EventDetailView: View {
             ForEach(summary.expenses) { total in
                 Divider().overlay(Palette.hairline)
                 LegendRow(
-                    color: model.look(of: total.categoryID).color,
+                    look: model.look(of: total.categoryID),
                     title: model.categoryName(of: total.categoryID), amount: total.amount)
             }
         }
@@ -384,7 +384,7 @@ struct EventSuggestionRow: View {
             Spacer(minLength: Spacing.small)
             HStack(spacing: 6) {
                 Button("No", action: onDismiss).buttonStyle(.ghost(.small))
-                Button("Sì", action: onAccept).buttonStyle(.primary(.small))
+                Button("Sì", action: onAccept).buttonStyle(.confirm(.small))
             }
         }
         .padding(.vertical, 10)

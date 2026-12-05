@@ -271,7 +271,7 @@
                     InboxRowContent(
                         look: CategoriesModel.defaultLooks["groceries"]!, title: "Esselunga",
                         amount: eur("-68.40"), notes: "Fineco · 26 nov",
-                        guess: .suggested("Spesa?")
+                        guess: .suggested("Spesa?", CategoryLook(.lime, "cart"))
                     ) {}
                     Divider().overlay(Palette.hairline)
                     InboxRowContent(

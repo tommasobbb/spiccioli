@@ -38,13 +38,13 @@ struct YouView: View {
                         tile(
                             .categories, "Categorie",
                             detail: count(mainCategories, "principale", "principali"),
-                            systemImage: "folder")
+                            systemImage: "folder", tint: .peach)
                         tile(
                             .rules, "Regole", detail: count(rules.rules.count, "attiva", "attive"),
-                            systemImage: "sparkles")
+                            systemImage: "sparkles", tint: .lilac)
                         tile(
                             .events, "Eventi", detail: count(activeEvents, "evento", "eventi"),
-                            systemImage: "airplane")
+                            systemImage: "airplane", tint: .butter)
                     }
                     actions
                 }
@@ -118,19 +118,19 @@ struct YouView: View {
 
     // MARK: Cards
 
-    /// The accent card on top: what all the accounts hold, and how fresh that is.
+    /// The white card on top: what all the accounts hold, and how fresh that is.
     private var balanceCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Saldo dei conti")
                 .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                .opacity(0.85)
+                .foregroundStyle(Palette.muted)
             if let total = accounts.total {
                 HeroAmount(money: total.base, size: 44)
                     .padding(.top, Spacing.tight)
                 if let others = OtherCurrencies.line(total.others) {
                     Text(others)
                         .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                        .opacity(0.85)
+                        .foregroundStyle(Palette.muted)
                         .padding(.top, Spacing.tight)
                 }
             }
@@ -139,7 +139,7 @@ struct YouView: View {
                 .padding(.top, 6)
         }
         .padding(.trailing, 48)  // clear of the coin
-        .card(.accent)
+        .card(.tinted)
         .overlay(alignment: .topTrailing) {
             Doodle.coin(size: 36)
                 .rotationEffect(.degrees(12))
@@ -168,20 +168,18 @@ struct YouView: View {
             default: "\(renew.count) da rinnovare"
             }
         return tile(
-            .banks, "Banche", detail: detail, systemImage: "building.columns",
+            .banks, "Banche", detail: detail, systemImage: "building.columns", tint: .cobalt,
             attention: renew.count)
     }
 
     private func tile(
         _ route: YouRoute, _ title: String, detail: String, systemImage: String,
-        attention: Int = 0
+        tint: CategoryPastel, attention: Int = 0
     ) -> some View {
         NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 22, weight: .medium))
-                        .frame(height: 24)
+                HStack(alignment: .top) {
+                    ActionIcon(systemImage: systemImage, tint: tint)
                     Spacer()
                     if attention > 0 { Pill(title: "\(attention)", tone: .attention) }
                 }
@@ -201,7 +199,8 @@ struct YouView: View {
             NavigationLink(value: YouRoute.trackingStart) {
                 ActionRowLabel(
                     title: "Traccio da", systemImage: "calendar",
-                    detail: movements.trackingStartText ?? "Da sempre", opensPage: true)
+                    detail: movements.trackingStartText ?? "Da sempre", tint: .butter,
+                    opensPage: true)
             }
             #if os(iOS)
                 Divider().overlay(Palette.hairline)
@@ -215,7 +214,7 @@ struct YouView: View {
                     title: "Importa da Satispay", systemImage: "iphone",
                     detail: lastSatispay.map { "Ultimo: \(RelativeTime.day($0))" }
                         ?? "Mai importato",
-                    opensPage: true)
+                    tint: .rose, opensPage: true)
             }
             #if DEBUG
                 Divider().overlay(Palette.hairline)
@@ -223,7 +222,8 @@ struct YouView: View {
                     DesignGallery()
                 } label: {
                     ActionRowLabel(
-                        title: "Design system", systemImage: "paintpalette", opensPage: true)
+                        title: "Design system", systemImage: "paintpalette", tint: .lilac,
+                        opensPage: true)
                 }
             #endif
             Divider().overlay(Palette.hairline)
@@ -248,7 +248,7 @@ struct YouView: View {
             ) {
                 ActionRowLabel(
                     title: "Blocca con Face ID", systemImage: "faceid",
-                    detail: "All'avvio e dopo un minuto fuori")
+                    detail: "All'avvio e dopo un minuto fuori", tint: .mint)
             }
             .tint(Palette.accent)
             .alert(

@@ -99,8 +99,10 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is
                           Application Support/Spiccioli/store.sqlite.
-                          App/DesignSystem ("B rivista", dark "A notte", follows the system): Palette
-                          (light/dark pairs by role: accent cobalt as a fill, accentText as text,
+                          App/DesignSystem ("B rivista", dark "A notte", "meno blu", follows the system):
+                          Palette (light/dark pairs by role: accent cobalt as a fill only for the
+                          screen's one main action, the + and the active tab; selection = ink for
+                          selected chips and `.confirm` (the "Sì" inside a card); accentText as text,
                           attention tangerine, positive lime, onBright on full lime/tangerine,
                           category pastels only in badges and charts), Radius/Spacing/shadows, Typography (Bricolage Grotesque + DM Sans,
                           App/Resources/Fonts, listed in Info.plist), components (card, buttons,

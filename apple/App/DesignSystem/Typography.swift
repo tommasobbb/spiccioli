@@ -10,6 +10,11 @@ enum AppFont {
         .custom("Bricolage Grotesque", size: size, relativeTo: style).weight(weight)
     }
 
+    /// A typewriter face for text as a machine wrote it (a bank's raw description).
+    static func mono(relativeTo style: Font.TextStyle = .caption) -> Font {
+        .system(style, design: .monospaced)
+    }
+
     static func text(
         _ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body
     ) -> Font {

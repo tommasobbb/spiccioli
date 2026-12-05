@@ -30,7 +30,7 @@ struct InboxRow: View {
         guard onPickCategory != nil, let split = block.splits.first else { return nil }
         guard let kind = split.kind else { return .choose }
         let name = categories.category(id: split.categoryID)?.displayName ?? Optional(kind).label
-        return .suggested("\(name)?")
+        return .suggested("\(name)?", categories.look(of: block.splits))
     }
 
     var body: some View {
