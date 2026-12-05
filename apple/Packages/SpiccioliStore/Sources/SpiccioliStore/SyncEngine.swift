@@ -16,13 +16,26 @@ public protocol ChangesRemote: Sendable {
 public struct SyncReport: Hashable, Sendable {
     /// Edits the server took.
     public var applied = 0
-    /// Edits the server refused (changed first on another device, or gone): the server's value
-    /// shows again.
-    public var dropped = 0
+    /// Edits the server refused because another device changed the same thing first: the
+    /// server's value shows again.
+    public var conflicts = 0
+    /// Edits the server refused because they can never apply (the thing is gone, the edit makes
+    /// no sense): the server's value shows again.
+    public var rejected = 0
 
-    public init(applied: Int = 0, dropped: Int = 0) {
+    /// Every edit the server refused.
+    public var dropped: Int { conflicts + rejected }
+
+    public init(applied: Int = 0, conflicts: Int = 0, rejected: Int = 0) {
         self.applied = applied
-        self.dropped = dropped
+        self.conflicts = conflicts
+        self.rejected = rejected
+    }
+
+    mutating func add(_ other: SyncReport) {
+        applied += other.applied
+        conflicts += other.conflicts
+        rejected += other.rejected
     }
 }
 
@@ -73,8 +86,7 @@ public actor SyncEngine {
         try await pullChanges()
         if try store.applyAutomations() > 0 {
             let second = try await pushPending()
-            report.applied += second.applied
-            report.dropped += second.dropped
+            report.add(second)
         }
         return report
     }
@@ -87,7 +99,11 @@ public actor SyncEngine {
             let results = try await remote.push(batch)
             try store.acknowledge(pushed: batch, results: results)
             for result in results {
-                if result.outcome == .applied { report.applied += 1 } else { report.dropped += 1 }
+                switch result.outcome {
+                case .applied: report.applied += 1
+                case .conflict: report.conflicts += 1
+                case .rejected: report.rejected += 1
+                }
             }
         }
         return report

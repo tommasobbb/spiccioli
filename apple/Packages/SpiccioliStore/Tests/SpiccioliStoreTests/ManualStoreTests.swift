@@ -273,7 +273,7 @@ struct TypedMovementSyncTests {
                 counterparty: "Bar", description: ""))
         let report = try await engine.sync()
 
-        #expect(report == SyncReport(applied: 1, dropped: 0))
+        #expect(report == SyncReport(applied: 1))
         #expect(await server.block(coffee.id)?.movement.amount == eur("-2"))
     }
 

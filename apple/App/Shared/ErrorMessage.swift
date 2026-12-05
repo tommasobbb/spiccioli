@@ -37,7 +37,7 @@ func syncMessage(for error: any Error) -> String {
 func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> String? {
     do {
         let report = try await engine.sync()
-        return droppedNote(report.dropped)
+        return droppedNote(report)
     } catch APIError.unreachable where !reportingUnreachable {
         return nil
     } catch APIError.cancelled {
@@ -52,7 +52,7 @@ func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> 
 func syncProblems(_ engine: SyncEngine) async -> [SyncProblem] {
     do {
         let report = try await engine.sync()
-        return droppedNote(report.dropped).map { [.other($0)] } ?? []
+        return droppedNote(report).map { [.other($0)] } ?? []
     } catch APIError.unreachable {
         return [.offline]
     } catch APIError.cancelled {
@@ -68,10 +68,15 @@ func syncProblem(for error: any Error) -> SyncProblem {
     return .other(syncMessage(for: error))
 }
 
-private func droppedNote(_ dropped: Int) -> String? {
-    switch dropped {
-    case 0: nil
-    case 1: "1 modifica scartata: era cambiata su un altro dispositivo."
-    default: "\(dropped) modifiche scartate: erano cambiate su un altro dispositivo."
+/// What the server refused, if anything: edits changed first on another device, or edits it
+/// could never take. Either way the server's value shows again.
+private func droppedNote(_ report: SyncReport) -> String? {
+    switch (report.conflicts, report.rejected) {
+    case (0, 0): nil
+    case (1, 0): "1 modifica scartata: era cambiata su un altro dispositivo."
+    case (let conflicts, 0):
+        "\(conflicts) modifiche scartate: erano cambiate su un altro dispositivo."
+    case (_, _) where report.dropped == 1: "1 modifica non salvata: il server non l'ha accettata."
+    default: "\(report.dropped) modifiche non salvate: il server non le ha accettate."
     }
 }

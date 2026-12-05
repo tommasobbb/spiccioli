@@ -292,7 +292,7 @@ struct SyncEngineTests {
         await server.goOnline()
         let report = try await engine.sync()
 
-        #expect(report == SyncReport(applied: 1, dropped: 0))
+        #expect(report == SyncReport(applied: 1))
         #expect(await server.block(block.id)?.movement.title == "Colazione")
         #expect(try store.pendingEditCount() == 0)
         #expect(try stored(store, block.id)?.movement.title == "Colazione")
@@ -327,8 +327,26 @@ struct SyncEngineTests {
         try store.replaceSplits([split("-0.60"), split("-0.60")], movementID: block.id)
         let report = try await engine.sync()
 
-        #expect(report == SyncReport(applied: 0, dropped: 1))
+        #expect(report == SyncReport(conflicts: 1))
         #expect(try store.movementBlocks().first?.splits == macSplits)
+        #expect(try store.pendingEditCount() == 0)
+    }
+
+    @Test func anEditThatCanNeverApplyIsRejectedNotAConflict() async throws {
+        let server = FakeServer()
+        let (store, engine) = try device(server)
+        let gone = Account(
+            id: UUID(), connectionID: nil, name: "Buoni", type: .cash, feed: .manual,
+            currency: "EUR")
+        // Here, but gone on the server.
+        try store.apply(
+            ChangePage(
+                until: 1, hasMore: false, accounts: [Synced(gone, version: 1, deletedAt: nil)]))
+
+        try store.renameAccount(gone.id, to: "Portafoglio")
+        let report = try await engine.sync()
+
+        #expect(report == SyncReport(rejected: 1))
         #expect(try store.pendingEditCount() == 0)
     }
 
@@ -348,7 +366,7 @@ struct SyncEngineTests {
         let pushes = await server.pushes
         #expect(pushes.count == 2)
         #expect(pushes[0].map(\.id) == pushes[1].map(\.id))  // the same edits, sent again
-        #expect(report == SyncReport(applied: 2, dropped: 0))
+        #expect(report == SyncReport(applied: 2))
         let onServer = try #require(await server.block(block.id))
         #expect(onServer.movement.title == "Colazione")
         #expect(onServer.splits.map(\.amount) == [eur("-1.00"), eur("-0.20")])
@@ -443,7 +461,7 @@ struct CategorySyncTests {
         let report = try await phoneEngine.sync()
         try await macEngine.sync()
 
-        #expect(report == SyncReport(applied: 2, dropped: 0))
+        #expect(report == SyncReport(applied: 2))
         #expect(try mac.categories().first { $0.id == pizza.id }?.name == "Pizza")
         #expect(try mac.movementBlocks().first?.splits.first?.categoryID == pizza.id)
         #expect(try phone.pendingEditCount() == 0)
