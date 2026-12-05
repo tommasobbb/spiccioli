@@ -50,7 +50,8 @@ struct RuleStoreTests {
         try store.saveRules([first, second])
 
         #expect(try store.rules().map(\.id) == [tram.id, bar.id])
-        #expect(try store.pendingEditCount() == 2)  // the newer value of each rule replaces the older
+        // The newer value of each rule replaces the older one in the outbox.
+        #expect(try store.pendingEditCount() == 2)
     }
 
     @Test func aBatchWithABadRuleSavesNothing() throws {
