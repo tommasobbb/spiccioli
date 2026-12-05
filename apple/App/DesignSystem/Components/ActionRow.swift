@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// An accent symbol on cobalt-soft: the icon of an action or a place to go.
+/// The icon of an action or a place to go: its symbol on a pastel of its own, so a list of
+/// actions is a little colourful without being blue (grey for "Esci", "Elimina" and the like).
 struct ActionIcon: View {
     let systemImage: String
+    /// Nil: faint grey with an ink symbol.
+    var tint: CategoryPastel?
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Palette.accentText)
+            .foregroundStyle(tint?.symbol ?? Palette.ink)
             .frame(width: 38, height: 38)
-            .background(Palette.accentSoft, in: .rect(cornerRadius: 12))
+            .background(tint?.badge ?? Palette.fill, in: .rect(cornerRadius: 12))
     }
 }
 
@@ -19,12 +22,13 @@ struct ActionRowLabel: View {
     let title: String
     let systemImage: String
     var detail: String?
+    var tint: CategoryPastel?
     var titleColor = Palette.ink
     var opensPage = false
 
     var body: some View {
         HStack(spacing: Spacing.medium) {
-            ActionIcon(systemImage: systemImage)
+            ActionIcon(systemImage: systemImage, tint: tint)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).foregroundStyle(titleColor).typeStyle(.strong)
                 if let detail {

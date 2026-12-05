@@ -4,14 +4,16 @@ import SwiftUI
 enum CardFill {
     /// White: almost every card.
     case surface
-    /// The accent gradient with white text: the month hero card, a featured event.
+    /// The accent gradient with white text: the week's summary, a featured event. Rare.
     case accent
+    /// White with a breath of cobalt in its top corner: a hero card (the month, the balance).
+    case tinted
     /// White tinted faint orange: a warning (bank permission expiring).
     case attention
 }
 
 extension View {
-    /// A card: radius 22, soft blue-tinted shadow, no border.
+    /// A card: radius 22, soft shadow, no border.
     /// `pop` swaps the shadow for the neo-brutal accent (2 pt ink border, 4 pt offset ink shadow):
     /// only the "Chiudi la settimana" card uses it.
     func card(
@@ -53,6 +55,7 @@ private struct CardModifier: ViewModifier {
         switch fill {
         case .surface: shape.fill(Palette.surface)
         case .accent: shape.fill(Palette.accentGradient)
+        case .tinted: shape.fill(Palette.heroGradient)
         case .attention: shape.fill(Palette.attentionTint)
         }
     }

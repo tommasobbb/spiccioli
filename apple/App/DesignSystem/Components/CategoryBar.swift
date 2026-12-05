@@ -43,15 +43,32 @@ struct CategoryBar: View {
     }
 }
 
-/// A line of the legend under a `CategoryBar`: the category's colour, its name, the amount.
+/// A line of the legend under a `CategoryBar`: the category's small badge (or only its colour,
+/// when every line shares one), its name, the amount.
 struct LegendRow: View {
     let color: Color
+    var look: CategoryLook?
     let title: String
     let amount: Money
 
+    init(color: Color, title: String, amount: Money) {
+        self.color = color
+        self.title = title
+        self.amount = amount
+    }
+
+    init(look: CategoryLook, title: String, amount: Money) {
+        self.init(color: look.color, title: title, amount: amount)
+        self.look = look
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 12, height: 12)
+            if let look {
+                CategoryBadge(look: look, size: .small)
+            } else {
+                RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 12, height: 12)
+            }
             Text(title).lineLimit(1)
             Spacer(minLength: Spacing.small)
             MoneyText(money: amount).fontWeight(.bold)

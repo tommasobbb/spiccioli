@@ -7,25 +7,33 @@ import SwiftUI
 #endif
 
 /// The app's colours, named by what they mean, not by their tint ("B rivista", 2026-11-27; the
-/// dark "A notte", 2026-12-02). One colour, one meaning, the same in light and dark; on a screen
-/// roughly 60% neutrals, 30% accent, 10% attention and positive. Never red or green for amounts.
+/// dark "A notte", 2026-12-02; "meno blu", 2026-12-05). One colour, one meaning, the same in light
+/// and dark. Mostly neutrals: cobalt only for the screen's one main action, the + and the active
+/// tab; colour comes from the categories. Never red or green for amounts.
 /// Each pair keeps WCAG contrast: 4.5 for text, 3 for what is not text.
 enum Palette {
-    /// Cobalt as a fill, under white: the app itself. Primary buttons, the +, "Sì", selected
-    /// chips, toggles. Never text: on dark it is too dim (`accentText`).
+    /// Cobalt as a fill, under white: the screen's one main action ("Conferma tutti", "Sì, è
+    /// giusta", "Salva"), toggles. Never text: on dark it is too dim (`accentText`).
     static let accent = Color(light: 0x2F4BFF, dark: 0x3A55FF)
     /// Cobalt as text, symbol, caret or selection border: links, action icons, the active tab.
     static let accentText = Color(light: 0x2F4BFF, dark: 0xA3B1FF)
     /// The tint of a system calendar, which uses one colour both as text (today, the arrows) and
     /// under white (today picked): readable both ways.
     static let accentCalendar = Color(light: 0x2F4BFF, dark: 0x6A7EFF)
-    /// Cobalt-soft: action icons in lists, the active tab's background, quiet chips.
+    /// Cobalt-soft: quiet chips and charts' resting bars.
     static let accentSoft = Color(light: 0xD6DDFF, dark: 0x25307A)
-    /// The hero card's fill, a slight diagonal gradient of the accent, the same in both themes.
+    /// The fill of the few cobalt cards (the week's summary, a featured event): a slight diagonal
+    /// gradient of the accent, the same in both themes.
     static var accentGradient: LinearGradient {
         LinearGradient(
             colors: [Color(hex: 0x3D58FF), Color(hex: 0x2340F0)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    /// The top corner of a hero card (`CardFill.tinted`): a breath of cobalt fading to the surface.
+    static let heroTint = Color(light: 0xE2E7FF, dark: 0x232D63)
+    static var heroGradient: LinearGradient {
+        LinearGradient(
+            colors: [heroTint, surface], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     /// Text and icons on the accent and on the slab.
     static let onAccent = Color.white
@@ -40,6 +48,11 @@ enum Palette {
     /// Behind an amount coming in, with `onPositiveTint`: full lime on light, a faint one on dark.
     static let positiveTint = Color(light: 0xC6F432, dark: 0xC6F432, darkOpacity: 0.16)
     static let onPositiveTint = Color(light: 0x111111, dark: 0xD4F26B)
+
+    /// A selected filter or choice, and "Sì" inside a card: ink as a fill (light on dark).
+    static let selection = Color(light: 0x111111, dark: 0xF3F5FC)
+    /// Text and symbols on `selection`.
+    static let onSelection = Color(light: 0xFFFFFF, dark: 0x0B0F1E)
 
     /// Text on full lime or tangerine, and the outline of the drawings: dark in both themes.
     static let onBright = Color(hex: 0x111111)
@@ -73,7 +86,9 @@ enum Palette {
 
     /// Shadows stay dark in both themes (ink turns light).
     static let shadow = Color(light: 0x111111, dark: 0x000000)
-    /// The blue glow under cards and primary buttons: none on dark, where it would look like neon.
+    /// The soft shadow under cards: none on dark, where it would not show.
+    static let cardShadow = Color(light: 0x111111, dark: 0x000000, darkOpacity: 0)
+    /// The blue glow under primary buttons: none on dark, where it would look like neon.
     static let glow = Color(light: 0x2F4BFF, dark: 0x2F4BFF, darkOpacity: 0)
 }
 
