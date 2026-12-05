@@ -101,6 +101,32 @@ struct CategoryStoreTests {
             try store.writer.read(Category.fetchAll).first { $0.id == eatingOut.id }?.name == nil)
     }
 
+    @Test func reorderedCategoriesAreSavedTogether() throws {
+        let (store, _, eatingOut, salary) = try storeWithDefaults()
+        var first = eatingOut
+        first.position = 3
+        var second = salary
+        second.position = 0
+
+        try store.updateCategories([first, second])
+
+        #expect(try store.pendingEditCount() == 2)
+        let positions = try store.categories().map { ($0.id, $0.position) }
+        #expect(positions.contains { $0 == (eatingOut.id, 3) })
+        #expect(positions.contains { $0 == (salary.id, 0) })
+    }
+
+    @Test func aBatchWithAnUnknownCategorySavesNothing() throws {
+        let (store, _, eatingOut, _) = try storeWithDefaults()
+        var moved = eatingOut
+        moved.position = 3
+
+        #expect(throws: StoreError.categoryNotFound) {
+            try store.updateCategories([moved, category()])
+        }
+        #expect(try store.pendingEditCount() == 0)
+    }
+
     @Test func updatingAnUnknownCategoryFails() throws {
         let store = try LocalStore.inMemory()
 

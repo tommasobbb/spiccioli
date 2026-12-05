@@ -717,14 +717,22 @@ public final class LocalStore: Sendable {
 
     /// The new value of a category (rename, move, reorder, archive or restore).
     public func updateCategory(_ category: SpiccioliCore.Category) throws {
+        try updateCategories([category])
+    }
+
+    /// Several categories in one write (a drag and drop moves many): the screen sees them change
+    /// together, never a half-done order. One that cannot be saved saves none.
+    public func updateCategories(_ categories: [SpiccioliCore.Category]) throws {
         try writer.write { db in
             let current = try Self.visibleCategories(db)
-            guard current.contains(where: { $0.id == category.id }) else {
-                throw StoreError.categoryNotFound
+            for category in categories {
+                guard current.contains(where: { $0.id == category.id }) else {
+                    throw StoreError.categoryNotFound
+                }
+                var category = category
+                category.name = Category.cleanName(category.name)
+                try Self.enqueueCategory(category, among: current, db)
             }
-            var category = category
-            category.name = Category.cleanName(category.name)
-            try Self.enqueueCategory(category, among: current, db)
         }
     }
 

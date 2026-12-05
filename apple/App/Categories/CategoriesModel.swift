@@ -69,7 +69,12 @@ final class CategoriesModel {
             moved.position = position
             return moved
         }
-        edit { for category in changed { try store.updateCategory(category) } }
+        guard !changed.isEmpty else { return }
+        // The list shows the new order at once, as it drops the row: the store's answer comes a
+        // moment later, and waiting for it makes the rows jump back and forth.
+        let byID = Dictionary(uniqueKeysWithValues: changed.map { ($0.id, $0) })
+        tree = CategoryTree(tree.all.map { byID[$0.id] ?? $0 })
+        edit { try store.updateCategories(changed) }
     }
 
     func setArchived(_ category: Category, _ archived: Bool) {
