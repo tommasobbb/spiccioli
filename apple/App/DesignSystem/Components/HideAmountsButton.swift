@@ -12,7 +12,7 @@ struct HideAmountsButton: View {
         }
         .labelStyle(.iconOnly)
         .font(.system(size: 17, weight: .semibold))
-        .foregroundStyle(Palette.onAccent)
+        .foregroundStyle(Palette.muted)
         .frame(width: 44, height: 44)
         .contentShape(.rect)
         .buttonStyle(.plain)

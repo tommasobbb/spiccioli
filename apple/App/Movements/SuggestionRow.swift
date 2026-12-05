@@ -25,7 +25,7 @@ struct SuggestionRow: View {
                     .buttonStyle(.ghost(.small))
                 // Larger: it is the likely answer.
                 Button(yes, systemImage: "checkmark") { model.accept(suggestion) }
-                    .buttonStyle(.primary(.small, fullWidth: true))
+                    .buttonStyle(.confirm(.small, fullWidth: true))
             }
             .padding(.top, 2)
         }

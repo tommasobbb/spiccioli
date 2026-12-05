@@ -68,7 +68,8 @@ struct EventPicker: View {
         } label: {
             HStack(spacing: Spacing.medium) {
                 ActionRowLabel(
-                    title: title, systemImage: id == nil ? "minus" : "airplane", detail: subtitle)
+                    title: title, systemImage: id == nil ? "minus" : "airplane", detail: subtitle,
+                    tint: id == nil ? nil : .butter)
                 if id == selected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 16, weight: .bold))

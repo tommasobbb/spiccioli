@@ -74,12 +74,11 @@ struct AccrualView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Nel riepilogo vedrai")
                 .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                .opacity(0.85)
+                .foregroundStyle(Palette.muted)
             HeroAmount(money: monthly, size: 56)
-            // The font only: a type style would paint it ink on the cobalt card.
-            Text("al mese, per \(accrual.months) mesi").font(TypeStyle.strong.font)
+            Text("al mese, per \(accrual.months) mesi").typeStyle(.strong)
         }
-        .card(.accent)
+        .card(.tinted)
         .overlay(alignment: .topTrailing) {
             Doodle.sparkle(size: 26).padding(.top, 14).padding(.trailing, 18)
         }

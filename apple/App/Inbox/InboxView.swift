@@ -43,7 +43,7 @@ struct InboxView: View {
                         }
                     }
                     if !inbox.isEmpty {
-                        sectionTitle("Da vedere", count: inbox.count, tone: .accent)
+                        sectionTitle("Da vedere", count: inbox.count, tone: .attention)
                         VStack(spacing: 0) {
                             ForEach(inbox) { block in
                                 if block.id != inbox.first?.id {
@@ -87,6 +87,10 @@ struct InboxView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Inbox").typeStyle(.title)
+                    .overlay(alignment: .topTrailing) {
+                        Doodle.sparkle(size: 18, fill: Palette.attention).offset(x: 20, y: 2)
+                            .accessibilityHidden(true)
+                    }
                 Spacer()
                 if count > 0 {
                     Button("Conferma tutti", systemImage: "checkmark") { confirmingAll = true }
@@ -102,12 +106,16 @@ struct InboxView: View {
                 }
             }
             if model.inboxCount > 0 {
-                Text(
-                    model.inboxCount == 1
-                        ? "Una cosa da guardare." : "\(model.inboxCount) cose da guardare."
-                )
-                .typeStyle(.body)
-                .foregroundStyle(Palette.muted)
+                HStack(spacing: Spacing.small) {
+                    Spicciolo(mood: .think, size: 32).accessibilityHidden(true)
+                    Text(
+                        model.inboxCount == 1
+                            ? "Una cosa da guardare." : "\(model.inboxCount) cose da guardare."
+                    )
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.muted)
+                }
+                .padding(.top, 2)
             }
         }
         .padding(.top, Spacing.tight)
