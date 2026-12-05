@@ -228,6 +228,16 @@ struct CategoryDetailView: View {
                 Text(message).typeStyle(.caption)
             }
             Section {
+                NavigationLink {
+                    CategoryLookView(model: model, id: id)
+                } label: {
+                    HStack(spacing: Spacing.medium) {
+                        CategoryBadge(look: model.look(of: id) ?? .unclassified, size: .small)
+                        Text("Icona e colore")
+                    }
+                }
+            }
+            Section {
                 TextField(category.defaultName ?? "Nome", text: $name)
                     .onSubmit { model.rename(id, to: name) }
             } header: {

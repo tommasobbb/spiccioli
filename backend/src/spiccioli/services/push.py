@@ -606,6 +606,8 @@ class _Batch:
         category.parent_id = mutation.parent_id
         category.name = name
         category.position = mutation.position
+        category.symbol = mutation.symbol
+        category.color = mutation.color
         if not mutation.archived:
             category.archived_at = None
         elif category.archived_at is None:

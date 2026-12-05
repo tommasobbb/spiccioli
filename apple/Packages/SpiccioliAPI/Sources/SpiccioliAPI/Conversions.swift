@@ -169,7 +169,7 @@ extension Components.Schemas.SyncedCategory {
                 id: try parseID(id),
                 parentID: try parentId.map { (value) throws(APIError) in try parseID(value) },
                 kind: try mirror(kind), key: key, name: name, position: position,
-                archivedAt: archivedAt),
+                archivedAt: archivedAt, symbol: symbol, color: color),
             version: Int64(version), deletedAt: deletedAt)
     }
 }
@@ -358,7 +358,8 @@ extension Mutation {
                     _type: .upsertCategory, id: apiID(id), categoryId: apiID(category.id),
                     parentId: category.parentID.map(apiID), kind: mirrorKnown(category.kind),
                     name: category.name, position: category.position,
-                    archived: category.isArchived))
+                    archived: category.isArchived, symbol: category.symbol,
+                    color: category.color))
         case .upsertPerson(let id, let person):
             .upsertPerson(
                 .init(

@@ -101,6 +101,8 @@ class UpsertCategory:
     name: str | None  # None keeps a default category's translated name
     position: int
     archived: bool
+    symbol: str | None = None  # None = the app's default look
+    color: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

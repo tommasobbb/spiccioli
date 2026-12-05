@@ -170,17 +170,19 @@ extension Category {
         self.init(
             id: try row.value("id"), parentID: row["parent_id"], kind: try row.mirror("kind"),
             key: row["key"], name: row["name"], position: try row.value("position"),
-            archivedAt: row["archived_at"])
+            archivedAt: row["archived_at"], symbol: row["symbol"], color: row["color"])
     }
 
     func save(_ db: Database) throws {
         try db.execute(
             sql: """
                 INSERT OR REPLACE INTO categories
-                (id, parent_id, kind, key, name, position, archived_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, parent_id, kind, key, name, position, archived_at, symbol, color)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-            arguments: [id, parentID, kind.rawValue, key, name, position, archivedAt])
+            arguments: [
+                id, parentID, kind.rawValue, key, name, position, archivedAt, symbol, color,
+            ])
     }
 
     static func fetchAll(_ db: Database) throws -> [Category] {

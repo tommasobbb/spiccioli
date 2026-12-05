@@ -118,3 +118,37 @@ public struct CategoryTree: Sendable {
         return (siblings.map(\.position).max() ?? -1) + 1
     }
 }
+
+/// Where a category's look comes from, best first: a value the user chose, or the default look of
+/// a default category's key. The app takes the first one it can show (it may not know a symbol a
+/// newer app chose) and else a neutral look for the kind.
+public enum LookSource: Hashable, Sendable {
+    case chosen(String)
+    case defaultOf(key: String)
+}
+
+public struct CategoryLookChoices: Hashable, Sendable {
+    public let symbol: [LookSource]
+    public let color: [LookSource]
+    public let kind: CategoryKind
+}
+
+extension CategoryTree {
+    /// A subcategory's colour is its group's: its own choice, else its parent's choice, else the
+    /// defaults. Its symbol is its own thing: its own choice, its own default, then the parent's.
+    /// So a group recoloured recolours every child left alone, and each child keeps its icon.
+    public func lookChoices(of id: UUID) -> CategoryLookChoices? {
+        guard let category = self[id] else { return nil }
+        let parent = category.parentID.flatMap { self[$0] }
+        func chosen(_ value: String?) -> [LookSource] { value.map { [.chosen($0)] } ?? [] }
+        func byDefault(_ category: Category?) -> [LookSource] {
+            category?.key.map { [.defaultOf(key: $0)] } ?? []
+        }
+        return CategoryLookChoices(
+            symbol: chosen(category.symbol) + byDefault(category) + chosen(parent?.symbol)
+                + byDefault(parent),
+            color: chosen(category.color) + chosen(parent?.color) + byDefault(category)
+                + byDefault(parent),
+            kind: category.kind)
+    }
+}

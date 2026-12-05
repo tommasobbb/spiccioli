@@ -219,6 +219,10 @@ class Category(SyncedMixin, Base):
     name: Mapped[str | None] = mapped_column(String(100))
     position: Mapped[int] = mapped_column(Integer)  # order among siblings
     archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # How it looks, chosen by the user: an SF Symbol name and a pastel's name. Null = the app's
+    # default look. Appearance only: the server stores them, devices decide what they mean.
+    symbol: Mapped[str | None] = mapped_column(String(64))
+    color: Mapped[str | None] = mapped_column(String(16))
 
 
 class Person(SyncedMixin, Base):

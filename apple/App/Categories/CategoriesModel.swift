@@ -77,6 +77,15 @@ final class CategoriesModel {
         edit { try store.updateCategories(changed) }
     }
 
+    /// The look the user chose; nil = the default for that field (by id: see `rename`).
+    func setLook(_ id: UUID, symbol: String?, color: String?) {
+        guard var changed = category(id: id) else { return }
+        guard changed.symbol != symbol || changed.color != color else { return }
+        changed.symbol = symbol
+        changed.color = color
+        update(changed)
+    }
+
     func setArchived(_ category: Category, _ archived: Bool) {
         var changed = category
         changed.archivedAt = archived ? Date() : nil

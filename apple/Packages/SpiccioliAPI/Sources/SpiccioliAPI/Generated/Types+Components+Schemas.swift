@@ -1873,6 +1873,14 @@ extension Components {
             internal var position: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedCategory/archived_at`.
             internal var archivedAt: Foundation.Date?
+            /// An SF Symbol name; null = the app's default look.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/symbol`.
+            internal var symbol: Swift.String?
+            /// A pastel's name; null = the app's default look.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SyncedCategory/color`.
+            internal var color: Swift.String?
             /// - Remark: Generated from `#/components/schemas/SyncedCategory/version`.
             internal var version: Swift.Int
             /// - Remark: Generated from `#/components/schemas/SyncedCategory/deleted_at`.
@@ -1887,6 +1895,8 @@ extension Components {
             ///   - name:
             ///   - position:
             ///   - archivedAt:
+            ///   - symbol: An SF Symbol name; null = the app's default look.
+            ///   - color: A pastel's name; null = the app's default look.
             ///   - version:
             ///   - deletedAt:
             internal init(
@@ -1897,6 +1907,8 @@ extension Components {
                 name: Swift.String? = nil,
                 position: Swift.Int,
                 archivedAt: Foundation.Date? = nil,
+                symbol: Swift.String? = nil,
+                color: Swift.String? = nil,
                 version: Swift.Int,
                 deletedAt: Foundation.Date? = nil
             ) {
@@ -1907,6 +1919,8 @@ extension Components {
                 self.name = name
                 self.position = position
                 self.archivedAt = archivedAt
+                self.symbol = symbol
+                self.color = color
                 self.version = version
                 self.deletedAt = deletedAt
             }
@@ -1918,6 +1932,8 @@ extension Components {
                 case name
                 case position
                 case archivedAt = "archived_at"
+                case symbol
+                case color
                 case version
                 case deletedAt = "deleted_at"
             }
@@ -2802,6 +2818,10 @@ extension Components {
             internal var position: Swift.Int
             /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/archived`.
             internal var archived: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/symbol`.
+            internal var symbol: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UpsertCategoryIn/color`.
+            internal var color: Swift.String?
             /// Creates a new `UpsertCategoryIn`.
             ///
             /// - Parameters:
@@ -2813,6 +2833,8 @@ extension Components {
             ///   - name:
             ///   - position:
             ///   - archived:
+            ///   - symbol:
+            ///   - color:
             internal init(
                 _type: Components.Schemas.UpsertCategoryIn._TypePayload,
                 id: Swift.String,
@@ -2821,7 +2843,9 @@ extension Components {
                 kind: Components.Schemas.CategoryKind,
                 name: Swift.String? = nil,
                 position: Swift.Int,
-                archived: Swift.Bool
+                archived: Swift.Bool,
+                symbol: Swift.String? = nil,
+                color: Swift.String? = nil
             ) {
                 self._type = _type
                 self.id = id
@@ -2831,6 +2855,8 @@ extension Components {
                 self.name = name
                 self.position = position
                 self.archived = archived
+                self.symbol = symbol
+                self.color = color
             }
             internal enum CodingKeys: String, CodingKey {
                 case _type = "type"
@@ -2841,6 +2867,8 @@ extension Components {
                 case name
                 case position
                 case archived
+                case symbol
+                case color
             }
         }
         /// The whole event, new or changed. Last writer wins. Archived ones stay on their splits.

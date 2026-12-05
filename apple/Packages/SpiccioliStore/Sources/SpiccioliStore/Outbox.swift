@@ -723,6 +723,9 @@ enum Outbox {
         var name: String?
         var position: Int
         var archivedAt: Date?
+        // Optional: rows queued before v17 have neither.
+        var symbol: String?
+        var color: String?
 
         init(_ category: Category) {
             parentID = category.parentID
@@ -731,12 +734,14 @@ enum Outbox {
             name = category.name
             position = category.position
             archivedAt = category.archivedAt
+            symbol = category.symbol
+            color = category.color
         }
 
         func category(id: UUID) throws -> Category {
             Category(
                 id: id, parentID: parentID, kind: try parse(kind), key: key, name: name,
-                position: position, archivedAt: archivedAt)
+                position: position, archivedAt: archivedAt, symbol: symbol, color: color)
         }
     }
 }

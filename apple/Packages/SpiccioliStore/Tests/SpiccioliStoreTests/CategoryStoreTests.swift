@@ -54,6 +54,22 @@ struct CategoryStoreTests {
         #expect(try store.lastVersion() == 2)
     }
 
+    @Test func aChosenLookIsStoredAndShownBeforeItIsSent() throws {
+        let (store, _, eatingOut, _) = try storeWithDefaults()
+        var chosen = eatingOut
+        chosen.symbol = "wineglass"
+        chosen.color = "rose"
+
+        try store.updateCategory(chosen)
+        let shown = try store.categories().first { $0.id == eatingOut.id }
+        try store.apply(categoryPage(3, [chosen]))  // the server took it
+        let stored = try store.categories().first { $0.id == eatingOut.id }
+
+        #expect(shown?.symbol == "wineglass")
+        #expect(shown?.color == "rose")
+        #expect(stored == chosen)
+    }
+
     @Test func aNewCategoryShowsAtOnceAfterItsSiblings() throws {
         let (store, _, eatingOut, _) = try storeWithDefaults()
         let sushi = try store.createCategory(name: "Sushi", kind: .expense, parentID: eatingOut.id)
