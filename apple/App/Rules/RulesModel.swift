@@ -85,7 +85,7 @@ final class RulesModel {
                 return nil
             }
             let saved = engine.inserting(new, for: block.movement, among: all)
-            return edit { for rule in saved { try store.saveRule(rule) } } ? new.id : nil
+            return edit { try store.saveRules(saved) } ? new.id : nil
         } catch {
             message = "Regola non salvata."
             return nil
@@ -139,7 +139,13 @@ final class RulesModel {
             moved.position = position
             return moved
         }
-        edit { for rule in changed { try store.saveRule(rule) } }
+        guard !changed.isEmpty else { return }
+        // The list shows the new order at once, as it drops the row: the store's answer comes a
+        // moment later, and waiting for it makes the rows jump back and forth.
+        let byID = Dictionary(uniqueKeysWithValues: changed.map { ($0.id, $0) })
+        rules = rules.map { byID[$0.id] ?? $0 }
+            .sorted { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }
+        edit { try store.saveRules(changed) }
     }
 
     /// Saves locally, runs the rules on this device, then tries to send everything.

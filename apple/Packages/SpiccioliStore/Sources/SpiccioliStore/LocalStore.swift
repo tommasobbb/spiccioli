@@ -750,21 +750,29 @@ public final class LocalStore: Sendable {
     /// A new rule or the new value of one. Checked like the server does, plus the category
     /// fitting the kind.
     public func saveRule(_ rule: Rule) throws {
+        try saveRules([rule])
+    }
+
+    /// Several rules in one write (a drag and drop moves many, a new rule may push others down):
+    /// the screen sees them change together, never a half-done order. One that cannot be saved
+    /// saves none.
+    public func saveRules(_ rules: [Rule]) throws {
         try writer.write { db in
-            var rule = rule
-            rule.text = Rule.cleanText(rule.text)
-            let category = try rule.categoryID.map { id in
-                guard let category = CategoryTree(try Self.visibleCategories(db))[id] else {
-                    throw StoreError.categoryNotFound
+            let tree = CategoryTree(try Self.visibleCategories(db))
+            for rule in rules {
+                var rule = rule
+                rule.text = Rule.cleanText(rule.text)
+                let category = try rule.categoryID.map { id in
+                    guard let category = tree[id] else { throw StoreError.categoryNotFound }
+                    return category
                 }
-                return category
+                do throws(RuleError) {
+                    try rule.check(category: category)
+                } catch {
+                    throw StoreError.invalidRule(error)
+                }
+                try Outbox.enqueue(.upsertRule(id: UUID.v7(), rule: rule), db)
             }
-            do throws(RuleError) {
-                try rule.check(category: category)
-            } catch {
-                throw StoreError.invalidRule(error)
-            }
-            try Outbox.enqueue(.upsertRule(id: UUID.v7(), rule: rule), db)
         }
     }
 

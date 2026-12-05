@@ -37,6 +37,31 @@ struct RuleStoreTests {
         #expect(try store.pendingEditCount() == 1)
     }
 
+    @Test func reorderedRulesAreSavedTogether() throws {
+        let store = try LocalStore.inMemory()
+        let bar = rule("bar", position: 0)
+        let tram = rule("tram", position: 1)
+        try store.saveRules([bar, tram])
+        var first = tram
+        first.position = 0
+        var second = bar
+        second.position = 1
+
+        try store.saveRules([first, second])
+
+        #expect(try store.rules().map(\.id) == [tram.id, bar.id])
+        #expect(try store.pendingEditCount() == 2)  // the newer value of each rule replaces the older
+    }
+
+    @Test func aBatchWithABadRuleSavesNothing() throws {
+        let store = try LocalStore.inMemory()
+
+        #expect(throws: StoreError.invalidRule(.noCondition)) {
+            try store.saveRules([rule("bar"), rule(" ")])
+        }
+        #expect(try store.pendingEditCount() == 0)
+    }
+
     @Test func aRuleWithoutConditionsIsRefused() throws {
         let store = try LocalStore.inMemory()
 
