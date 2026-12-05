@@ -2,7 +2,7 @@ import SpiccioliCore
 import SwiftUI
 
 /// Pick a category of one kind, or none: the top categories in a grid, the chosen one's
-/// subcategories as chips under it, then "Salva". Archived categories are not offered.
+/// subcategories in a card under it (optional), then "Salva". Archived categories are not offered.
 /// With `remember`, a card offers to make a rule for the counterparty too (off by default:
 /// a rule at every choice would be too much).
 struct CategoryPicker: View {
@@ -80,7 +80,8 @@ struct CategoryPicker: View {
         .screenTitle(title)
     }
 
-    /// A badge and its name; the chosen one sits on white with a cobalt ring.
+    /// A badge and its name; the chosen one sits on white with a cobalt ring, with room around
+    /// the name so a long one ("Commissioni") never touches it.
     private func cell(_ name: String, look: CategoryLook?, id: UUID?) -> some View {
         let isChosen = id == chosenRoot?.id && (id != nil || choice == nil)
         return Button {
@@ -93,10 +94,12 @@ struct CategoryPicker: View {
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.7)
+                    .allowsTightening(true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 8)
             .background {
                 if isChosen {
                     RoundedRectangle(cornerRadius: Radius.small)
@@ -110,26 +113,41 @@ struct CategoryPicker: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
-    /// "Shopping ›" and its subcategories; tapping the chosen one again goes back to the parent.
+    /// The chosen category's subcategories, in a card that says the choice is optional: "Tutta
+    /// la categoria" (the parent itself) or one of them, exactly one chip selected.
     @ViewBuilder private func subcategories(of root: Category) -> some View {
         let children = categories.tree.children(of: root)
         if !children.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                Text("\(root.displayName) ›").typeStyle(.label).foregroundStyle(Palette.muted)
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                HStack(spacing: Spacing.medium) {
+                    CategoryBadge(look: categories.look(of: root.id) ?? .unclassified, size: .small)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(root.displayName).typeStyle(.strong)
+                        Text("Vuoi essere più preciso? Facoltativo.")
+                            .typeStyle(.caption).foregroundStyle(Palette.muted)
+                    }
+                }
                 FlowLayout(spacing: Spacing.small) {
+                    subcategoryChip("Tutta la categoria", id: root.id)
                     ForEach(children) { child in
-                        Button {
-                            choice = choice == child.id ? root.id : child.id
-                        } label: {
-                            Chip(
-                                title: child.displayName,
-                                style: choice == child.id ? .selected : .normal)
-                        }
-                        .buttonStyle(.plain)
+                        subcategoryChip(child.displayName, id: child.id)
                     }
                 }
             }
+            .card()
         }
+    }
+
+    private func subcategoryChip(_ title: String, id: UUID) -> some View {
+        let isChosen = choice == id
+        return Button {
+            choice = id
+        } label: {
+            Chip(
+                title: title, systemImage: isChosen ? "checkmark" : nil,
+                style: isChosen ? .selected : .normal)
+        }
+        .buttonStyle(.plain)
     }
 
     private func rememberCard(_ remember: Remember) -> some View {
