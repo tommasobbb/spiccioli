@@ -150,6 +150,27 @@ struct TransferRuleTests {
         #expect(engine.mutations(for: [onCash], newID: UUID.init).isEmpty)
     }
 
+    @Test func aRuleTowardAnAccountThatIsGoneIsLeftOut() {
+        let atm = movement("PRELIEVO ATM", amount: "-200.00")
+        let gone = UUID()  // its bank was disconnected and its data removed
+        let engine = RuleEngine(
+            rules: [
+                rule("prelievo", position: 0, kind: .transfer, to: gone),
+                rule("prelievo", position: 1, kind: .transfer, to: cashAccount.id),
+            ],
+            categories: [], accounts: [cashAccount])
+
+        #expect(engine.rules.map(\.transferAccountID) == [cashAccount.id])
+        #expect(engine.rule(for: atm.movement)?.transferAccountID == cashAccount.id)
+    }
+
+    @Test func aRuleOnAnAccountThatIsGoneIsLeftOut() {
+        let engine = RuleEngine(
+            rules: [rule("bar", account: UUID())], categories: [], accounts: [cashAccount])
+
+        #expect(engine.rules.isEmpty)
+    }
+
     @Test func aGeneratedHalfIsLeftToItsTransfer() {
         let half = Transfers.halves(for: [withdrawal()], accounts: accounts).values.first!
         let engine = RuleEngine(rules: [rule(nil, account: cashAccount.id)], categories: [])

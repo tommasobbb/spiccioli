@@ -79,14 +79,25 @@ public struct RuleEngine: Sendable {
     /// The valid rules, in the order they are tried.
     public let rules: [Rule]
 
-    /// Invalid rules (say, one whose category changed kind) are left out, not fatal.
-    public init(rules: [Rule], categories: [Category]) {
+    /// Invalid rules (say, one whose category changed kind) are left out, not fatal. With
+    /// `accounts`, so are rules that name an account no longer among them (its bank was
+    /// disconnected and its data removed): the server would refuse what they write, at every
+    /// sync.
+    public init(rules: [Rule], categories: [Category], accounts: [Account]? = nil) {
         let byID = Dictionary(
             categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let accountIDs = accounts.map { Set($0.map(\.id)) }
         self.rules =
             rules
             .filter { rule in
                 if let categoryID = rule.categoryID, byID[categoryID] == nil { return false }
+                if let accountIDs,
+                    [rule.accountID, rule.transferAccountID].contains(where: { id in
+                        id.map { !accountIDs.contains($0) } ?? false
+                    })
+                {
+                    return false
+                }
                 do {
                     try rule.check(category: rule.categoryID.flatMap { byID[$0] })
                     return true

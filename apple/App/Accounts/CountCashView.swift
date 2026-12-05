@@ -39,6 +39,7 @@ struct CountCashView: View {
         .padding(.bottom, Spacing.small)
         .background(Palette.background)
         .animation(.snappy, value: gap)
+        .onAppear { model.message = nil }  // a note from the Conti screen is not about this count
         #if os(iOS)
             .presentationDragIndicator(.visible)
         #endif

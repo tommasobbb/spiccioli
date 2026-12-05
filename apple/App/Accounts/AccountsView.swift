@@ -45,6 +45,7 @@ struct AccountsView: View {
         }
         .background(Palette.background)
         .screenTitle("Conti")
+        .onDisappear { model.message = nil }  // the model outlives the screen: no stale notes
         .navigationDestination(for: AccountRoute.self) { route in
             AccountDetailView(
                 model: model, banks: banks, movements: movements, categories: categories,

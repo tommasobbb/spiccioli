@@ -69,6 +69,7 @@ struct EventsView: View {
         }
         .background(Palette.background)
         .screenTitle("Eventi")
+        .onDisappear { model.message = nil }  // the model outlives the screen: no stale notes
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Nuovo evento", systemImage: "plus") { creating = true }
