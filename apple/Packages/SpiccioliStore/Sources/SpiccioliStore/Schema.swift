@@ -260,6 +260,13 @@ enum Schema {
                 t.add(column: "home_cards", .text)
             }
         }
+        // The look the user chose for a category: SF Symbol and pastel names (null = default).
+        migrator.registerMigration("v17") { db in
+            try db.alter(table: "categories") { t in
+                t.add(column: "symbol", .text)
+                t.add(column: "color", .text)
+            }
+        }
         return migrator
     }
 }

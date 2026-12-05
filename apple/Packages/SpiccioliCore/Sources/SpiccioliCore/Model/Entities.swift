@@ -384,12 +384,16 @@ public struct Category: Identifiable, Hashable, Sendable {
     /// Order among siblings.
     public var position: Int
     public var archivedAt: Date?
+    /// The look the user chose: an SF Symbol name and a pastel's name. Nil = the app's default
+    /// (`CategoryTree.lookChoices`); a value the app does not know falls back to it too.
+    public var symbol: String?
+    public var color: String?
 
     public var isArchived: Bool { archivedAt != nil }
 
     public init(
         id: UUID, parentID: UUID?, kind: CategoryKind, key: String?, name: String?,
-        position: Int, archivedAt: Date?
+        position: Int, archivedAt: Date?, symbol: String? = nil, color: String? = nil
     ) {
         self.id = id
         self.parentID = parentID
@@ -398,6 +402,8 @@ public struct Category: Identifiable, Hashable, Sendable {
         self.name = name
         self.position = position
         self.archivedAt = archivedAt
+        self.symbol = symbol
+        self.color = color
     }
 }
 

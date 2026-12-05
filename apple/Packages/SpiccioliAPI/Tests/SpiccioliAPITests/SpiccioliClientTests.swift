@@ -172,6 +172,7 @@ private let changesJSON = """
         "id": "019aa1c2-0000-7000-8000-0000000000e2",
         "parent_id": "019aa1c2-0000-7000-8000-0000000000e1", "kind": "expense",
         "key": null, "name": "Pizza", "position": 0, "archived_at": "2026-11-20T10:00:00Z",
+        "symbol": "takeoutbag.and.cup.and.straw", "color": "peach",
         "version": 4, "deleted_at": null
       }],
       "rules": [{
@@ -271,6 +272,8 @@ struct SpiccioliClientSyncTests {
         #expect(categories.map(\.name) == [nil, "Pizza"])
         #expect(categories[1].parentID == categories[0].id)
         #expect(categories.map(\.isArchived) == [false, true])
+        #expect(categories.map(\.symbol) == [nil, "takeoutbag.and.cup.and.straw"])
+        #expect(categories.map(\.color) == [nil, "peach"])
         #expect(page.categories.map(\.version) == [1, 4])
     }
 
@@ -279,7 +282,7 @@ struct SpiccioliClientSyncTests {
         let parent = UUID(uuidString: "019AA1C2-0000-7000-8000-0000000000E1")!
         let pizza = Category(
             id: UUID(), parentID: parent, kind: .expense, key: nil, name: "Pizza", position: 3,
-            archivedAt: Date())
+            archivedAt: Date(), symbol: "fork.knife", color: "peach")
         let split = Split(
             id: UUID(), amount: try Money(parsing: "-12.00", currency: "EUR"), kind: .expense,
             classifiedBy: .user, categoryID: pizza.id)
@@ -303,6 +306,8 @@ struct SpiccioliClientSyncTests {
         #expect(sent[0]["name"] as? String == "Pizza")
         #expect(sent[0]["position"] as? Int == 3)
         #expect(sent[0]["archived"] as? Bool == true)
+        #expect(sent[0]["symbol"] as? String == "fork.knife")
+        #expect(sent[0]["color"] as? String == "peach")
         let splits = try #require(sent[1]["splits"] as? [[String: Any]])
         #expect(splits.first?["category_id"] as? String == pizza.id.uuidString.lowercased())
     }

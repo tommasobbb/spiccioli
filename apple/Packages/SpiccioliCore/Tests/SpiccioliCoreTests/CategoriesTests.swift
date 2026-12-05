@@ -170,6 +170,70 @@ struct CategoryTreeTests {
     }
 }
 
+@Suite("Category look choices")
+struct CategoryLookChoicesTests {
+    private func look(
+        _ category: Category, symbol: String? = nil, color: String? = nil
+    ) -> Category {
+        var changed = category
+        changed.symbol = symbol
+        changed.color = color
+        return changed
+    }
+
+    @Test func nothingChosenFallsBackToTheKeysDefaultThenTheParents() {
+        let home = category(nil, key: "home")
+        let rent = category(nil, parent: home.id, key: "rent")
+        let mine = category("Box", parent: home.id)
+
+        let tree = CategoryTree([home, rent, mine])
+
+        #expect(
+            tree.lookChoices(of: rent.id)?.symbol == [
+                .defaultOf(key: "rent"), .defaultOf(key: "home"),
+            ])
+        #expect(
+            tree.lookChoices(of: rent.id)?.color == [
+                .defaultOf(key: "rent"), .defaultOf(key: "home"),
+            ])
+        #expect(tree.lookChoices(of: mine.id)?.symbol == [.defaultOf(key: "home")])
+        #expect(tree.lookChoices(of: home.id)?.kind == .expense)
+    }
+
+    @Test func aRecolouredGroupRecoloursItsChildrenButEachKeepsItsSymbol() {
+        let home = look(category(nil, key: "home"), symbol: "sofa", color: "mint")
+        let rent = category(nil, parent: home.id, key: "rent")
+        let mine = category("Box", parent: home.id)
+
+        let tree = CategoryTree([home, rent, mine])
+
+        #expect(tree.lookChoices(of: rent.id)?.color.first == .chosen("mint"))
+        #expect(tree.lookChoices(of: rent.id)?.symbol.first == .defaultOf(key: "rent"))
+        #expect(tree.lookChoices(of: mine.id)?.symbol.first == .chosen("sofa"))
+        #expect(tree.lookChoices(of: mine.id)?.color.first == .chosen("mint"))
+    }
+
+    @Test func aChildsOwnChoiceComesFirst() {
+        let home = look(category(nil, key: "home"), symbol: "sofa", color: "mint")
+        let rent = look(category(nil, parent: home.id, key: "rent"), symbol: "key", color: "rose")
+
+        let choices = CategoryTree([home, rent]).lookChoices(of: rent.id)
+
+        #expect(
+            choices?.symbol == [
+                .chosen("key"), .defaultOf(key: "rent"), .chosen("sofa"), .defaultOf(key: "home"),
+            ])
+        #expect(
+            choices?.color == [
+                .chosen("rose"), .chosen("mint"), .defaultOf(key: "rent"), .defaultOf(key: "home"),
+            ])
+    }
+
+    @Test func aMissingCategoryHasNoChoices() {
+        #expect(CategoryTree([]).lookChoices(of: UUID()) == nil)
+    }
+}
+
 @Suite("Mutation targets")
 struct MutationTargetTests {
     @Test func movementEditsTargetTheMovementAndCategoryEditsTheCategory() {

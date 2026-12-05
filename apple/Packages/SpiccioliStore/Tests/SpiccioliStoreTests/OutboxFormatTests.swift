@@ -274,6 +274,14 @@ enum OutboxSamples {
                     id: id(52), parentID: nil, kind: .expense, key: nil, name: nil, position: 0,
                     archivedAt: nil))),
         stored(
+            "upsert category, chosen look", "upsert_category", "category",
+            #"{"category":{"position":0,"kind":"expense","symbol":"basket","color":"mint"}}"#,
+            .upsertCategory(
+                id: id(6),
+                category: Category(
+                    id: id(52), parentID: nil, kind: .expense, key: nil, name: nil, position: 0,
+                    archivedAt: nil, symbol: "basket", color: "mint"))),
+        stored(
             "upsert person", "upsert_person", "person",
             #"{"name":"Giulia"}"#,
             .upsertPerson(id: id(7), person: Person(id: id(53), name: "Giulia"))),
