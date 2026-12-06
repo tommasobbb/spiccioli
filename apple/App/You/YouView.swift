@@ -118,41 +118,78 @@ struct YouView: View {
 
     // MARK: Cards
 
-    /// The white card on top: what all the accounts hold, and how fresh that is.
+    /// The card on top (`HeroCard`): what all the accounts hold on cobalt, and how fresh that
+    /// is; below, the accounts that hold the most, each with its icon and its part of the total.
     private var balanceCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Saldo dei conti")
-                .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                .foregroundStyle(Palette.muted)
-            if let total = accounts.total {
-                HeroAmount(money: total.base, size: 44)
-                    .padding(.top, Spacing.tight)
-                if let others = OtherCurrencies.line(total.others) {
-                    Text(others)
-                        .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.muted)
+        HeroCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    HeroLabel("Saldo dei conti")
+                    Spacer(minLength: Spacing.small)
+                    if let last = accounts.lastUpdate {
+                        HeroLabel("aggiornato \(RelativeTime.ago(last))")
+                    }
+                }
+                if let total = accounts.total {
+                    HeroAmount(money: total.base, size: 44)
                         .padding(.top, Spacing.tight)
+                    if let others = OtherCurrencies.line(total.others) {
+                        HeroLabel(others).padding(.top, 2)
+                    }
                 }
             }
-            Text("\(freshness) \(Image(systemName: "chevron.right"))")
-                .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                .padding(.top, 6)
-        }
-        .padding(.trailing, 48)  // clear of the coin
-        .card(.tinted)
-        .overlay(alignment: .topTrailing) {
-            Doodle.coin(size: 36)
-                .rotationEffect(.degrees(12))
-                .padding(.top, Spacing.regular)
-                .padding(.trailing, Spacing.screen)
+        } bottom: {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(largestAccounts, id: \.accountID) { share in
+                    if let account = accounts.account(id: share.accountID) {
+                        accountRow(account, share)
+                    }
+                }
+                Text("\(allAccounts) \(Image(systemName: "chevron.right"))")
+                    .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                    .padding(.trailing, 44)  // clear of the eye
+            }
         }
     }
 
-    /// "5 conti · aggiornato 10 min fa".
-    private var freshness: String {
-        let accountCount = count(accounts.active.count, "conto", "conti")
-        guard let last = accounts.lastUpdate else { return accountCount }
-        return "\(accountCount) · aggiornato \(RelativeTime.ago(last))"
+    /// The three accounts that hold the most, in euro (cash nobody follows has no balance).
+    private var largestAccounts: [BalanceShares.Share] {
+        let counted = Set(accounts.counted.map(\.id))
+        return BalanceShares.largest(
+            accounts.balances.filter { counted.contains($0.key) },
+            currency: accounts.baseCurrency, limit: 3)
+    }
+
+    /// An account: its icon, its name over a bar of its part of the total, its balance.
+    private func accountRow(_ account: Account, _ share: BalanceShares.Share) -> some View {
+        HStack(spacing: Spacing.medium) {
+            AccountMark(account: account, bank: banks.institution(of: account.connectionID))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(account.displayName).typeStyle(.strong).lineLimit(1)
+                Capsule().fill(Palette.fill)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { proxy in
+                            Capsule().fill(Palette.accentText)
+                                .frame(width: proxy.size.width * Self.length(share.fraction))
+                        }
+                    }
+                    .frame(height: 5)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: Spacing.small)
+            MoneyText(money: share.balance).fontWeight(.bold).foregroundStyle(Palette.ink)
+        }
+    }
+
+    /// Only a length on screen: money stays a Decimal.
+    private static func length(_ fraction: Decimal) -> CGFloat {
+        CGFloat(NSDecimalNumber(decimal: fraction).doubleValue)
+    }
+
+    /// "Tutti e 5 i conti", or "1 conto".
+    private var allAccounts: String {
+        let total = accounts.active.count
+        return total == 1 ? "1 conto" : "Tutti e \(total) i conti"
     }
 
     /// Banks: how many are linked, or which permission to renew (with an orange count).

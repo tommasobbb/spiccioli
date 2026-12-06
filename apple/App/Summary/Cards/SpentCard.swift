@@ -1,59 +1,83 @@
 import SpiccioliCore
 import SwiftUI
 
-/// The answer to the Home's question: how much I spent this month, what came in, what is left.
-/// A white card with the spicciolo peeking over its corner: the colour comes from the categories
-/// below, not from the card.
+/// The answer to the Home's question: how much I spent this month and how it is going, then what
+/// came in and what is left. A `HeroCard` ("Due piani"): the number on cobalt, the rest on white.
+/// The categories are not here: "Dove sono andati" says on what.
+/// The spicciolo sits on the seam, and its face follows the comparison with the month before.
 struct SpentCard: View {
     let model: SummaryModel
 
     var body: some View {
         let summary = model.summary
-        VStack(alignment: .leading, spacing: 0) {
+        HeroCard {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    HeroLabel(title)
+                    HideAmountsButton(color: Palette.onAccent.opacity(0.78))
+                        .padding(.vertical, -14)  // tappable, without a taller line
+                    Spacer(minLength: Spacing.small)
+                    if let today {
+                        HeroLabel("giorno \(today.day) di \(today.of)")
+                    }
+                }
+                if let today {
+                    MonthProgress(value: Double(today.day) / Double(today.of))
+                        .padding(.top, 2)
+                }
+                HeroAmount(money: summary.totalExpenses, size: 50)
+                    .padding(.top, 10)
+                HStack(spacing: 6) {
+                    if let change = model.changeFromPreviousMonth, change.amount != 0 {
+                        comparison(change)
+                    }
+                    if summary.isProvisional { Pill(title: "Provvisorio", tone: .plain) }
+                }
+                .padding(.top, 8)
+                .padding(.trailing, 64)  // clear of the spicciolo
+            }
+        } bottom: {
             HStack(spacing: 0) {
-                Text("Speso a \(model.month.shortName)")
-                    .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.muted)
-                HideAmountsButton().padding(.vertical, -14)  // tappable, without a taller line
-            }
-            HeroAmount(money: summary.totalExpenses)
-                .padding(.top, 6).padding(.bottom, 10)
-            HStack(spacing: 6) {
-                if let change = model.changeFromPreviousMonth, change.amount != 0 {
-                    comparison(change)
-                }
-                if summary.isProvisional { Pill(title: "Provvisorio", tone: .neutral) }
-            }
-            HStack(spacing: 10) {
-                heroBox("Entrate", summary.totalIncome)
+                floor("Entrate", summary.totalIncome)
+                Rectangle().fill(Palette.hairline).frame(width: 1)
+                    .padding(.trailing, Spacing.regular)
                 if summary.net.isNegative {
-                    heroBox("Hai speso in più", -summary.net)
+                    floor("Hai speso in più", -summary.net)
                 } else {
-                    heroBox("Ti restano", summary.net, isGood: summary.net.amount > 0)
+                    floor("Ti restano", summary.net, isGood: summary.net.amount > 0)
                 }
             }
-            .padding(.top, 14)
-        }
-        .card(.tinted, padding: 20)
-        .overlay(alignment: .topTrailing) {
-            // Peeks over the card's top edge, clear of the amount.
-            Spicciolo(mood: .happy, size: 62)
-                .offset(y: -24)
+            .fixedSize(horizontal: false, vertical: true)
+        } seam: {
+            Spicciolo(mood: mood, size: 54)
+                .offset(y: 27)
                 .padding(.trailing, Spacing.regular)
                 .accessibilityHidden(true)
         }
-        .padding(.top, Spacing.medium)  // room for the mascot above the card
-        .overlay(alignment: .bottomTrailing) {
-            // Runs off the edge: the card's corner cuts it.
-            Doodle.squiggle(width: 80, color: Palette.ink.opacity(0.15))
-                .offset(x: 22, y: -2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .clipShape(.rect(cornerRadius: Radius.card))
-        }
     }
 
-    /// "↓ 212,40 € meno di ottobre" in lime (spending less is good news); "↑ 40,00 € più di
-    /// ottobre" in grey: never red. While the month goes on, "meno che al 5 ottobre".
+    /// The Home's title already names the month: "Speso finora", or "Speso a ottobre" for one
+    /// that is over.
+    private var title: String {
+        model.isCurrentMonth ? "Speso finora" : "Speso a \(model.month.shortName)"
+    }
+
+    /// Today, in the month on screen; nil for a month that is over.
+    private var today: (day: Int, of: Int)? {
+        guard model.isCurrentMonth else { return nil }
+        let count = model.days.days.count
+        return (min(CalendarDay(Date()).day, count), count)
+    }
+
+    /// Happy while I spend less than the month before (or there is nothing to compare),
+    /// thoughtful when I spend more.
+    private var mood: Spicciolo.Mood {
+        guard let change = model.changeFromPreviousMonth, change.amount > 0 else { return .happy }
+        return .think
+    }
+
+    /// "↓ 212,40 € meno che al 5 novembre" in lime (spending less is good news); "↑ 40,00 € più
+    /// che al 5 novembre" in white: never red.
     private func comparison(_ change: Money) -> some View {
         let less = change.isNegative
         let amount = (less ? -change : change).shown()
@@ -61,25 +85,40 @@ struct SpentCard: View {
         let than =
             model.comparedDay.map { "che al \($0.day) \(model.previousMonthName)" }
             ?? "di \(model.previousMonthName)"
-        return Pill(title: "\(sign) \(than)", tone: less ? .positive : .neutral)
+        return Pill(title: "\(sign) \(than)", tone: less ? .positive : .plain)
     }
 
-    /// A small box under the amount; what is left, when there is some, sits on lime.
-    private func heroBox(_ title: String, _ money: Money, isGood: Bool = false) -> some View {
+    /// One half of the white floor; what is left, when there is some, sits on lime.
+    private func floor(_ title: String, _ money: Money, isGood: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(AppFont.text(12, weight: .semibold, relativeTo: .caption))
                 .foregroundStyle(Palette.muted)
             MoneyText(money: money)
-                .font(AppFont.text(17, weight: .bold, relativeTo: .headline))
+                .font(AppFont.display(19, relativeTo: .headline).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(isGood ? Palette.onPositiveTint : Palette.ink)
                 .padding(.horizontal, isGood ? 6 : 0)
                 .background(isGood ? Palette.positiveTint : .clear, in: .rect(cornerRadius: 7))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Spacing.medium)
-        .padding(.vertical, 10)
-        .background(Palette.fill, in: .rect(cornerRadius: 12))
+    }
+}
+
+/// How far into the month today is: a thin white line on the cobalt.
+private struct MonthProgress: View {
+    /// 0 to 1.
+    let value: Double
+
+    var body: some View {
+        Capsule().fill(Palette.onAccent.opacity(0.22))
+            .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    Capsule().fill(Palette.onAccent)
+                        .frame(width: proxy.size.width * max(0, min(1, value)))
+                }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)  // "giorno 18 di 31" says it
     }
 }
