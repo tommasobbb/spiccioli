@@ -23,12 +23,23 @@ from spiccioli.providers.base import (
     SessionExpiredError,
     TransactionPage,
 )
+from spiccioli.providers.fake_data import current_account_rows, sample_row, savings_account_rows
+
+__all__ = ["FAKE_ACCOUNT", "FAKE_SAVINGS", "FakeProvider", "sample_row"]
 
 FAKE_ACCOUNT = ProviderAccount(
     uid="fake-uid-current",
     identification_hash="fake-hash-current",
     product="Conto corrente",
     type=AccountType.CURRENT,
+    currency="EUR",
+)
+
+FAKE_SAVINGS = ProviderAccount(
+    uid="fake-uid-savings",
+    identification_hash="fake-hash-savings",
+    product="Conto risparmio",
+    type=AccountType.SAVINGS,
     currency="EUR",
 )
 
@@ -60,18 +71,14 @@ class FakeProvider:
     @classmethod
     def with_sample_data(cls, consent_url: str) -> FakeProvider:
         """`consent_url` is where "giving consent" lands: point it at our own callback."""
-        provider = cls(consent_url=consent_url)
+        provider = cls(accounts=[FAKE_ACCOUNT, FAKE_SAVINGS], consent_url=consent_url)
         today = dt.datetime.now(dt.UTC).date()
-        provider.transactions[FAKE_ACCOUNT.uid] = [
-            sample_row("fake-1", "3.20", today - dt.timedelta(days=1), "Bar Centrale"),
-            sample_row("fake-2", "54.80", today - dt.timedelta(days=2), "Esselunga Milano"),
-            sample_row("fake-3", "1850.00", today - dt.timedelta(days=3), "Stipendio", credit=True),
-            sample_row("fake-4", "12.00", today, "Cinema Anteo", status="PDNG"),
-            sample_row("fake-5", "200.00", today - dt.timedelta(days=1), "Prelievo Bancomat"),
-        ]
-        provider.balances[FAKE_ACCOUNT.uid] = [
-            ProviderBalance(Money.parse("2340.55", "EUR"), BalanceType.BOOKED)
-        ]
+        provider.transactions[FAKE_ACCOUNT.uid] = current_account_rows(today)
+        provider.transactions[FAKE_SAVINGS.uid] = savings_account_rows(today)
+        for account, balance in ((FAKE_ACCOUNT, "2340.55"), (FAKE_SAVINGS, "3200.00")):
+            provider.balances[account.uid] = [
+                ProviderBalance(Money.parse(balance, "EUR"), BalanceType.BOOKED)
+            ]
         return provider
 
     def list_institutions(self, country: str) -> list[Institution]:
@@ -127,25 +134,3 @@ class FakeProvider:
     def _check_psu(self, psu: PsuContext | None) -> None:
         if psu is not None and self.refuse_psu:
             raise PsuHeadersRefusedError("PSU_HEADER_NOT_PROVIDED")
-
-
-def sample_row(
-    entry_reference: str | None,
-    amount: str,
-    on: dt.date,
-    description: str,
-    *,
-    credit: bool = False,
-    status: str = "BOOK",
-    currency: str = "EUR",
-) -> dict[str, Any]:
-    """A raw Enable Banking-shaped transaction."""
-    return {
-        "entry_reference": entry_reference,
-        "transaction_amount": {"currency": currency, "amount": amount},
-        "credit_debit_indicator": "CRDT" if credit else "DBIT",
-        "status": status,
-        "booking_date": on.isoformat() if status == "BOOK" else None,
-        "transaction_date": on.isoformat(),
-        "remittance_information": [description],
-    }
