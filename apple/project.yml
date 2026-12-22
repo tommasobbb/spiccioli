@@ -49,6 +49,7 @@ targets:
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
         ENABLE_USER_SELECTED_FILES: readonly # macOS sandbox: read the Satispay export picked
         CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: V8694CA3UG # the owner's free personal team: installs on the iPhone for 7 days
         "CODE_SIGN_IDENTITY[sdk=macosx*]": "-" # sign to run locally, no team needed yet
       # The server the app talks to, written into Info.plist (SpiccioliServerURL) and read by
       # ServerAddress. Debug talks to `make api` on this Mac; Release to the production server.
