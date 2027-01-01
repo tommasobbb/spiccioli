@@ -189,9 +189,8 @@ final class MovementsModel {
         return connections.compactMap(\.consentProblem)
     }
 
-    /// True while a pull to refresh waits for the banks. The page says so: the system's spinner
-    /// hides under the status bar on the tabs, which have no navigation bar.
-    private(set) var isRefreshing = false
+    /// True while a pull to refresh waits for the banks: no second one, no sync on its own.
+    private var isRefreshing = false
 
     /// Pull to refresh: ask the server to sync every active bank, then sync this device. Returns
     /// what to say once it ends, in a toast: what came, or why nothing did.

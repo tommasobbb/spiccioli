@@ -112,7 +112,11 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           system's bar, which keeps the floor's colour once covered. Done: Home,
                           category, cash, day and shop pages, Inbox (one thing at a time on the upper
                           floor: InboxTop; the rest in "Poi": InboxNext; InboxRow is the weekly
-                          ritual's). Screens not redone yet still use
+                          ritual's), Movimenti (accounts as filters on the upper floor, the system's
+                          `.searchable` under the title). Pull to refresh = `.refreshingBanks`, the
+                          system's spinner. A tab's movement opens with a route of its own
+                          (ListedMovementRoute, InboxMovementRoute): only that page zooms, an UUID
+                          pushed from inside it does not. Screens not redone yet still use
                           `.card()` (flat; on a sheet, `isOnSheet`, it is its content alone, so a
                           view can live on both) and `HeroCard`.
                           Motion: `zoomStack` + `zoomSource`/`zoomDestination` (a page opens from its
