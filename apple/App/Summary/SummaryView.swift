@@ -46,12 +46,6 @@ struct SummaryView: View {
                 }
             }
             .refreshingBanks(movements)
-            // The ritual takes the whole screen on the iPhone; the Mac has no full-screen cover.
-            #if os(iOS)
-                .fullScreenCover(isPresented: $reviewingWeek) { weekReviewView }
-            #else
-                .sheet(isPresented: $reviewingWeek) { weekReviewView }
-            #endif
             .sheet(isPresented: $editingHome) {
                 NavigationStack { HomeEditorView(model: home, categories: categories) }
             }
@@ -95,6 +89,14 @@ struct SummaryView: View {
             }
         }
         .zoomStack()
+        // The ritual takes the whole screen on the iPhone; the Mac has no full-screen cover.
+        // On the stack, not on the page inside it: from there the system closes the cover and
+        // opens it again, back at the first step, as soon as the ritual shows a sheet of its own.
+        #if os(iOS)
+            .fullScreenCover(isPresented: $reviewingWeek) { weekReviewView }
+        #else
+            .sheet(isPresented: $reviewingWeek) { weekReviewView }
+        #endif
     }
 
     private func look(at month: KeyPath<CalendarMonth, CalendarMonth>) {
