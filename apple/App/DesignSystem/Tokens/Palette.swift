@@ -81,6 +81,9 @@ enum Palette {
     static let muted = Color(light: 0x5E6574, dark: 0x9AA3BD)
     /// No category: a transfer, a movement still to classify. Under ink, like the categories' tones.
     static let neutral = Color(hex: 0xC9CEDB)
+    /// What stands on a category's upper floor: a round badge, the resting columns.
+    static let onFloor = Color(
+        light: 0xFFFFFF, lightOpacity: 0.5, dark: 0xFFFFFF, darkOpacity: 0.16)
     /// `neutral` as an upper floor.
     static let neutralFloor = Color(light: 0xC9CEDB, dark: 0x2A3146)
 

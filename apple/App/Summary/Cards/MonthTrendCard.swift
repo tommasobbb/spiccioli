@@ -26,7 +26,6 @@ struct MonthTrendCard: View {
                     OneMonthOnly()
                 }
             }
-            .card()
         }
     }
 }
@@ -73,7 +72,6 @@ struct IncomeAndSpendingCard: View {
                     OneMonthOnly()
                 }
             }
-            .card()
         }
     }
 

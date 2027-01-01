@@ -9,7 +9,10 @@ struct CategoryCard: View {
 
     var body: some View {
         if model.hasCategory(categoryID) {
-            NavigationLink(value: SummaryCategory(categoryID: categoryID)) { card }
+            let route = SpendingRoute(part: .category(categoryID), from: .pinned)
+            NavigationLink(value: route) { card }
+                .buttonStyle(.row)
+                .zoomSource(route)
         }
     }
 
@@ -42,7 +45,6 @@ struct CategoryCard: View {
             }
         }
         .foregroundStyle(Palette.ink)
-        .contentShape(.rect)
-        .card()
+        .padding(.vertical, Spacing.small)
     }
 }

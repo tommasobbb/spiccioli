@@ -9,6 +9,7 @@ struct SyncNoticesView: View {
     var isRefreshing = false
     /// Opens Banche, where a permission is renewed.
     let showBanks: () -> Void
+    @Environment(\.isOnSheet) private var isOnSheet
 
     var body: some View {
         Group {
@@ -31,7 +32,9 @@ struct SyncNoticesView: View {
         .foregroundStyle(Palette.ink)
         .padding(.vertical, Spacing.medium)
         .padding(.horizontal, 14)
-        .background(Palette.surface, in: .rect(cornerRadius: Radius.small))
+        .background(
+            isOnSheet ? Palette.fill : Palette.surface, in: .rect(cornerRadius: Radius.small)
+        )
         .transition(.opacity.combined(with: .move(edge: .top)))
         .accessibilityElement(children: .combine)
     }
@@ -84,23 +87,28 @@ struct SyncNoticesView: View {
 
 extension View {
     /// Pull to refresh the banks. A bank that only refused for now is said once, in a toast that
-    /// leaves by itself, instead of a banner that would stay on every tab.
-    func refreshingBanks(_ model: MovementsModel) -> some View {
-        modifier(RefreshBanks(model: model))
+    /// leaves by itself, instead of a banner that would stay on every tab. A screen with a bar
+    /// shows the system's spinner; one without needs ours (`PullSpinner`).
+    func refreshingBanks(_ model: MovementsModel, hasBar: Bool = false) -> some View {
+        modifier(RefreshBanks(model: model, hasBar: hasBar))
     }
 }
 
 private struct RefreshBanks: ViewModifier {
     let model: MovementsModel
+    let hasBar: Bool
     @Environment(ToastCenter.self) private var toasts
 
     func body(content: Content) -> some View {
-        content
-            .refreshable {
-                if let toast = SyncNoticesView.toast(for: await model.refresh()) {
-                    toasts.show(toast)
-                }
+        let refreshable = content.refreshable {
+            if let toast = SyncNoticesView.toast(for: await model.refresh()) {
+                toasts.show(toast)
             }
-            .pullSpinner(spinning: model.isRefreshing)
+        }
+        if hasBar {
+            refreshable
+        } else {
+            refreshable.pullSpinner(spinning: model.isRefreshing)
+        }
     }
 }

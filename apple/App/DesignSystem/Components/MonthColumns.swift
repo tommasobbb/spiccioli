@@ -10,20 +10,30 @@ struct MonthColumn: Identifiable {
 
 /// A few months side by side, each column as tall as its value against the largest, the whole
 /// number above it: the past in cobalt-soft, the last month (the one looked at) in cobalt.
-/// `onAccent` is for a cobalt card (the days of a week): faint white columns with no number,
-/// the largest in lime. `highlighted` is another column to put in cobalt; with `onTap` the columns
-/// are buttons. More than six columns have room for one number, the highlighted one's.
+/// `highlighted` is another column to put forward; with `onTap` the columns are buttons. More than
+/// six columns have room for one number, the highlighted one's.
 struct MonthColumns: View {
+    /// What the columns stand on.
+    enum Ground {
+        /// The surface: cobalt-soft columns, one in cobalt.
+        case surface
+        /// A category's upper floor: pale columns, one in ink.
+        case floor
+        /// A cobalt card (the days of a week): faint white columns with no number, the largest in
+        /// lime.
+        case accent
+    }
+
     let columns: [MonthColumn]
     var height: CGFloat = 96
-    var onAccent = false
+    var ground = Ground.surface
     var highlighted: AnyHashable?
     var onTap: ((AnyHashable) -> Void)?
 
     var body: some View {
         let largest = columns.map(\.value).max() ?? 0
         let highlighted =
-            onAccent
+            ground == .accent
             ? columns.first { $0.value == largest && largest > 0 }?.id
             : self.highlighted ?? columns.last?.id
         HStack(alignment: .bottom, spacing: columns.count > 6 ? 4 : 10) {
@@ -48,7 +58,7 @@ struct MonthColumns: View {
     {
         let isHighlighted = column.id == highlighted
         return VStack(spacing: 6) {
-            if !onAccent {
+            if ground != .accent {
                 // Always there, so the columns stay aligned; more than six are too thin
                 // for a number each.
                 Text(Self.whole(column.value))
@@ -67,7 +77,7 @@ struct MonthColumns: View {
             .frame(height: max(height * Self.share(of: column.value, in: largest), 4))
             Text(column.label)
                 .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
-                .foregroundStyle(onAccent ? Palette.onAccent : Palette.muted)
+                .foregroundStyle(labelColor)
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
@@ -75,11 +85,21 @@ struct MonthColumns: View {
     }
 
     private func fill(highlighted: Bool) -> Color {
-        switch (onAccent, highlighted) {
-        case (false, true): Palette.accent
-        case (false, false): Palette.accentSoft
-        case (true, true): Palette.positive
-        case (true, false): Palette.onAccent.opacity(0.35)
+        switch (ground, highlighted) {
+        case (.surface, true): Palette.accent
+        case (.surface, false): Palette.accentSoft
+        case (.floor, true): Palette.ink
+        case (.floor, false): Palette.onFloor
+        case (.accent, true): Palette.positive
+        case (.accent, false): Palette.onAccent.opacity(0.35)
+        }
+    }
+
+    private var labelColor: Color {
+        switch ground {
+        case .surface: Palette.muted
+        case .floor: Palette.ink
+        case .accent: Palette.onAccent
         }
     }
 

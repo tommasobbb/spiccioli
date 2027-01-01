@@ -153,11 +153,11 @@ private struct HomeCardLabel: View {
 extension HomeCard {
     var title: String {
         switch self {
-        case .spent: "Speso nel mese"
+        case .mosaic: "Dove sono andati"
         case .weekReview: "Chiudi la settimana"
         case .shortcuts: "Inbox ed eventi"
         case .trips: "Proposte di viaggio"
-        case .whereItWent: "Dove sono andati"
+        case .whereItWent: "Per categoria"
         case .pace: "Ritmo del mese"
         case .calendar: "Giorno per giorno"
         case .largest: "Spese più grosse"
@@ -170,11 +170,11 @@ extension HomeCard {
 
     var detail: String {
         switch self {
-        case .spent: "Totale, entrate e quanto resta"
+        case .mosaic: "Il mese a riquadri, uno per categoria"
         case .weekReview: "Il rito della settimana"
         case .shortcuts: "Cosa aspetta, e gli eventi in corso"
         case .trips: "Compaiono quando ce n'è una"
-        case .whereItWent: "Il mese diviso per categoria"
+        case .whereItWent: "Le categorie in elenco"
         case .pace: "La spesa giorno dopo giorno"
         case .calendar: "Il mese come calendario"
         case .largest: "Le prime cinque del mese"
@@ -187,7 +187,7 @@ extension HomeCard {
 
     var systemImage: String {
         switch self {
-        case .spent: "eurosign"
+        case .mosaic: "square.grid.2x2"
         case .weekReview: "checkmark.seal"
         case .shortcuts: "tray"
         case .trips: "airplane"

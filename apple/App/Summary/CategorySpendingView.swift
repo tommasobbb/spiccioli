@@ -1,75 +1,47 @@
 import SpiccioliCore
 import SwiftUI
 
-/// What makes up a line of the summary: how much this month against the months before, its
-/// subcategories, then the movements, each with how much of it counts here (a 202 € withdrawal
-/// counts 2 € of fee).
+/// What makes up a category of the month, on two floors: in its colour how much, against the
+/// months before; on the sheet its subcategories, then the movements, each with how much of it
+/// counts here (a 202 € withdrawal counts 2 € of fee).
 struct CategorySpendingView: View {
     let model: SummaryModel
-    let categories: CategoriesModel
     let categoryID: UUID?
 
     var body: some View {
         let total = model.total(of: categoryID)
-        let lines = model.lines(of: categoryID)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                hero(total, history: model.history(of: categoryID))
-                if let children = total?.children, !children.isEmpty {
-                    Text("Sottocategorie").typeStyle(.section).padding(.top, Spacing.small)
-                    subcategories(children)
-                }
+        let spent = total?.amount ?? .zero(model.summary.totalExpenses.currency)
+        let look = model.look(of: categoryID)
+        FloorScreen(
+            title: model.name(of: categoryID), floor: .category(look), summary: spent.shown()
+        ) {
+            upperFloor(spent, vouchers: total?.vouchers, look: look)
+        } sheet: {
+            let lines = model.lines(of: categoryID)
+            VStack(alignment: .leading, spacing: 28) {
+                if let children = total?.children, !children.isEmpty { subcategories(children) }
                 if !lines.isEmpty {
                     SummaryLinesSection(
                         lines: lines, look: model.look(of:), accountName: model.accountName(of:))
                 }
             }
-            .buttonStyle(.plain)  // links keep the rows' colours, not the tint
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, Spacing.small)
-        }
-        .background(Palette.background)
-        .screenTitle("Categoria")
-    }
-
-    /// The badge big, the name, the month.
-    private var header: some View {
-        HStack(spacing: 14) {
-            CategoryBadge(look: model.look(of: categoryID), size: .large)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.name(of: categoryID))
-                    .font(AppFont.display(30, relativeTo: .largeTitle))
-                    .tracking(-0.9)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(2).minimumScaleFactor(0.7)
-                Text(model.monthName.prefix(1).uppercased() + model.monthName.dropFirst())
-                    .typeStyle(.caption)
-            }
         }
     }
 
-    /// How much this month, against the average of the months before, and the months as
-    /// columns.
-    private func hero(_ total: CategoryTotal?, history: CategoryHistory) -> some View {
-        let spent = total?.amount ?? .zero(model.summary.totalExpenses.currency)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom, spacing: Spacing.small) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HeroAmount(money: spent, size: 40)
-                    if let note = total?.vouchers.shortVouchersNote {
-                        Text(note).typeStyle(.caption)
-                    }
-                    if let average = history.average {
-                        Text("media dei mesi prima: \(Self.whole(average))")
-                            .typeStyle(.caption)
-                    }
+    private func upperFloor(_ spent: Money, vouchers: Money?, look: CategoryLook) -> some View {
+        let history = model.history(of: categoryID)
+        return VStack(alignment: .leading, spacing: Spacing.small) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    Text(model.monthName.prefix(1).uppercased() + model.monthName.dropFirst())
+                        .typeFont(.caption).foregroundStyle(.secondary)
+                    HeroAmount(money: spent)
                 }
-                Spacer(minLength: 0)
-                if let change = history.changeFromAverage, change.amount != 0 {
-                    comparison(change)
-                }
+                Spacer(minLength: Spacing.small)
+                FloorBadge(symbol: look.symbol)
             }
+            if let text = Self.comparison(with: history) { Text(text).typeFont(.strong) }
+            if let vouchers { VouchersLine(vouchers: vouchers) }
             // One column alone compares nothing: the months start with the first movement.
             if history.months.count > 1 {
                 MonthColumns(
@@ -77,47 +49,56 @@ struct CategorySpendingView: View {
                         MonthColumn(
                             id: month.month, label: month.month.abbreviatedName,
                             value: month.amount.amount)
-                    }
+                    },
+                    ground: .floor
                 )
-                .padding(.top, Spacing.regular)
+                .padding(.top, Spacing.medium)
             }
         }
-        .card()
-        .overlay(alignment: .topTrailing) {
-            Doodle.sparkle(size: 22).padding(.top, 14).padding(.trailing, 16)
+    }
+
+    /// "↓ 24 € sotto la media di 299 €", the average of the months before: in euro, as the Home's
+    /// comparison, and with no cents.
+    private static func comparison(with history: CategoryHistory) -> String? {
+        guard let average = history.average, let change = history.changeFromAverage else {
+            return nil
         }
-    }
-
-    /// "↓ 24 € sotto la media" in lime (spending less is good news), "↑ 40 € sopra la media"
-    /// neutral: never red. In euro, as the Home's comparison.
-    private func comparison(_ change: Money) -> some View {
-        let less = change.isNegative
-        let amount = Self.whole(less ? -change : change)
-        return Pill(
-            title: less ? "↓ \(amount) sotto la media" : "↑ \(amount) sopra la media",
-            tone: less ? .positive : .neutral)
-    }
-
-    /// "238 €": an average needs no cents.
-    private static func whole(_ money: Money) -> String {
-        money.shown(wholeUnits: true)
+        let usual = "la media di \(average.shown(wholeUnits: true))"
+        if change.amount == 0 { return "Come \(usual)" }
+        return change.isNegative
+            ? "↓ \((-change).shown(wholeUnits: true)) sotto \(usual)"
+            : "↑ \(change.shown(wholeUnits: true)) sopra \(usual)"
     }
 
     private func subcategories(_ children: [CategoryTotal]) -> some View {
-        DividedRows {
-            ForEach(children) { child in
-                NavigationLink(value: SummaryCategory(categoryID: child.categoryID)) {
-                    LegendRow(
-                        color: model.look(of: categoryID).color,
-                        title: model.name(of: child.categoryID), amount: child.amount
-                    )
-                    .contentShape(.rect)
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text("Sottocategorie").typeStyle(.section)
+            DividedRows {
+                ForEach(children) { child in
+                    let route = SpendingRoute(part: .category(child.categoryID), from: .parentPage)
+                    NavigationLink(value: route) {
+                        LegendRow(
+                            color: model.look(of: categoryID).color,
+                            title: model.name(of: child.categoryID), amount: child.amount)
+                    }
+                    .buttonStyle(.row)
+                    .zoomSource(route)
                 }
             }
         }
-        .padding(.horizontal, Spacing.regular)
-        .padding(.vertical, Spacing.tight)
-        .card(padding: 0)
+    }
+}
+
+/// The category's symbol on its own colour.
+private struct FloorBadge: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 22, weight: .semibold))
+            .frame(width: 52, height: 52)
+            .background(Palette.onFloor, in: .circle)
+            .accessibilityHidden(true)
     }
 }
 
@@ -127,32 +108,26 @@ struct CashSpendingView: View {
     let model: SummaryModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Prelevato a \(model.month.shortName)").typeStyle(.label)
-                    HeroAmount(money: model.summary.cash, size: 40)
-                    Text("Non segui i contanti: quello che prelevi conta come speso.")
-                        .typeStyle(.caption)
-                        .padding(.top, 4)
-                }
-                .card()
-                if !model.cashLines.isEmpty {
-                    SummaryLinesSection(
-                        title: "Prelievi", lines: model.cashLines, look: { _ in Self.look },
-                        accountName: model.accountName(of:))
-                }
+        let cash = model.summary.cash
+        let look = model.look(of: .cash)
+        FloorScreen(
+            title: model.name(of: .cash), floor: .category(look), summary: cash.shown()
+        ) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text("Prelevato a \(model.monthNameInText)").typeFont(.caption)
+                    .foregroundStyle(.secondary)
+                HeroAmount(money: cash)
+                Text("Non segui i contanti: quello che prelevi conta come speso.")
+                    .typeFont(.caption)
             }
-            .buttonStyle(.plain)  // links keep the rows' colours, not the tint
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, Spacing.small)
+        } sheet: {
+            if !model.cashLines.isEmpty {
+                SummaryLinesSection(
+                    title: "Prelievi", lines: model.cashLines, look: { _ in look },
+                    accountName: model.accountName(of:))
+            }
         }
-        .background(Palette.background)
-        .screenTitle("Contanti")
     }
-
-    /// Butter and a banknote, as the "Contanti" line on the Home.
-    private static let look = CategoryLook(.butter, "banknote")
 }
 
 extension CalendarMonth {

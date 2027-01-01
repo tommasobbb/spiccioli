@@ -53,7 +53,12 @@ struct FloorScreen<Upper: View, Sheet: View, Actions: ToolbarContent>: View {
         } action: { _, covered in
             withAnimation(.snappy(duration: 0.2)) { isCovered = covered }
         }
-        .background { Rectangle().fill(floor.fill).ignoresSafeArea() }
+        .background {
+            Rectangle().fill(floor.fill)
+                // What shows through the tab bar's glass, where the page fades out: the sheet.
+                .overlay(alignment: .bottom) { Palette.surface.frame(height: 140) }
+                .ignoresSafeArea()
+        }
         .navigationTitle(title)  // the back button's menu and the Mac's window
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -101,6 +106,7 @@ struct FloorScreen<Upper: View, Sheet: View, Actions: ToolbarContent>: View {
             .padding(.horizontal, Spacing.screen)
             .padding(.vertical, Spacing.large)
             .foregroundStyle(Palette.ink)
+            .environment(\.isOnSheet, true)
             .background(alignment: .top) {
                 // It goes on far below its content: a short page, or one pulled up past its end,
                 // never shows the upper floor's colour at the bottom.
@@ -113,16 +119,37 @@ struct FloorScreen<Upper: View, Sheet: View, Actions: ToolbarContent>: View {
     }
 
     private var barTitle: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-            FloorTitle(title: title, waiting: waiting, isSmall: isCovered)
-                .foregroundStyle(floor.text)
-            if isCovered, let summary {
-                Text(summary).typeFont(.strong).monospacedDigit()
-                    .foregroundStyle(floor.secondaryText)
-                    .transition(.opacity)
+        WidthLimit(280) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                FloorTitle(title: title, waiting: waiting, isSmall: isCovered)
+                    .foregroundStyle(floor.text)
+                if isCovered, let summary {
+                    Text(summary).typeFont(.strong).monospacedDigit().fixedSize()
+                        .foregroundStyle(floor.secondaryText)
+                        .transition(.opacity)
+                }
             }
         }
-        .fixedSize()
+    }
+}
+
+/// As wide as its content, up to `width`: then the content has to fit there. A bar offers a title
+/// less room than it has, so without this it is cut short, or (a shop's name) runs off the screen.
+private struct WidthLimit: Layout {
+    let width: CGFloat
+
+    init(_ width: CGFloat) { self.width = width }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        guard ideal.width > width else { return ideal }
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -150,7 +177,8 @@ private struct FloorTitle: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).typeFont(isSmall ? .cardTitle : .floorTitle).lineLimit(1)
+            Text(title).typeFont(isSmall ? .cardTitle : .floorTitle)
+                .lineLimit(1).minimumScaleFactor(0.65)
             if waiting > 0 { CoinCount(waiting) }
         }
         .accessibilityElement(children: .combine)

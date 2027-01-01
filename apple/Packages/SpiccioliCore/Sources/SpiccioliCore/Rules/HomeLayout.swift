@@ -5,12 +5,13 @@ import Foundation
 //   not know is skipped, so a newer device can have cards an older one has not.
 // - No list (nil) means the app's own choice, which may change with the app. An empty list is a
 //   Home I emptied.
-// - The header and the banks' notices are not cards: they are always there.
+// - The month (spent, came in, left) and the banks' notices are not cards: they are always there.
+//   The month was one ("spent") until 2027-01-01: saved Homes may still list it, and skip it.
 
 /// A card of the Home.
 public enum HomeCard: Hashable, Sendable, Identifiable {
-    /// What I spent this month, what came in, what is left.
-    case spent
+    /// Dove sono andati: the month as tiles, one per category (`Mosaic`).
+    case mosaic
     /// Ritmo del mese: spent through each day, against the month before.
     case pace
     /// Chiudi la settimana.
@@ -19,7 +20,7 @@ public enum HomeCard: Hashable, Sendable, Identifiable {
     case shortcuts
     /// Trips the app proposes as events.
     case trips
-    /// Dove sono andati: the month by category.
+    /// Per categoria: the same as a list.
     case whereItWent
     /// Andamento: spent in each of the last 6 or 12 months.
     case monthTrend(months: Int)
@@ -39,14 +40,14 @@ public enum HomeCard: Hashable, Sendable, Identifiable {
 
     /// One of each, as they are added; the category card is made with a category.
     public static let catalog: [HomeCard] = [
-        .spent, .pace, .calendar, .whereItWent, .largest, .merchants, .monthTrend(months: 6),
+        .mosaic, .whereItWent, .pace, .calendar, .largest, .merchants, .monthTrend(months: 6),
         .incomeAndSpending(months: 6), .weekReview, .shortcuts, .trips,
     ]
 
     /// What makes a card the same one: its options aside, but two categories are two cards.
     public var id: String {
         switch self {
-        case .spent: "spent"
+        case .mosaic: "mosaic"
         case .pace: "pace"
         case .weekReview: "week_review"
         case .shortcuts: "shortcuts"
@@ -88,7 +89,7 @@ public enum HomeCard: Hashable, Sendable, Identifiable {
     /// About the month looked at: a month with nothing in it has nothing to show there.
     public var isAboutTheMonth: Bool {
         switch self {
-        case .spent, .pace, .whereItWent, .largest, .merchants, .calendar: true
+        case .mosaic, .pace, .whereItWent, .largest, .merchants, .calendar: true
         case .weekReview, .shortcuts, .trips, .monthTrend, .incomeAndSpending, .category: false
         }
     }
@@ -132,7 +133,7 @@ public struct HomeLayout: Hashable, Sendable {
 
     /// The app's own choice, until I change it.
     public static let standard = HomeLayout(cards: [
-        .spent, .pace, .weekReview, .shortcuts, .trips, .whereItWent, .monthTrend(months: 6),
+        .mosaic, .pace, .weekReview, .shortcuts, .trips, .monthTrend(months: 6),
     ])
 
     /// Nil for the app's own choice: a Home put back as it was follows the app again.
