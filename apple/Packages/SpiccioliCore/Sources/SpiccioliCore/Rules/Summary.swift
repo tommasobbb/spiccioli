@@ -17,6 +17,11 @@ import Foundation
 // to the bank lowers it. Expenses typed on that cash, and what is still to classify there, do not
 // count: they would count the withdrawal twice. Its refunds and income count as always. Turning
 // tracking on or off changes past months too, since nothing is rewritten.
+// Meal vouchers are restricted money (a property of the account type): a lunch paid with them is
+// spending and a top-up is income, like any other, but each total says how much of it was vouchers,
+// and what is left of the month (`net`) counts real money only. What decides is the account of the
+// expense, so my share of a lunch paid with vouchers stays vouchers even when a friend pays me
+// back in real money; a refund matched to nothing counts on the account it came back to.
 // A split counts in the month of its payment day, pending ones too: a payment is spent even
 // before the bank books it. A split that counts on several months (`Accrual`, the yearly car tax)
 // counts its part of my share in each of them instead, wherever the payment is (case 6). A run of
@@ -24,15 +29,18 @@ import Foundation
 
 public enum Summary {
     /// What `blocks` mean for `month`. Subcategories add up into their top-level category.
-    /// `untrackedCash`: the ids of the cash accounts I don't follow. `window`: only the
-    /// movements paid from its start count; a refund still pays back an expense before it.
+    /// `untrackedCash`: the ids of the cash accounts I don't follow. `mealVouchers`: the ids of
+    /// the meal voucher accounts. `window`: only the movements paid from its start count; a
+    /// refund still pays back an expense before it.
     public static func spending(
         of blocks: [MovementBlock], in month: CalendarMonth, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID> = [], window: TrackingWindow = .always
+        baseCurrency: String, untrackedCash: Set<UUID> = [], mealVouchers: Set<UUID> = [],
+        window: TrackingWindow = .always
     ) -> SpendingSummary {
         spending(
             of: blocks, in: Period(month: month), categories: categories,
-            baseCurrency: baseCurrency, untrackedCash: untrackedCash, window: window)
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash,
+            mealVouchers: mealVouchers, window: window)
     }
 
     /// The same for any run of payment days, such as a week (`CalendarWeek.days`): every split
@@ -40,16 +48,18 @@ public enum Summary {
     public static func spending(
         of blocks: [MovementBlock], during days: ClosedRange<CalendarDay>,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = [],
-        window: TrackingWindow = .always
+        mealVouchers: Set<UUID> = [], window: TrackingWindow = .always
     ) -> SpendingSummary {
         spending(
             of: blocks, in: Period(days: days), categories: categories,
-            baseCurrency: baseCurrency, untrackedCash: untrackedCash, window: window)
+            baseCurrency: baseCurrency, untrackedCash: untrackedCash,
+            mealVouchers: mealVouchers, window: window)
     }
 
     private static func spending(
         of blocks: [MovementBlock], in period: Period, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID>, window: TrackingWindow
+        baseCurrency: String, untrackedCash: Set<UUID>, mealVouchers: Set<UUID>,
+        window: TrackingWindow
     ) -> SpendingSummary {
         var cash: Decimal = 0
         var unclassified: Decimal = 0
@@ -57,19 +67,22 @@ public enum Summary {
         // A refund of a counted expense may be in another month, or before the window.
         let advances = Advances(blocks)
         let blocks = window.shown(live(blocks))
-        let tally = Tally(of: blocks, advances: advances, categories: categories, period: period) {
-            block, split in
+        let tally = Tally(
+            of: blocks, advances: advances, categories: categories, period: period,
+            mealVouchers: mealVouchers
+        ) { block, split in
             !(split.kind == .expense && untrackedCash.contains(block.movement.accountID))
         }
         var income = tally.income
         for block in blocks {
             let onUntrackedCash = untrackedCash.contains(block.movement.accountID)
+            let onVouchers = mealVouchers.contains(block.movement.accountID)
             var toClassify = false
             for split in block.splits where period.counts(split, in: block) {
                 let base = Advances.baseAmount(of: split, in: block.movement)
                 switch split.kind {
                 case .income:
-                    income += period.part(of: base, split)
+                    income.add(period.part(of: base, split), onVouchers: onVouchers)
                 case .transfer:
                     if isWithdrawal(split, into: untrackedCash) { cash -= base }
                 case nil:
@@ -83,12 +96,15 @@ public enum Summary {
             if toClassify { unclassifiedMovements += 1 }
         }
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
-        let totalExpenses = tally.spentTotal + cash
+        let spent = tally.spentTotal
+        let totalExpenses = spent.total + cash
         return SpendingSummary(
             days: period.days, expenses: tally.expenses(baseCurrency: baseCurrency),
             cash: money(cash),
-            totalExpenses: money(totalExpenses), totalIncome: money(income),
-            net: money(income - totalExpenses), unclassified: money(unclassified),
+            totalExpenses: money(totalExpenses), voucherExpenses: money(spent.vouchers),
+            totalIncome: money(income.total), voucherIncome: money(income.vouchers),
+            net: money((income.total - income.vouchers) - (totalExpenses - spent.vouchers)),
+            unclassified: money(unclassified),
             unclassifiedMovements: unclassifiedMovements, isProvisional: tally.isProvisional)
     }
 
@@ -190,12 +206,27 @@ public enum Summary {
 ///   refund matched to a counted expense may be anywhere.
 /// Other kinds are left to the caller. `includes` says which splits count (a category, an
 /// event); `period`, when there is one, the days they count in and the part of a split that
-/// counts on several months.
+/// counts on several months; `mealVouchers` the accounts whose part is also counted apart.
 struct Tally {
+    /// An amount, and how much of it is on a meal voucher account.
+    struct Amount {
+        private(set) var total: Decimal = 0
+        private(set) var vouchers: Decimal = 0
+
+        mutating func add(_ amount: Decimal, onVouchers: Bool) {
+            total += amount
+            if onVouchers { vouchers += amount }
+        }
+
+        static func + (a: Amount, b: Amount) -> Amount {
+            Amount(total: a.total + b.total, vouchers: a.vouchers + b.vouchers)
+        }
+    }
+
     /// Top-level category → category → spent (positive when money went out).
-    private(set) var spent: [UUID?: [UUID?: Decimal]] = [:]
+    private(set) var spent: [UUID?: [UUID?: Amount]] = [:]
     /// Expenses where more came back than I paid.
-    private(set) var income: Decimal = 0
+    private(set) var income = Amount()
     private(set) var isProvisional = false
     private var counted:
         [(
@@ -206,10 +237,12 @@ struct Tally {
 
     init(
         of blocks: [MovementBlock], advances: Advances, categories: CategoryTree,
-        period: Period? = nil, includes: (MovementBlock, Split) -> Bool
+        period: Period? = nil, mealVouchers: Set<UUID> = [],
+        includes: (MovementBlock, Split) -> Bool
     ) {
         self.categories = categories
         for block in blocks {
+            let onVouchers = mealVouchers.contains(block.movement.accountID)
             var spentHere: Decimal = 0
             var paid: Decimal = 0
             var provisional = false
@@ -225,16 +258,18 @@ struct Tally {
                 case .expense:
                     let share = part(advances.myShare(of: split, in: block.movement))
                     if share > 0 {
-                        income += share
+                        income.add(share, onVouchers: onVouchers)
                     } else {
-                        spent[root, default: [:]][leaf, default: 0] -= share
+                        spent[root, default: [:]][leaf, default: Amount()]
+                            .add(-share, onVouchers: onVouchers)
                     }
                     spentHere -= min(0, share)
                     provisional = provisional || Advances.isProvisional(split)
                 case .refund:
                     let unmatched = part(base - advances.matched(split))
                     guard unmatched != 0 else { continue }
-                    spent[root, default: [:]][leaf, default: 0] -= unmatched
+                    spent[root, default: [:]][leaf, default: Amount()]
+                        .add(-unmatched, onVouchers: onVouchers)
                     spentHere -= unmatched
                 case .income, .transfer, nil:
                     continue
@@ -248,17 +283,20 @@ struct Tally {
         }
     }
 
-    var spentTotal: Decimal { spent.values.flatMap(\.values).reduce(0, +) }
+    var spentTotal: Amount { spent.values.flatMap(\.values).reduce(Amount(), +) }
 
     /// One per top-level category, largest first, each with its subcategories.
     func expenses(baseCurrency: String) -> [CategoryTotal] {
         let money = { (amount: Decimal) in try! Money(amount, currency: baseCurrency) }
         let totals = spent.map { root, leaves in
             let children = leaves.filter { $0.key != root }.map {
-                CategoryTotal(categoryID: $0.key, amount: money($0.value), children: [])
+                CategoryTotal(
+                    categoryID: $0.key, amount: money($0.value.total),
+                    vouchers: money($0.value.vouchers), children: [])
             }
+            let all = leaves.values.reduce(Amount(), +)
             return CategoryTotal(
-                categoryID: root, amount: money(leaves.values.reduce(0, +)),
+                categoryID: root, amount: money(all.total), vouchers: money(all.vouchers),
                 children: Summary.sorted(children, in: categories))
         }
         return Summary.sorted(totals, in: categories)
@@ -331,8 +369,12 @@ public struct SpendingSummary: Hashable, Sendable {
     /// `totalExpenses`. Zero when I follow my cash.
     public let cash: Money
     public let totalExpenses: Money
+    /// How much of `totalExpenses` I paid with meal vouchers.
+    public let voucherExpenses: Money
     public let totalIncome: Money
-    /// Income minus spending: what is left of the month.
+    /// How much of `totalIncome` is meal vouchers: their top-ups.
+    public let voucherIncome: Money
+    /// What is left of the month in real money: income minus spending, both without vouchers.
     public let net: Money
     /// The money that went out and is not classified yet.
     public let unclassified: Money
@@ -340,6 +382,10 @@ public struct SpendingSummary: Hashable, Sendable {
     public let unclassifiedMovements: Int
     /// Some spending is an open "I don't know yet": the month may still change.
     public let isProvisional: Bool
+
+    /// Vouchers came in or went out: `net` leaves them out, so it is not the difference of the
+    /// two totals.
+    public var hasVouchers: Bool { voucherExpenses.amount != 0 || voucherIncome.amount != 0 }
 }
 
 /// Spending in a category: expenses minus refunds, positive when money went out.
@@ -347,6 +393,8 @@ public struct CategoryTotal: Hashable, Sendable, Identifiable {
     /// Nil: spending with no category.
     public let categoryID: UUID?
     public let amount: Money
+    /// How much of `amount` I paid with meal vouchers.
+    public let vouchers: Money
     /// Only on a top-level category: its subcategories that have spending, largest first.
     public let children: [CategoryTotal]
 

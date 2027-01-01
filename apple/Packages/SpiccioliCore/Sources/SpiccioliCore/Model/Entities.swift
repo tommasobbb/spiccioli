@@ -45,6 +45,8 @@ public struct Account: Identifiable, Hashable, Sendable {
     public var isManual: Bool { feed == .manual }
     /// Cash whose withdrawals the summary counts as spending (`Summary`).
     public var isUntrackedCash: Bool { type == .cash && !isTracked }
+    /// Restricted money: the summary counts it, but says how much it is (`Summary`).
+    public var isMealVouchers: Bool { type == .mealVouchers }
     /// A wallet a bank connection feeds (PayPal): it never reports a top-up from a card.
     public var isFedWallet: Bool { type == .wallet && feed == .bank }
     /// Where the Core generates the other half of a transfer (`Transfers`): no source tells it.
