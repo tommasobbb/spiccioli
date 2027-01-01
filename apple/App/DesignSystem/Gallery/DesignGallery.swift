@@ -281,6 +281,11 @@
                     ) {}
                     Divider().overlay(Palette.hairline)
                     InboxRowContent(
+                        look: .transfer, title: "Fineco → Revolut", amount: eur("-200.00"),
+                        notes: "Fineco · 26 nov", isTransfer: true
+                    ) {}
+                    Divider().overlay(Palette.hairline)
+                    InboxRowContent(
                         look: .unclassified, title: "Amazon", amount: eur("-56.00"),
                         notes: "Fineco · 26 nov", guess: .choose
                     ) {}
