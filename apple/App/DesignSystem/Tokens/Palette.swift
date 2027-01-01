@@ -87,7 +87,7 @@ enum Palette {
     /// `neutral` as an upper floor.
     static let neutralFloor = Color(light: 0xC9CEDB, dark: 0x2A3146)
 
-    /// The yes of a list row (✓ in the Inbox), and its symbol: a faint lime.
+    /// The yes of a list row (✓ in the weekly ritual), and its symbol: a faint lime.
     static let positiveSoft = Color(light: 0xE9F9B8, dark: 0x33420F)
     static let onPositiveSoft = Color(light: 0x111111, dark: 0xD4F26B)
 

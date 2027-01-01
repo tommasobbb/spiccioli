@@ -1,10 +1,10 @@
 import SpiccioliCore
 import SwiftUI
 
-/// How a movement to look at appears in the Inbox, from plain values (InboxRow reads them from
-/// the models): badge, title, then "-68,40 € · Fineco · 26 nov" on the left, which opens it;
-/// on the right the category to change ("Spesa?", or "Scegli" when nothing says what it is)
-/// and ✓, which confirms it.
+/// How a movement to look at appears in the weekly ritual, from plain values (InboxRow reads
+/// them from the models): badge, title, then "-68,40 € · Fineco · 26 nov" on the left, which
+/// opens it; on the right the category to change ("Spesa?", or "Scegli" when nothing says what
+/// it is) and ✓, which confirms it.
 struct InboxRowContent: View {
     /// What the chip on the right says.
     enum Guess: Equatable {

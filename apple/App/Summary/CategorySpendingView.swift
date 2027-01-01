@@ -89,19 +89,6 @@ struct CategorySpendingView: View {
     }
 }
 
-/// The category's symbol on its own colour.
-private struct FloorBadge: View {
-    let symbol: String
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 22, weight: .semibold))
-            .frame(width: 52, height: 52)
-            .background(Palette.onFloor, in: .circle)
-            .accessibilityHidden(true)
-    }
-}
-
 /// The withdrawals behind the "Contanti" line: cash I don't follow counts as spent the day I
 /// withdraw it; a deposit back to the bank lowers it.
 struct CashSpendingView: View {

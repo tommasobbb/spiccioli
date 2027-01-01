@@ -25,6 +25,14 @@ extension CategoriesModel {
         }
     }
 
+    /// What a movement is, in a word or two: "Ristoranti e bar", "Giroconto", "Ripartito"; nil
+    /// while not classified.
+    func meaning(of splits: [Split]) -> String? {
+        guard let split = splits.first else { return nil }
+        if splits.count > 1 { return "Ripartito" }
+        return category(id: split.categoryID)?.displayName ?? split.kind.map { Optional($0).label }
+    }
+
     /// Keys as in Localizable.xcstrings ("category.<key>").
     nonisolated static let defaults: [String: LookParts] = [
         "groceries": LookParts(.lime, "cart"),

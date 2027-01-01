@@ -2,7 +2,8 @@ import SpiccioliCore
 import SwiftUI
 
 /// A movement to look at: ✓ confirms it, the chip changes its category, the rest opens it.
-/// In the Inbox and in the weekly ritual. It reads the models; InboxRowContent draws it.
+/// In the weekly ritual (the Inbox shows one at a time: InboxTopMovement). It reads the models;
+/// InboxRowContent draws it.
 struct InboxRow: View {
     let block: MovementBlock
     let model: MovementsModel

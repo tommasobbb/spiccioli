@@ -74,3 +74,17 @@ struct CategoryBadge: View {
             .accessibilityHidden(true)
     }
 }
+
+/// The category's symbol on an upper floor of its own colour.
+struct FloorBadge: View {
+    let symbol: String
+    var side: CGFloat = 52
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: side * 0.42, weight: .semibold))
+            .frame(width: side, height: side)
+            .background(Palette.onFloor, in: .circle)
+            .accessibilityHidden(true)
+    }
+}

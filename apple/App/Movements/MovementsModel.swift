@@ -61,8 +61,10 @@ final class MovementsModel {
         blocks.first { $0.id == id }
     }
 
-    /// The Inbox's movements: not seen yet, the ones to look at again first.
-    var inbox: [MovementBlock] { Inbox.movements(in: shown) }
+    /// What the Inbox asks of me: suggestions to answer, then movements to look at.
+    var waiting: [InboxItem] { Inbox.waiting(suggestions: suggestions, in: shown) }
+
+    var inboxCount: Int { waiting.count }
 
     /// The latest payment day on these accounts (for Satispay: the last export imported).
     func lastPaymentDay(on accountIDs: Set<UUID>) -> CalendarDay? {
@@ -73,9 +75,6 @@ final class MovementsModel {
 
     /// What "Conferma tutti" would confirm: the new ones, not those to look at again.
     var confirmable: [MovementBlock] { Inbox.confirmable(in: shown) }
-
-    /// What the Inbox asks of me: movements to look at and suggestions to answer.
-    var inboxCount: Int { inbox.count + suggestions.count }
 
     /// Follows the store: every pull and every edit shows at once. Runs while the view is on
     /// screen (SwiftUI cancels it when the view goes away).
