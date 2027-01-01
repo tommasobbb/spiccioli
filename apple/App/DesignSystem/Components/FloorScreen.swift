@@ -69,8 +69,14 @@ struct FloorScreen<Upper: View, Sheet: View, Actions: ToolbarContent>: View {
                 // An empty centre, or the system would write the title there too.
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
             }
-            .toolbarBackground(floor.bar, for: .navigationBar)
-            .toolbarBackgroundVisibility(isCovered ? .visible : .hidden, for: .navigationBar)
+            // The bar's colour is drawn here, not with `toolbarBackground`: once the system has
+            // shown its own, it darkens what the bar holds, and the coin turns brown.
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .overlay(alignment: .top) {
+                Color.clear.frame(height: 0)
+                .background(floor.bar, ignoresSafeAreaEdges: .top)
+                .opacity(isCovered ? 1 : 0)
+            }
             .toolbarColorScheme(floor.barScheme, for: .navigationBar)
         #endif
         .toolbar { if let actions { actions } }
