@@ -100,7 +100,8 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           (also ⌘N); "Conta" opens CountCashView; both type on the Keypad component.
                           Tu (App/You) pushes Conti, Banche, Categorie, Regole, Eventi: values in
                           one stack are typed (AccountRoute, CategoryRoute, EventRoute), UUID =
-                          a movement.
+                          a movement. An account opened from Tu's first rows is YouRoute.account
+                          (it zooms), from Conti an AccountRoute (it does not).
                           Movements are read from the LocalStore (observed) and edited there, never
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is
@@ -113,12 +114,14 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           category, cash, day and shop pages, Inbox (one thing at a time on the upper
                           floor: InboxTop; the rest in "Poi": InboxNext; InboxRow is the weekly
                           ritual's), Movimenti (accounts as filters on the upper floor, the system's
-                          `.searchable` under the title). Pull to refresh = `.refreshingBanks`, the
-                          system's spinner. A tab's movement opens with a route of its own
-                          (ListedMovementRoute, InboxMovementRoute): only that page zooms, an UUID
-                          pushed from inside it does not. Screens not redone yet still use
-                          `.card()` (flat; on a sheet, `isOnSheet`, it is its content alone, so a
-                          view can live on both) and `HeroCard`.
+                          `.searchable` under the title), Tu (the balance on cobalt; accounts,
+                          "Gestisci" and "Impostazioni" on the sheet, icons on coloured squares:
+                          ActionIcon, while a category's badge is round). Pull to refresh =
+                          `.refreshingBanks`, the system's spinner. A tab's movement opens with a
+                          route of its own (ListedMovementRoute, InboxMovementRoute): only that page
+                          zooms, an UUID pushed from inside it does not. Screens not redone yet still
+                          use `.card()` (flat; on a sheet, `isOnSheet`, it is its content alone, so a
+                          view can live on both).
                           Motion: `zoomStack` + `zoomSource`/`zoomDestination` (a page opens from its
                           row; plain push on the Mac), `.buttonStyle(.row)`, HeroAmount rolls its digits.
                           Palette (light/dark pairs by role: accent cobalt = my month and the

@@ -43,11 +43,13 @@ struct CategoryLook: Hashable {
 /// picker.
 struct CategoryBadge: View {
     enum Size {
-        case small, regular, large
+        /// `medium` is as wide as an `ActionIcon`: in one sheet their rows line up.
+        case small, medium, regular, large
 
         var side: CGFloat {
             switch self {
             case .small: 32
+            case .medium: 38
             case .regular: 42
             case .large: 60
             }
@@ -56,6 +58,7 @@ struct CategoryBadge: View {
         var icon: CGFloat {
             switch self {
             case .small: 15
+            case .medium: 17
             case .regular: 18
             case .large: 26
             }

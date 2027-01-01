@@ -6,7 +6,7 @@ import SwiftUI
 /// icons are bundled, never downloaded: offline they still show, and nobody learns my banks.
 struct BankMark: View {
     let name: String
-    /// 44 in lists; 32 beside a category badge's small size (Tu's balance card).
+    /// 44 in lists; 38 in Tu, beside the actions' icons.
     var side: CGFloat = 44
 
     private var radius: CGFloat { side * 12 / 44 }

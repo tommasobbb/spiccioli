@@ -10,9 +10,9 @@ struct AccountMark: View {
 
     var body: some View {
         if account.feed == .bank {
-            BankMark(name: bank ?? account.displayName, side: CategoryBadge.Size.small.side)
+            BankMark(name: bank ?? account.displayName, side: CategoryBadge.Size.medium.side)
         } else {
-            CategoryBadge(look: account.type.look, size: .small)
+            CategoryBadge(look: account.type.look, size: .medium)
         }
     }
 }

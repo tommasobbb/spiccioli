@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tu's balance card: the accounts that hold the most, each with its part of what they hold
+/// "Conti" in Tu: the accounts that hold the most, each with its part of what they hold
 /// together. Only balances in one currency compare; the others sit on a line of their own.
 public enum BalanceShares {
     public struct Share: Hashable, Sendable {

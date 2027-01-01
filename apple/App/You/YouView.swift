@@ -1,8 +1,9 @@
 import SpiccioliCore
 import SwiftUI
 
-/// The things opened now and then, gathered off the tab bar: accounts, banks, categories, rules,
-/// events, the tracking start, the Satispay import and signing out.
+/// The things opened now and then, gathered off the tab bar: on the upper floor what the accounts
+/// hold; on the sheet the accounts, banks, categories, rules, events, the tracking start, the
+/// Satispay import and signing out.
 struct YouView: View {
     let accounts: AccountsModel
     let categories: CategoriesModel
@@ -24,41 +25,22 @@ struct YouView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Tu").typeStyle(.title)
-                        .padding(.top, Spacing.tight)
-                    NavigationLink(value: YouRoute.accounts) { balanceCard }
-                        // Over the link, not in it: a button inside a link is not reliable.
-                        .overlay(alignment: .bottomTrailing) {
-                            HideAmountsButton().padding(Spacing.small)
-                        }
-                    LazyVGrid(columns: Self.grid, spacing: Spacing.medium) {
-                        banksTile
-                        tile(
-                            .categories, "Categorie",
-                            detail: count(mainCategories, "principale", "principali"),
-                            systemImage: "folder", tint: .peach)
-                        tile(
-                            .rules, "Regole", detail: count(rules.rules.count, "attiva", "attive"),
-                            systemImage: "sparkles", tint: .lilac)
-                        tile(
-                            .events, "Eventi", detail: count(activeEvents, "evento", "eventi"),
-                            systemImage: "airplane", tint: .butter)
-                    }
-                    actions
-                }
-                .buttonStyle(.plain)  // links keep the cards' colours, not the tint
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.small)
+            FloorScreen(title: "Tu", floor: .month, summary: accounts.total?.base.shown()) {
+                balance
+            } sheet: {
+                sheet
+            } actions: {
+                ToolbarItem { HideAmountsBarButton() }
             }
-            .background(Palette.background)
-            .navigationTitle("Tu")  // the back button's menu and the Mac's window
-            #if os(iOS)
-                // The title is in the page, as in the mockup: no bar on the root.
-                .toolbar(.hidden, for: .navigationBar)
-            #endif
-            .navigationDestination(for: YouRoute.self) { destination($0) }
+            // The model outlives the screen: no stale notes.
+            .onDisappear { accounts.message = nil }
+            .navigationDestination(for: YouRoute.self) { route in
+                if route == .accounts {
+                    page(route)  // opened from a word, not from a row: nothing to grow from
+                } else {
+                    page(route).zoomDestination(route)
+                }
+            }
             // An event opens its detail, whose movements open by id (as in the Riepilogo).
             .navigationDestination(for: EventRoute.self) { route in
                 EventDetailView(model: events, eventID: route.eventID)
@@ -80,14 +62,11 @@ struct YouView: View {
             }
             // The rules' count; the Regole screen follows them on its own as well.
             .task { await rules.observe() }
-            // The banks tile says which permission to renew.
+            // The banks' row says which permission to renew.
             .task { await banks.load() }
         }
+        .zoomStack()
     }
-
-    private static let grid = [
-        GridItem(.flexible(), spacing: Spacing.medium), GridItem(.flexible()),
-    ]
 
     private var mainCategories: Int {
         CategoryKind.allCases.reduce(0) { $0 + categories.tree.roots($1).count }
@@ -102,12 +81,16 @@ struct YouView: View {
     }
 
     @ViewBuilder
-    private func destination(_ route: YouRoute) -> some View {
+    private func page(_ route: YouRoute) -> some View {
         switch route {
         case .accounts:
             AccountsView(
                 model: accounts, banks: banks, movements: movements, categories: categories,
                 imports: imports, showMovements: showMovements)
+        case .account(let id):
+            AccountDetailView(
+                model: accounts, banks: banks, movements: movements, categories: categories,
+                imports: imports, id: id, showMovements: showMovements)
         case .banks: BanksView(model: banks)
         case .categories: CategoriesView(model: categories)
         case .rules: RulesView(model: rules, categories: categories)
@@ -116,40 +99,72 @@ struct YouView: View {
         }
     }
 
-    // MARK: Cards
+    // MARK: The upper floor
 
-    /// The card on top (`HeroCard`): what all the accounts hold on cobalt, and how fresh that
-    /// is; below, the accounts that hold the most, each with its icon and its part of the total.
-    private var balanceCard: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    HeroLabel("Saldo dei conti")
-                    Spacer(minLength: Spacing.small)
-                    if let last = accounts.lastUpdate {
-                        HeroLabel("aggiornato \(RelativeTime.ago(last))")
-                    }
+    /// What all the accounts hold, and how fresh that is.
+    private var balance: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            Text(balanceCaption).typeFont(.caption).foregroundStyle(.secondary)
+            if let total = accounts.total {
+                HeroAmount(money: total.base)
+                if let others = OtherCurrencies.line(total.others) {
+                    Text(others).typeFont(.caption).foregroundStyle(.secondary)
                 }
-                if let total = accounts.total {
-                    HeroAmount(money: total.base, size: 44)
-                        .padding(.top, Spacing.tight)
-                    if let others = OtherCurrencies.line(total.others) {
-                        HeroLabel(others).padding(.top, 2)
-                    }
-                }
-            }
-        } bottom: {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(largestAccounts, id: \.accountID) { share in
-                    if let account = accounts.account(id: share.accountID) {
-                        accountRow(account, share)
-                    }
-                }
-                Text("\(allAccounts) \(Image(systemName: "chevron.right"))")
-                    .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
-                    .padding(.trailing, 44)  // clear of the eye
             }
         }
+    }
+
+    /// "Saldo dei conti · aggiornato 5 min fa".
+    private var balanceCaption: String {
+        let updated = accounts.lastUpdate.map { "aggiornato \(RelativeTime.ago($0))" }
+        return ["Saldo dei conti", updated].compactMap(\.self).joined(separator: " · ")
+    }
+
+    // MARK: The sheet
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if let message = accounts.message { Banner(problem: message) }
+            section("Conti") {
+                ForEach(largestAccounts, id: \.accountID) { share in
+                    if let account = accounts.account(id: share.accountID) {
+                        row(.account(account.id)) { accountLabel(account, share) }
+                    }
+                }
+            } trailing: {
+                NavigationLink(value: YouRoute.accounts) {
+                    Text(allAccounts)
+                        .font(AppFont.text(14, weight: .bold, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.accentText)
+                        .padding(.vertical, Spacing.medium)  // room for the finger
+                }
+                .padding(.vertical, -Spacing.medium)
+                .accessibilityLabel("Tutti i conti")
+            }
+            section("Gestisci") { managed }
+            section("Impostazioni") { settings }
+        }
+        .buttonStyle(.row)
+    }
+
+    /// A stretch of the sheet: its title, then its rows with a hairline between them.
+    private func section<Rows: View, Trailing: View>(
+        _ title: String, @ViewBuilder rows: () -> Rows,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).typeStyle(.section).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Spacing.small)
+                trailing()
+            }
+            DividedRows(content: rows)
+        }
+    }
+
+    /// A row that grows into the page it opens.
+    private func row(_ route: YouRoute, @ViewBuilder label: () -> some View) -> some View {
+        NavigationLink(value: route, label: label).zoomSource(route)
     }
 
     /// The three accounts that hold the most, in euro (cash nobody follows has no balance).
@@ -161,24 +176,37 @@ struct YouView: View {
     }
 
     /// An account: its icon, its name over a bar of its part of the total, its balance.
-    private func accountRow(_ account: Account, _ share: BalanceShares.Share) -> some View {
+    private func accountLabel(_ account: Account, _ share: BalanceShares.Share) -> some View {
         HStack(spacing: Spacing.medium) {
             AccountMark(account: account, bank: banks.institution(of: account.connectionID))
             VStack(alignment: .leading, spacing: 6) {
                 Text(account.displayName).typeStyle(.strong).lineLimit(1)
-                Capsule().fill(Palette.fill)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { proxy in
-                            Capsule().fill(Palette.accentText)
-                                .frame(width: proxy.size.width * Self.length(share.fraction))
-                        }
-                    }
-                    .frame(height: 5)
-                    .accessibilityHidden(true)
+                shareBar(share.fraction)
             }
             Spacer(minLength: Spacing.small)
-            MoneyText(money: share.balance).fontWeight(.bold).foregroundStyle(Palette.ink)
+            MoneyText(money: share.balance)
+                .font(AppFont.text(15)).fontWeight(.bold)
+                .foregroundStyle(Palette.ink)
         }
+        .padding(.vertical, Spacing.medium)
+    }
+
+    /// As long as `fraction` of its track, which is the same in every row: the bars compare.
+    private func shareBar(_ fraction: Decimal) -> some View {
+        let height: CGFloat = 5
+        return Capsule().fill(Palette.fill)
+            .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    // Never shorter than a dot, or a small account would seem to hold nothing.
+                    Capsule().fill(Palette.accentText)
+                        .frame(
+                            width: fraction > 0
+                                ? max(height, proxy.size.width * Self.length(fraction)) : 0)
+                }
+            }
+            .frame(maxWidth: 170)
+            .frame(height: height)
+            .accessibilityHidden(true)
     }
 
     /// Only a length on screen: money stays a Decimal.
@@ -186,94 +214,87 @@ struct YouView: View {
         CGFloat(NSDecimalNumber(decimal: fraction).doubleValue)
     }
 
-    /// "Tutti e 5 i conti", or "1 conto".
+    /// "Tutti e 5"; with one account the page is still where a new one is added.
     private var allAccounts: String {
         let total = accounts.active.count
-        return total == 1 ? "1 conto" : "Tutti e \(total) i conti"
+        return total > 1 ? "Tutti e \(total)" : "Apri"
     }
 
-    /// Banks: how many are linked, or which permission to renew (with an orange count).
-    private var banksTile: some View {
-        let renew = banks.toRenew
-        let detail =
-            switch renew.count {
-            case 0:
-                banks.connections.isEmpty
-                    ? "Nessuna collegata"
-                    : count(banks.connections.count, "collegata", "collegate")
-            case 1: "\(renew[0].institution) da rinnovare"
-            default: "\(renew.count) da rinnovare"
-            }
-        return tile(
-            .banks, "Banche", detail: detail, systemImage: "building.columns", tint: .cobalt,
-            attention: renew.count)
-    }
-
-    private func tile(
-        _ route: YouRoute, _ title: String, detail: String, systemImage: String,
-        tint: CategoryPastel, attention: Int = 0
-    ) -> some View {
-        NavigationLink(value: route) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .top) {
-                    ActionIcon(systemImage: systemImage, tint: tint)
-                    Spacer()
-                    if attention > 0 { Pill(title: "\(attention)", tone: .attention) }
-                }
-                Text(title)
-                    .font(AppFont.text(13.5, weight: .bold, relativeTo: .subheadline))
-                    .padding(.top, 10)
-                Text(detail).typeStyle(.caption).lineLimit(1)
-            }
-            .foregroundStyle(Palette.ink)
-            .card()
+    /// The pages where I keep things in order.
+    @ViewBuilder private var managed: some View {
+        row(.banks) {
+            ActionRowLabel(
+                title: "Banche", systemImage: "building.columns", detail: banksDetail,
+                tint: .cobalt, waiting: banks.toRenew.count, opensPage: true)
+        }
+        row(.categories) {
+            ActionRowLabel(
+                title: "Categorie", systemImage: "folder",
+                detail: count(mainCategories, "principale", "principali"), tint: .peach,
+                opensPage: true)
+        }
+        row(.rules) {
+            ActionRowLabel(
+                title: "Regole", systemImage: "sparkles",
+                detail: count(rules.rules.count, "attiva", "attive"), tint: .lilac,
+                opensPage: true)
+        }
+        row(.events) {
+            ActionRowLabel(
+                title: "Eventi", systemImage: "airplane",
+                detail: count(activeEvents, "evento", "eventi"), tint: .butter, opensPage: true)
         }
     }
 
-    /// Rarer actions, one per row.
-    private var actions: some View {
-        VStack(spacing: 0) {
-            NavigationLink(value: YouRoute.trackingStart) {
+    /// How many banks are linked, or which permission to renew.
+    private var banksDetail: String {
+        let renew = banks.toRenew
+        switch renew.count {
+        case 0:
+            return banks.connections.isEmpty
+                ? "Nessuna collegata"
+                : count(banks.connections.count, "collegata", "collegate")
+        case 1: return "\(renew[0].institution) da rinnovare"
+        default: return "\(renew.count) da rinnovare"
+        }
+    }
+
+    /// Rarer things: where the tracking starts, the Satispay import, the lock, signing out.
+    @ViewBuilder private var settings: some View {
+        row(.trackingStart) {
+            ActionRowLabel(
+                title: "Traccio da", systemImage: "calendar",
+                detail: movements.trackingStartText ?? "Da sempre", tint: .butter,
+                opensPage: true)
+        }
+        Button {
+            pickingFile = true
+        } label: {
+            ActionRowLabel(
+                title: "Importa da Satispay", systemImage: "iphone",
+                detail: lastSatispay.map { "Ultimo: \(RelativeTime.day($0))" }
+                    ?? "Mai importato",
+                tint: .rose, opensPage: true)
+        }
+        #if os(iOS)
+            lockRow
+        #endif
+        #if DEBUG
+            NavigationLink {
+                DesignGallery()
+            } label: {
                 ActionRowLabel(
-                    title: "Traccio da", systemImage: "calendar",
-                    detail: movements.trackingStartText ?? "Da sempre", tint: .butter,
+                    title: "Design system", systemImage: "paintpalette", tint: .lilac,
                     opensPage: true)
             }
-            #if os(iOS)
-                Divider().overlay(Palette.hairline)
-                lockRow
-            #endif
-            Divider().overlay(Palette.hairline)
-            Button {
-                pickingFile = true
-            } label: {
-                ActionRowLabel(
-                    title: "Importa da Satispay", systemImage: "iphone",
-                    detail: lastSatispay.map { "Ultimo: \(RelativeTime.day($0))" }
-                        ?? "Mai importato",
-                    tint: .rose, opensPage: true)
-            }
-            #if DEBUG
-                Divider().overlay(Palette.hairline)
-                NavigationLink {
-                    DesignGallery()
-                } label: {
-                    ActionRowLabel(
-                        title: "Design system", systemImage: "paintpalette", tint: .lilac,
-                        opensPage: true)
-                }
-            #endif
-            Divider().overlay(Palette.hairline)
-            Button {
-                signingOut = true
-            } label: {
-                ActionRowLabel(
-                    title: Self.signOutTitle, systemImage: "rectangle.portrait.and.arrow.right",
-                    titleColor: Palette.destructive)
-            }
+        #endif
+        Button {
+            signingOut = true
+        } label: {
+            ActionRowLabel(
+                title: Self.signOutTitle, systemImage: "rectangle.portrait.and.arrow.right",
+                titleColor: Palette.destructive)
         }
-        .padding(.horizontal, Spacing.regular)  // separators start at the text's edge
-        .card(padding: 0)
     }
 
     #if os(iOS)
@@ -316,5 +337,7 @@ struct YouView: View {
 
 /// The pages Tu opens.
 enum YouRoute: Hashable {
+    /// One account, straight from its row; Conti opens its own with `AccountRoute`.
+    case account(UUID)
     case accounts, banks, categories, rules, events, trackingStart
 }
