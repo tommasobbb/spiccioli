@@ -24,10 +24,6 @@ struct PrimaryButtonStyle: ButtonStyle {
             .capsuleButton(size: size, fullWidth: fullWidth)
             .foregroundStyle(Palette.onAccent)
             .background(Palette.accent, in: .capsule)
-            .shadow(
-                color: Palette.glow.opacity(size == .regular && isEnabled ? 0.45 : 0),
-                radius: 9, y: 8
-            )
             .pressable(configuration.isPressed, enabled: isEnabled)
     }
 }
@@ -75,7 +71,6 @@ struct PositiveButtonStyle: ButtonStyle {
             .capsuleButton(size: size, fullWidth: fullWidth)
             .foregroundStyle(Palette.onBright)
             .background(Palette.positive, in: .capsule)
-            .shadow(color: Palette.shadow.opacity(size == .regular ? 0.25 : 0), radius: 9, y: 8)
             .pressable(configuration.isPressed, enabled: isEnabled)
     }
 }
@@ -109,9 +104,9 @@ struct IconButtonStyle: ButtonStyle {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.system(size: isSmall ? 14 : 16, weight: .bold))
-            .foregroundStyle(isSmall ? CategoryPastel.lime.symbol : Palette.ink)
+            .foregroundStyle(isSmall ? Palette.onPositiveSoft : Palette.ink)
             .frame(width: isSmall ? 34 : 42, height: isSmall ? 34 : 42)
-            .background(isSmall ? CategoryPastel.lime.badge : Palette.surface, in: .circle)
+            .background(isSmall ? Palette.positiveSoft : Palette.surface, in: .circle)
             // smallShadow
             .shadow(color: Palette.shadow.opacity(isSmall ? 0 : 0.1), radius: 2, y: 1)
             .contentShape(.circle)

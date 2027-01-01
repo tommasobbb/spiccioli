@@ -42,7 +42,7 @@
         private var header: some View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text("B rivista · chiaro e A notte").typeStyle(.label)
+                    Text("Due piani · chiaro e A notte").typeStyle(.label)
                     Text("spiccioli").typeStyle(.title)
                 }
                 Spacer()
@@ -72,8 +72,8 @@
                 }
                 HStack(spacing: 6) {
                     ForEach(CategoryPastel.allCases, id: \.self) { pastel in
-                        Circle().fill(pastel.color).frame(width: 26, height: 26)
-                            .overlay { Circle().fill(pastel.badge).padding(6) }
+                        Circle().fill(pastel.floor).frame(width: 34, height: 34)
+                            .overlay { Circle().fill(pastel.color).padding(5) }
                     }
                     Text("categorie").typeStyle(.caption)
                 }

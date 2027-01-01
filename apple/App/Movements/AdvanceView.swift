@@ -308,9 +308,9 @@ struct AdvanceView: View {
         return HStack(spacing: Spacing.medium) {
             Text(name.prefix(1).uppercased())
                 .font(AppFont.display(18))
-                .foregroundStyle(pastel.symbol)
+                .foregroundStyle(Palette.onBright)
                 .frame(width: 42, height: 42)
-                .background(pastel.badge, in: .rect(cornerRadius: Radius.badge))
+                .background(pastel.color, in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).typeStyle(.strong)
                 if let line = progress(status) {

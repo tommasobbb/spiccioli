@@ -1,36 +1,46 @@
 import SwiftUI
 
-/// How a category looks: a tint (a category pastel, or grey for a transfer) and an SF Symbol.
+/// How a category looks: a colour (a category's tone, or grey when there is none) and an SF
+/// Symbol.
 struct CategoryLook: Hashable {
-    /// Behind the badge's symbol.
-    let badge: Color
-    /// In charts.
+    /// Behind the symbol, and in charts.
     let color: Color
+    /// As the upper floor of its page.
+    let floor: Color
     let symbol: String
-    /// The symbol's colour: the pastel's own, or white on a brand's colour (Satispay).
+    /// Ink on a tone, white on a brand's colour (Satispay).
     let symbolColor: Color
 
     init(_ pastel: CategoryPastel, _ symbol: String) {
-        badge = pastel.badge
         color = pastel.color
-        symbolColor = pastel.symbol
+        floor = pastel.floor
+        symbolColor = Palette.onBright
         self.symbol = symbol
     }
 
-    init(tint: Color, symbol: String, symbolColor: Color = Palette.ink) {
-        badge = tint
+    /// Not a category's colour: a brand's.
+    init(tint: Color, symbol: String, symbolColor: Color) {
         color = tint
+        floor = tint
         self.symbol = symbol
         self.symbolColor = symbolColor
     }
 
-    /// Not a category: a transfer between my accounts, or a movement not classified yet.
-    static let transfer = CategoryLook(tint: Palette.fill, symbol: "arrow.left.arrow.right")
-    static let unclassified = CategoryLook(tint: Palette.fill, symbol: "questionmark")
+    /// Grey: no category.
+    init(neutral symbol: String) {
+        color = Palette.neutral
+        floor = Palette.neutralFloor
+        symbolColor = Palette.onBright
+        self.symbol = symbol
+    }
+
+    /// A transfer between my accounts, or a movement not classified yet.
+    static let transfer = CategoryLook(neutral: "arrow.left.arrow.right")
+    static let unclassified = CategoryLook(neutral: "questionmark")
 }
 
-/// A rounded square in the category's pastel (a deep shade of it on dark) with its symbol. Same
-/// look everywhere: lists, the category picker.
+/// A disc in the category's colour with its symbol. Same look everywhere: lists, the category
+/// picker.
 struct CategoryBadge: View {
     enum Size {
         case small, regular, large
@@ -43,19 +53,11 @@ struct CategoryBadge: View {
             }
         }
 
-        var radius: CGFloat {
-            switch self {
-            case .small: 10
-            case .regular: Radius.badge
-            case .large: 18
-            }
-        }
-
         var icon: CGFloat {
             switch self {
             case .small: 15
-            case .regular: 19
-            case .large: 27
+            case .regular: 18
+            case .large: 26
             }
         }
     }
@@ -68,7 +70,7 @@ struct CategoryBadge: View {
             .font(.system(size: size.icon, weight: .semibold))
             .foregroundStyle(look.symbolColor)
             .frame(width: size.side, height: size.side)
-            .background(look.badge, in: .rect(cornerRadius: size.radius))
+            .background(look.color, in: .circle)
             .accessibilityHidden(true)
     }
 }

@@ -11,7 +11,7 @@ struct Chip: View {
         case soft
         /// Dashed outline: "add a new one".
         case dashed
-        /// The category's own pastel and symbol colour: a category to change ("Ristoranti?").
+        /// The category's own colour: a category to change ("Ristoranti?").
         case category(CategoryLook)
     }
 
@@ -46,7 +46,7 @@ struct Chip: View {
         switch style {
         case .normal: Capsule().fill(Palette.fill)
         case .selected: Capsule().fill(Palette.selection)
-        case .category(let look): Capsule().fill(look.badge)
+        case .category(let look): Capsule().fill(look.color)
         case .soft: Capsule().fill(Palette.accentSoft)
         case .dashed:
             Capsule().strokeBorder(Palette.ink, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))

@@ -82,6 +82,6 @@ private struct TileIcon {
     }
 
     init(pastel: CategoryPastel, symbol: String) {
-        self.init(symbol: symbol, fill: pastel.badge, color: pastel.symbol)
+        self.init(symbol: symbol, fill: pastel.color, color: Palette.onBright)
     }
 }

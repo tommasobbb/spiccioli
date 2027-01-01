@@ -198,7 +198,7 @@ struct MovementDetailView: View {
             .background(Palette.background, in: .rect(cornerRadius: 22))
             .frame(width: 140, height: 108)
             .background {
-                Circle().fill(look.badge.opacity(0.55)).frame(width: 96, height: 96)
+                Circle().fill(look.color.opacity(0.55)).frame(width: 96, height: 96)
             }
             .overlay(alignment: .topTrailing) {
                 Doodle.sparkle(size: 22).padding(.trailing, 8)
