@@ -13,42 +13,32 @@ enum CardFill {
 }
 
 extension View {
-    /// A card: radius 22, flat, no border. Screens on two floors have none (`FloorScreen`).
-    /// `pop` adds the neo-brutal accent (2 pt ink border, 4 pt offset ink shadow):
-    /// only the "Chiudi la settimana" card uses it.
-    func card(
-        _ fill: CardFill = .surface, pop: Bool = false, padding: CGFloat = Spacing.regular
-    ) -> some View {
-        modifier(CardModifier(fill: fill, pop: pop, padding: padding))
+    /// A card: radius 22, flat, no border. On the sheet of a `FloorScreen`, which is the surface
+    /// already, a white card is its content alone: a view used on both kinds of screen fits both.
+    func card(_ fill: CardFill = .surface, padding: CGFloat = Spacing.regular) -> some View {
+        modifier(CardModifier(fill: fill, padding: padding))
     }
+}
 
-    /// The neo-brutal accent on any shape: a 2 pt ink border and an ink copy of the shape 4 pt
-    /// down and right. Reserved for the "Chiudi la settimana" card.
-    func pop<S: InsettableShape>(_ shape: S) -> some View {
-        overlay(shape.strokeBorder(Palette.ink, lineWidth: 2))
-            .background(shape.fill(Palette.ink).offset(x: 4, y: 4))
-    }
+extension EnvironmentValues {
+    /// Inside the sheet of a `FloorScreen`.
+    @Entry var isOnSheet = false
 }
 
 private struct CardModifier: ViewModifier {
     let fill: CardFill
-    let pop: Bool
     let padding: CGFloat
+    @Environment(\.isOnSheet) private var isOnSheet
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.card) }
 
     func body(content: Content) -> some View {
-        let filled =
-            content
-            .padding(padding)
+        let isBare = isOnSheet && fill == .surface
+        content
+            .padding(isBare ? 0 : padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(fill == .accent ? Palette.onAccent : Palette.ink)
-            .background { background }
-        if pop {
-            filled.pop(shape)
-        } else {
-            filled
-        }
+            .background { if !isBare { background } }
     }
 
     @ViewBuilder private var background: some View {

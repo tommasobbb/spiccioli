@@ -204,7 +204,7 @@
                     .card(.accent, padding: 20)
                     VStack(alignment: .leading, spacing: Spacing.tight) {
                         Text("Una card normale").typeStyle(.cardTitle)
-                        Text("Bianca, raggio 22, ombra morbida blu, nessun bordo.")
+                        Text("Bianca, raggio 22, piatta, nessun bordo.")
                             .typeStyle(.caption)
                     }
                     .card()

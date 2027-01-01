@@ -18,18 +18,27 @@ struct HomeLayoutTests {
         layout.remove(.trips)
         #expect(
             layout.texts == [
-                "spent", "pace", "week_review", "shortcuts", "where_it_went", "month_trend:6",
+                "mosaic", "pace", "week_review", "shortcuts", "month_trend:6",
             ])
 
         layout.add(.trips)
-        layout.move(from: [6], to: 4)
+        layout.move(from: [5], to: 4)
         #expect(layout.texts == nil)
     }
 
     @Test func aCardOfTheFutureAndADoubleOneAreSkipped() {
-        let layout = HomeLayout(texts: ["trips", "from_the_future", "spent", "trips"])
+        let layout = HomeLayout(texts: ["trips", "from_the_future", "pace", "trips"])
 
-        #expect(layout.cards == [.trips, .spent])
+        #expect(layout.cards == [.trips, .pace])
+    }
+
+    /// The month left the cards: it is the Home's upper floor.
+    @Test func aHomeSavedWithTheOldMonthCardKeepsTheOthers() {
+        let layout = HomeLayout(texts: ["spent", "pace", "where_it_went"])
+
+        #expect(layout.cards == [.pace, .whereItWent])
+        #expect(layout.texts == ["pace", "where_it_went"])
+        #expect(layout.addable.contains(.mosaic))
     }
 
     @Test(arguments: HomeCard.catalog + [.monthTrend(months: 12), .category(UUID())])
@@ -38,14 +47,14 @@ struct HomeLayoutTests {
     }
 
     @Test func whatIsNotThereCanBeAddedOnce() {
-        var layout = HomeLayout(cards: [.spent, .whereItWent])
+        var layout = HomeLayout(cards: [.pace, .whereItWent])
         #expect(layout.addable.contains(.trips))
-        #expect(!layout.addable.contains(.spent))
+        #expect(!layout.addable.contains(.pace))
 
         layout.add(.trips)
         layout.add(.trips)
 
-        #expect(layout.cards == [.spent, .whereItWent, .trips])
+        #expect(layout.cards == [.pace, .whereItWent, .trips])
         #expect(!layout.addable.contains(.trips))
     }
 
@@ -74,15 +83,15 @@ struct HomeLayoutTests {
     }
 
     @Test func movingWorksLikeADraggedRow() {
-        var layout = HomeLayout(cards: [.spent, .weekReview, .shortcuts])
+        var layout = HomeLayout(cards: [.pace, .weekReview, .shortcuts])
 
         layout.move(from: [0], to: 3)
-        #expect(layout.cards == [.weekReview, .shortcuts, .spent])
+        #expect(layout.cards == [.weekReview, .shortcuts, .pace])
 
         layout.move(from: [2], to: 0)
-        #expect(layout.cards == [.spent, .weekReview, .shortcuts])
+        #expect(layout.cards == [.pace, .weekReview, .shortcuts])
 
         layout.move(from: [1], to: 1)
-        #expect(layout.cards == [.spent, .weekReview, .shortcuts])
+        #expect(layout.cards == [.pace, .weekReview, .shortcuts])
     }
 }

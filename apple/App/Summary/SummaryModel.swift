@@ -133,11 +133,12 @@ final class SummaryModel {
     /// "novembre 2026".
     var monthName: String { month.displayName }
 
-    /// "Novembre": the Home's title. The year only when it is not this one.
-    var monthTitle: String {
-        let isThisYear = month.firstDay.year == CalendarDay(Date()).year
-        let name = isThisYear ? month.shortName : monthName
-        return name.prefix(1).uppercased() + name.dropFirst()
+    /// "Novembre": the Home's title. Never the year: the bar's buttons need the room.
+    var monthTitle: String { month.shortName.prefix(1).uppercased() + month.shortName.dropFirst() }
+
+    /// "novembre", with the year when it is not this one.
+    var monthNameInText: String {
+        month.firstDay.year == CalendarDay(Date()).year ? month.shortName : monthName
     }
 
     /// "ottobre".

@@ -2,9 +2,9 @@ import Charts
 import SpiccioliCore
 import SwiftUI
 
-/// Ritmo del mese: how much I had spent through each day, against the month before (dashed).
-/// A few round lines behind it give the scale; the lines are named where they end, no legend.
-/// Touch or drag to read a day.
+/// Ritmo del mese: how much I had spent through each day, against the month before (dashed),
+/// from edge to edge of the sheet. A few round lines behind it give the scale; the lines are
+/// named where they end, no legend. Touch or drag to read a day on the line above.
 struct PaceCard: View {
     let model: SummaryModel
     @State private var touched: Int?
@@ -21,17 +21,20 @@ struct PaceCard: View {
         let number = min(max(touched ?? last, 1), last)
         HomeSection(title: "Ritmo del mese") {
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        MoneyText(money: running[number - 1])
-                            .font(AppFont.display(22, relativeTo: .title3).monospacedDigit())
-                        Text("al \(number) \(model.month.shortName)").typeStyle(.caption)
-                    }
-                    if comparesBefore {
-                        Text(
-                            "\(Self.capitalized(model.previousMonthName)), allo stesso giorno: \(Text(before.spent(throughDay: number).shown()).bold())"
-                        )
-                        .typeStyle(.caption)
+                // One line, short while a finger is on the chart, so nothing below moves.
+                HStack(spacing: Spacing.medium) {
+                    if touched != nil {
+                        figure("\(number) \(model.month.abbreviatedName)", running[number - 1])
+                        if comparesBefore {
+                            figure(model.previousMonthName, before.spent(throughDay: number))
+                        }
+                    } else if comparesBefore {
+                        // The month's own total is the Home's big number already.
+                        figure(
+                            "\(Self.capitalized(model.previousMonthName)), stesso giorno",
+                            before.spent(throughDay: number))
+                    } else {
+                        figure("Al \(number) \(model.month.shortName)", running[number - 1])
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -41,10 +44,18 @@ struct PaceCard: View {
                     dayCount: max(running.count, comparesBefore ? previous.count : 0),
                     showsToday: model.isCurrentMonth && touched == nil
                 )
+                .padding(.horizontal, -Spacing.screen)
             }
-            .card()
         }
         .onChange(of: model.month) { touched = nil }
+    }
+
+    /// "Novembre, stesso giorno **1.194,43 €**".
+    private func figure(_ title: String, _ money: Money) -> some View {
+        Text("\(title) \(Text(money.shown()).bold().foregroundStyle(Palette.ink))")
+            .typeStyle(.caption)
+            .monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.7)
     }
 
     private func chart(
@@ -52,6 +63,8 @@ struct PaceCard: View {
     ) -> some View {
         let top = (running + previous).map(\.amount).max() ?? 0
         let currency = running.first?.currency ?? "EUR"
+        // Both lines leave from nothing at the edge of the screen: day 0.
+        let nothing = [Money.zero(currency)]
         let grid = AmountPrivacy.shared.isHidden ? [] : ChartGrid.lines(upTo: top, count: 3)
         return Chart {
             ForEach(grid, id: \.self) { line in
@@ -62,30 +75,34 @@ struct PaceCard: View {
                         Text(Self.gridLabel(line, currency: currency))
                             .font(AppFont.text(11, weight: .medium, relativeTo: .caption2))
                             .foregroundStyle(Palette.muted)
+                            .padding(.leading, Spacing.screen)
                     }
             }
-            ForEach(Array(previous.enumerated()), id: \.offset) { index, money in
+            ForEach(
+                Array((previous.isEmpty ? [] : nothing + previous).enumerated()), id: \.offset
+            ) { day, money in
                 LineMark(
-                    x: .value("Giorno", index + 1), y: .value("Speso", Self.length(money)),
+                    x: .value("Giorno", day), y: .value("Speso", Self.length(money)),
                     series: .value("Mese", "prima")
                 )
                 .foregroundStyle(Palette.muted.opacity(0.45))
                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
                 .annotation(position: .bottom, alignment: .trailing, spacing: 4) {
-                    if index == previous.count - 1 {
+                    if day == previous.count {
                         Text(model.previousMonthName)
                             .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
                             .foregroundStyle(Palette.muted)
+                            .padding(.trailing, Spacing.screen)
                     }
                 }
             }
-            ForEach(Array(running.enumerated()), id: \.offset) { index, money in
-                AreaMark(x: .value("Giorno", index + 1), y: .value("Speso", Self.length(money)))
+            ForEach(Array((nothing + running).enumerated()), id: \.offset) { day, money in
+                AreaMark(x: .value("Giorno", day), y: .value("Speso", Self.length(money)))
                     .foregroundStyle(Palette.accentSoft.opacity(0.6))
             }
-            ForEach(Array(running.enumerated()), id: \.offset) { index, money in
+            ForEach(Array((nothing + running).enumerated()), id: \.offset) { day, money in
                 LineMark(
-                    x: .value("Giorno", index + 1), y: .value("Speso", Self.length(money)),
+                    x: .value("Giorno", day), y: .value("Speso", Self.length(money)),
                     series: .value("Mese", "questo")
                 )
                 .foregroundStyle(Palette.accentText)
@@ -99,7 +116,8 @@ struct PaceCard: View {
                     .overlay(Circle().stroke(Palette.surface, lineWidth: 2.5))
                     .frame(width: 12, height: 12)
             }
-            .annotation(position: .trailing, spacing: 4) {
+            // Before the dot in the last days, or it would leave the screen.
+            .annotation(position: number > dayCount - 4 ? .leading : .trailing, spacing: 4) {
                 if showsToday {
                     Text("oggi")
                         .font(AppFont.text(11, weight: .bold, relativeTo: .caption2))
@@ -107,10 +125,11 @@ struct PaceCard: View {
                 }
             }
         }
-        .chartXScale(domain: 1...max(dayCount, 2))
+        // Room for half the dot after the last day.
+        .chartXScale(domain: 0...max(dayCount, 2), range: .plotDimension(endPadding: 8))
         .chartYScale(domain: 0...max(Self.length(top) * 1.08, 1))
         .chartXAxis {
-            AxisMarks(values: [1, 15, dayCount]) { _ in
+            AxisMarks(values: [7, 14, 21, 28]) { _ in  // the first and last day are at the edges
                 AxisValueLabel().foregroundStyle(Palette.muted)
             }
         }

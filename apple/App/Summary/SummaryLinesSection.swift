@@ -1,19 +1,21 @@
 import SpiccioliCore
 import SwiftUI
 
-/// "Movimenti" and a card of the movements behind a total (a category, cash, an event), the
-/// most recent first; "Tutti e 23" opens the card to every one. Each row pushes the movement.
+/// "Movimenti" and the movements behind a total (a category, cash, an event), the most recent
+/// first, in a card or right on a sheet; "Tutti e 23" shows every one. Each row pushes the
+/// movement.
 struct SummaryLinesSection: View {
     var title = "Movimenti"
     let lines: [SummaryLine]
     let look: (MovementBlock) -> CategoryLook
     let accountName: (Movement) -> String?
     @State private var showingAll = false
+    @Environment(\.isOnSheet) private var isOnSheet
 
     private static let shownFirst = 5
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: isOnSheet ? Spacing.tight : 14) {
             header
             card
         }
@@ -31,7 +33,7 @@ struct SummaryLinesSection: View {
                 .foregroundStyle(Palette.accentText)
             }
         }
-        .padding(.top, Spacing.small)
+        .padding(.top, isOnSheet ? 0 : Spacing.small)
     }
 
     private var card: some View {
@@ -43,9 +45,10 @@ struct SummaryLinesSection: View {
                         line: line, look: look(line.block),
                         context: context(of: line.block.movement))
                 }
+                .buttonStyle(.row)
             }
         }
-        .padding(.horizontal, Spacing.regular)
+        .padding(.horizontal, isOnSheet ? 0 : Spacing.regular)
         .padding(.vertical, Spacing.tight)
         .card(padding: 0)
     }

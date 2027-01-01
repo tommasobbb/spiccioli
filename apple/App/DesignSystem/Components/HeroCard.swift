@@ -1,13 +1,10 @@
 import SwiftUI
 
 /// The card on top of a main screen ("Due piani", 2026-12-06): the number on cobalt, the details
-/// on white below it. The one place where cobalt is a large surface, as on the icon and the
-/// launch screen: the month on the Home, the balance in Tu.
-/// `seam` sits on the line between the two floors, at the right (the spicciolo).
-struct HeroCard<Top: View, Bottom: View, Seam: View>: View {
+/// on white below it: the balance in Tu. The Home has the whole `FloorScreen` instead.
+struct HeroCard<Top: View, Bottom: View>: View {
     @ViewBuilder let top: Top
     @ViewBuilder let bottom: Bottom
-    @ViewBuilder var seam: Seam
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,8 +18,6 @@ struct HeroCard<Top: View, Bottom: View, Seam: View>: View {
                     Palette.accentGradient,
                     in: .rect(topLeadingRadius: Radius.card, topTrailingRadius: Radius.card)
                 )
-                .overlay(alignment: .bottomTrailing) { seam }
-                .zIndex(1)  // the seam crosses into the white floor
             bottom
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
@@ -33,15 +28,7 @@ struct HeroCard<Top: View, Bottom: View, Seam: View>: View {
     }
 }
 
-extension HeroCard where Seam == EmptyView {
-    init(@ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom) {
-        self.top = top()
-        self.bottom = bottom()
-        self.seam = EmptyView()
-    }
-}
-
-/// A label on the cobalt floor: "Speso finora", "giorno 18 di 31".
+/// A label on the cobalt floor: "Saldo dei conti".
 struct HeroLabel: View {
     let text: String
 

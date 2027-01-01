@@ -20,6 +20,7 @@ struct Banner: View {
     /// An underlined link after the text ("Rinnova").
     var actionTitle: String?
     var action: (() -> Void)?
+    @Environment(\.isOnSheet) private var isOnSheet
 
     var body: some View {
         HStack(alignment: tone == .success ? .center : .top, spacing: 10) {
@@ -83,7 +84,7 @@ struct Banner: View {
         case .offline: Palette.slab
         case .success: Palette.positive
         case .attention: Palette.attentionTint
-        case .calm: Palette.surface
+        case .calm: isOnSheet ? Palette.fill : Palette.surface
         }
     }
 }

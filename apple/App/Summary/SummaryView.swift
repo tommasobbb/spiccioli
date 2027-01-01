@@ -1,14 +1,6 @@
 import SpiccioliCore
 import SwiftUI
 
-/// A line of the summary to open: a category, or the spending with no category (nil).
-struct SummaryCategory: Hashable {
-    let categoryID: UUID?
-}
-
-/// The "Contanti" line to open: withdrawals into cash I don't follow.
-struct SummaryCash: Hashable {}
-
 /// The "Eventi" row to open: trips and projects.
 struct SummaryEvents: Hashable {}
 
@@ -35,34 +27,25 @@ struct SummaryView: View {
     @State private var editingHome = false
 
     var body: some View {
-        let isMonthEmpty = isEmpty(model.summary)
+        let summary = model.summary
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    SyncNoticesView(
-                        notices: movements.syncNotices, isRefreshing: movements.isRefreshing,
-                        showBanks: showBanks)
-                    ForEach(home.layout.cards) { card in
-                        view(of: card, isMonthEmpty: isMonthEmpty)
-                    }
-                    Button("Modifica Home", systemImage: "square.grid.2x2") {
-                        editingHome = true
-                    }
-                    .buttonStyle(.dashed)
-                    .padding(.top, Spacing.small)
+            FloorScreen(
+                title: model.monthTitle, floor: .month, summary: summary.totalExpenses.shown()
+            ) {
+                MonthFloor(model: model)
+            } sheet: {
+                sheet(summary)
+            } actions: {
+                ToolbarItem { HideAmountsBarButton() }
+                ToolbarSpacer(.fixed)
+                ToolbarItemGroup {
+                    Button("Mese prima", systemImage: "chevron.left") { look(at: \.previous) }
+                    // The future has nothing yet: no going past this month.
+                    Button("Mese dopo", systemImage: "chevron.right") { look(at: \.next) }
+                        .disabled(model.isCurrentMonth)
                 }
-                .buttonStyle(.plain)  // links keep the cards' colours, not the tint
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.small)
             }
-            .background(Palette.background)
-            .refreshingBanks(movements)
-            .navigationTitle("Home")  // the back button's menu and the Mac's window
-            #if os(iOS)
-                // The title is in the page, as in the mockup: no bar on the root.
-                .toolbar(.hidden, for: .navigationBar)
-            #endif
+            .refreshingBanks(movements, hasBar: true)
             // The ritual takes the whole screen on the iPhone; the Mac has no full-screen cover.
             #if os(iOS)
                 .fullScreenCover(isPresented: $reviewingWeek) { weekReviewView }
@@ -86,16 +69,20 @@ struct SummaryView: View {
                     }
                 }
             }
-            .navigationDestination(for: SummaryCategory.self) { line in
-                CategorySpendingView(
-                    model: model, categories: categories, categoryID: line.categoryID)
+            .navigationDestination(for: SpendingRoute.self) { route in
+                Group {
+                    switch route.part {
+                    case .category(let id): CategorySpendingView(model: model, categoryID: id)
+                    case .cash: CashSpendingView(model: model)
+                    }
+                }
+                .zoomDestination(route)
             }
-            .navigationDestination(for: SummaryCash.self) { _ in CashSpendingView(model: model) }
             .navigationDestination(for: SummaryMerchant.self) { merchant in
-                MerchantPage(model: model, key: merchant.key)
+                MerchantPage(model: model, key: merchant.key).zoomDestination(merchant)
             }
             .navigationDestination(for: SummaryDay.self) { day in
-                DayPage(model: model, day: day.day)
+                DayPage(model: model, day: day.day).zoomDestination(day)
             }
             .navigationDestination(for: SummaryEvents.self) { _ in EventsView(model: events) }
             .navigationDestination(for: EventRoute.self) { route in
@@ -107,55 +94,70 @@ struct SummaryView: View {
                     id: id)
             }
         }
+        .zoomStack()
+    }
+
+    private func look(at month: KeyPath<CalendarMonth, CalendarMonth>) {
+        withAnimation(.snappy) { model.month = model.month[keyPath: month] }
+    }
+
+    /// The month's figures, then the cards I chose, each a stretch of the sheet.
+    private func sheet(_ summary: SpendingSummary) -> some View {
+        let isMonthEmpty = isEmpty(summary)
+        return VStack(alignment: .leading, spacing: 28) {
+            SyncNoticesView(notices: movements.syncNotices, showBanks: showBanks)
+            if isMonthEmpty {
+                EmptyState(
+                    title: "Niente a \(model.monthName)",
+                    text: "Qui vedi quanto spendi e dove, mese per mese.", mood: .sleepy)
+            } else {
+                MonthFigures(summary: summary)
+            }
+            ForEach(home.layout.cards) { card in
+                if !(isMonthEmpty && card.isAboutTheMonth) { view(of: card) }
+            }
+            Button("Modifica Home", systemImage: "square.grid.2x2") { editingHome = true }
+                .buttonStyle(.dashed)
+        }
+        .buttonStyle(.plain)  // links keep their own colours, not the tint
     }
 
     @ViewBuilder
-    private func view(of card: HomeCard, isMonthEmpty: Bool) -> some View {
-        if isMonthEmpty && card.isAboutTheMonth {
-            // Once, in place of the first of the month's cards.
-            if card == home.layout.cards.first(where: \.isAboutTheMonth) {
-                EmptyState(
-                    title: "Niente a \(model.monthName)",
-                    text: "Qui vedi quanto spendi e dove, mese per mese.", mood: .sleepy
-                )
-                .card()
-            }
-        } else {
-            switch card {
-            case .spent:
-                SpentCard(model: model)
-            case .weekReview:
-                WeekReviewCard(
-                    weekName: weekReview.weekName, pendingCount: weekReview.pendingCount,
-                    isProminent: weekReview.isProminent, isClosed: weekReview.isClosed
-                ) { reviewingWeek = true }
-            case .shortcuts:
-                ShortcutsCard(movements: movements, events: events, showInbox: showInbox)
-            case .trips:
-                ForEach(events.trips) { trip in
-                    TripSuggestionCard(trip: trip) {
-                        creatingTrip = trip
-                    } onDismiss: {
-                        events.dismissTrip(trip)
-                    }
+    private func view(of card: HomeCard) -> some View {
+        switch card {
+        case .mosaic:
+            MosaicCard(model: model)
+        case .weekReview:
+            WeekReviewCard(
+                weekName: weekReview.weekName, pendingCount: weekReview.pendingCount,
+                isProminent: weekReview.isProminent, isClosed: weekReview.isClosed
+            ) { reviewingWeek = true }
+        case .shortcuts:
+            ShortcutsCard(movements: movements, events: events, showInbox: showInbox)
+        case .trips:
+            ForEach(events.trips) { trip in
+                TripSuggestionCard(trip: trip) {
+                    creatingTrip = trip
+                } onDismiss: {
+                    events.dismissTrip(trip)
                 }
-            case .whereItWent:
-                WhereItWentCard(model: model, categories: categories)
-            case .pace:
-                PaceCard(model: model)
-            case .calendar:
-                CalendarCard(model: model)
-            case .largest:
-                LargestCard(model: model)
-            case .merchants:
-                MerchantsCard(model: model)
-            case .monthTrend(let months):
-                MonthTrendCard(model: model, months: months)
-            case .incomeAndSpending(let months):
-                IncomeAndSpendingCard(model: model, months: months)
-            case .category(let id):
-                CategoryCard(model: model, categoryID: id)
             }
+        case .whereItWent:
+            WhereItWentCard(model: model)
+        case .pace:
+            PaceCard(model: model)
+        case .calendar:
+            CalendarCard(model: model)
+        case .largest:
+            LargestCard(model: model)
+        case .merchants:
+            MerchantsCard(model: model)
+        case .monthTrend(let months):
+            MonthTrendCard(model: model, months: months)
+        case .incomeAndSpending(let months):
+            IncomeAndSpendingCard(model: model, months: months)
+        case .category(let id):
+            CategoryCard(model: model, categoryID: id)
         }
     }
 
@@ -163,33 +165,6 @@ struct SummaryView: View {
     private func isEmpty(_ summary: SpendingSummary) -> Bool {
         movements.hasLoaded && summary.expenses.isEmpty && summary.cash.amount == 0
             && summary.totalIncome.amount == 0 && summary.unclassifiedMovements == 0
-    }
-
-    // MARK: Header
-
-    /// "Ciao! · mer 26 nov", then the month with ‹ › (no going past this month).
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(
-                "Ciao! · \(Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))"
-            )
-            .typeStyle(.label)
-            HStack(spacing: 6) {
-                Text(model.monthTitle).typeStyle(.title)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Spacer(minLength: Spacing.small)
-                Button("Mese prima", systemImage: "chevron.left") {
-                    model.month = model.month.previous
-                }
-                .buttonStyle(.icon)
-                Button("Mese dopo", systemImage: "chevron.right") {
-                    model.month = model.month.next
-                }
-                .buttonStyle(.icon)
-                .disabled(model.isCurrentMonth)
-            }
-        }
-        .padding(.top, Spacing.tight)
     }
 
     private var weekReviewView: some View {

@@ -35,13 +35,14 @@ struct CalendarCard: View {
                         cell(day, largest: largest, isToday: day.day == today)
                             .opacity(day.day > today ? 0.4 : 1)
                     } else {
-                        NavigationLink(value: SummaryDay(day: day.day)) {
+                        let route = SummaryDay(day: day.day)
+                        NavigationLink(value: route) {
                             cell(day, largest: largest, isToday: day.day == today)
                         }
+                        .zoomSource(route, radius: 10, outset: 0)
                     }
                 }
             }
-            .card()
         }
     }
 

@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// The eye on a cobalt card: hides the amounts of the whole app, or shows them again.
-struct HideAmountsButton: View {
-    /// Muted on white; white on the hero card's cobalt.
-    var color = Palette.muted
-
+/// The eye: hides the amounts of the whole app, or shows them again. As it is in a screen's bar,
+/// where the system dresses it.
+struct HideAmountsBarButton: View {
     var body: some View {
         let privacy = AmountPrivacy.shared
         Button(
@@ -13,11 +11,18 @@ struct HideAmountsButton: View {
         ) {
             privacy.isHidden.toggle()
         }
-        .labelStyle(.iconOnly)
-        .font(.system(size: 17, weight: .semibold))
-        .foregroundStyle(color)
-        .frame(width: 44, height: 44)
-        .contentShape(.rect)
-        .buttonStyle(.plain)
+    }
+}
+
+/// The eye on a page, muted.
+struct HideAmountsButton: View {
+    var body: some View {
+        HideAmountsBarButton()
+            .labelStyle(.iconOnly)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(Palette.muted)
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
+            .buttonStyle(.plain)
     }
 }

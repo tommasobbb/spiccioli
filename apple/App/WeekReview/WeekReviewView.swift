@@ -353,7 +353,7 @@ struct WeekReviewView: View {
                         MonthColumn(
                             id: index, label: WeekReviewModel.dayLabels[index], value: money.amount)
                     },
-                    height: 80, onAccent: true
+                    height: 80, ground: .accent
                 )
                 .padding(.top, 14)
             }
@@ -436,10 +436,10 @@ struct WeekReviewView: View {
     }
 }
 
-/// The way into the ritual, on the Home. Put forward on Sunday and Monday, or while something
-/// waits: then it is the one card with the neo-brutal accent, the mascot winking. The rest of the
-/// week it is a quiet row, and once the week is closed it says so until the next one. Takes plain
-/// values, so the design gallery shows it too.
+/// The way into the ritual, on the Home: a row, with the coin that says how many things wait to be
+/// done. Put forward on Sunday and Monday, or while something waits: then it has "Inizia". Once the
+/// week is closed it says so until the next one. Takes plain values, so the design gallery shows it
+/// too.
 struct WeekReviewCard: View {
     let weekName: String
     let pendingCount: Int
@@ -449,58 +449,36 @@ struct WeekReviewCard: View {
 
     var body: some View {
         Button(action: open) {
-            if isProminent { prominent } else { quiet }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var pendingText: String? {
-        switch pendingCount {
-        case 0: nil
-        case 1: "1 cosa da fare"
-        default: "\(pendingCount) cose da fare"
-        }
-    }
-
-    private var prominent: some View {
-        VStack(alignment: .leading, spacing: Spacing.tight) {
-            Text("\(weekName) · da fare").typeStyle(.label).foregroundStyle(Palette.ink)
-            Text("Chiudi la settimana")
-                .font(AppFont.display(22, relativeTo: .title2))
-                .tracking(-0.2)
-            Text(pendingText ?? "Un'occhiata alla settimana appena finita").typeStyle(.caption)
-            HStack(spacing: 6) {
-                Text("Inizia")
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .heavy))
+            HStack(spacing: Spacing.medium) {
+                ActionRowLabel(
+                    title: isClosed ? "Settimana chiusa" : "Chiudi la settimana",
+                    systemImage: isClosed ? "checkmark.seal.fill" : "checkmark.seal",
+                    detail: detail, tint: isClosed ? .lime : .peach,
+                    waiting: isClosed ? 0 : pendingCount, opensPage: !isProminent)
+                if isProminent { start }
             }
+        }
+        .buttonStyle(.row)
+    }
+
+    private var detail: String {
+        if isClosed { return "\(weekName) ✓" }
+        let pending: String? =
+            switch pendingCount {
+            case 0: nil
+            case 1: "1 cosa da fare"
+            default: "\(pendingCount) cose da fare"
+            }
+        return [weekName, pending].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// Looks like a button: the whole row is one.
+    private var start: some View {
+        Text("Inizia")
             .font(ButtonSize.small.font)
             .foregroundStyle(Palette.onAccent)
             .padding(.horizontal, ButtonSize.small.padding)
             .frame(height: ButtonSize.small.height)
             .background(Palette.accent, in: .capsule)
-            .padding(.top, 6)
-        }
-        .padding(.trailing, 96)  // room for the mascot
-        .card(pop: true)
-        .overlay(alignment: .bottomTrailing) {
-            Spicciolo(mood: .wink, size: 92)
-                .padding(.trailing, 6)
-                .offset(y: 6)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private var quiet: some View {
-        ActionRowLabel(
-            title: isClosed ? "Settimana chiusa" : "Chiudi la settimana",
-            systemImage: isClosed ? "checkmark.seal.fill" : "checkmark.seal",
-            detail: isClosed
-                ? "\(weekName) ✓"
-                : [weekName, pendingText].compactMap(\.self).joined(separator: " · "),
-            tint: isClosed ? .lime : .peach,
-            opensPage: true
-        )
-        .padding(.horizontal, Spacing.regular)
-        .card(padding: 0)
     }
 }

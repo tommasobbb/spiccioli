@@ -50,6 +50,8 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Two bank halves in two currencies are suggested within 3% of base value.
                           HomeLayout (the Home's cards, in order; `Preferences.homeCards`, nil = the
                           app's own choice): a card = a HomeCard case + a view in App/Summary/Cards.
+                          The month itself is no card: it is the Home's upper floor (MonthFloor).
+                          Mosaic: lays out the month's tiles from the amounts, "Altro" last.
                           MonthInsights: a month's days (their sum is always the month's total),
                           several months, largest lines, merchants (by movement name).
                           TrackingWindow ("Traccio da…", `Preferences.trackingStart`): the only place
@@ -105,8 +107,10 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           FloorScreen = a screen on two floors: the upper one (`Floor`: .month cobalt,
                           .category its colour, .plain) says what the screen is about, one sheet
                           slides over it with the details, no cards; title and buttons in the
-                          system's bar, which keeps the floor's colour once covered. Screens not
-                          redone yet still use `.card()` (flat) and `HeroCard`.
+                          system's bar, which keeps the floor's colour once covered. Done: Home,
+                          category, cash, day and shop pages. Screens not redone yet still use
+                          `.card()` (flat; on a sheet, `isOnSheet`, it is its content alone, so a
+                          view can live on both) and `HeroCard`.
                           Motion: `zoomStack` + `zoomSource`/`zoomDestination` (a page opens from its
                           row; plain push on the Mac), `.buttonStyle(.row)`, HeroAmount rolls its digits.
                           Palette (light/dark pairs by role: accent cobalt = my month and the

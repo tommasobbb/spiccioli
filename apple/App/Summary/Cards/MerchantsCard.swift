@@ -30,14 +30,12 @@ struct MerchantsCard: View {
             HomeSection(title: "Dove spendi di più") {
                 DividedRows {
                     ForEach(merchants) { merchant in
-                        NavigationLink(value: SummaryMerchant(key: merchant.key)) {
-                            row(merchant)
-                        }
+                        let route = SummaryMerchant(key: merchant.key)
+                        NavigationLink(value: route) { row(merchant) }
+                            .buttonStyle(.row)
+                            .zoomSource(route)
                     }
                 }
-                .padding(.horizontal, Spacing.regular)
-                .padding(.vertical, Spacing.tight)
-                .card(padding: 0)
             }
         }
     }
@@ -55,7 +53,6 @@ struct MerchantsCard: View {
         }
         .foregroundStyle(Palette.ink)
         .padding(.vertical, 9)
-        .contentShape(.rect)
     }
 }
 
@@ -68,25 +65,17 @@ struct LinesPage: View {
     let lines: [SummaryLine]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(caption).typeStyle(.label)
-                    HeroAmount(money: amount, size: 40)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card()
-                if !lines.isEmpty {
-                    SummaryLinesSection(
-                        lines: lines, look: model.look(of:), accountName: model.accountName(of:))
-                }
+        FloorScreen(title: title, floor: .month, summary: amount.shown()) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                Text(caption).typeFont(.caption).foregroundStyle(.secondary)
+                HeroAmount(money: amount)
             }
-            .buttonStyle(.plain)  // links keep the rows' colours, not the tint
-            .padding(.horizontal, Spacing.screen)
-            .padding(.vertical, Spacing.small)
+        } sheet: {
+            if !lines.isEmpty {
+                SummaryLinesSection(
+                    lines: lines, look: model.look(of:), accountName: model.accountName(of:))
+            }
         }
-        .background(Palette.background)
-        .screenTitle(title)
     }
 }
 
@@ -100,7 +89,7 @@ struct MerchantPage: View {
         let merchant = model.merchants.first { $0.key == key }
         LinesPage(
             model: model, title: merchant?.name ?? "Negozio",
-            caption: "Speso a \(model.month.shortName)",
+            caption: "Speso a \(model.monthNameInText)",
             amount: merchant?.amount ?? .zero(model.summary.totalExpenses.currency),
             lines: merchant?.lines ?? [])
     }

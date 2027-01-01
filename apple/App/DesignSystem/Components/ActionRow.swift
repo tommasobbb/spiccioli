@@ -17,18 +17,24 @@ struct ActionIcon: View {
 }
 
 /// A row of an actions card: icon, title, an optional line under it, and a chevron when it
-/// opens something.
+/// opens something. While `waiting` things wait there, the coin with their number takes the
+/// icon's place.
 struct ActionRowLabel: View {
     let title: String
     let systemImage: String
     var detail: String?
     var tint: CategoryPastel?
     var titleColor = Palette.ink
+    var waiting = 0
     var opensPage = false
 
     var body: some View {
         HStack(spacing: Spacing.medium) {
-            ActionIcon(systemImage: systemImage, tint: tint)
+            if waiting > 0 {
+                CoinCount(waiting, size: 38)
+            } else {
+                ActionIcon(systemImage: systemImage, tint: tint)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).foregroundStyle(titleColor).typeStyle(.strong)
                 if let detail {
