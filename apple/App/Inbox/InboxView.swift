@@ -56,7 +56,7 @@ struct InboxView: View {
             }
             .scrollPosition($scroll)
             .animation(.snappy, value: items.map(\.id))
-            .refreshingBanks(model, hasBar: true)
+            .refreshingBanks(model)
             .task(id: items.first?.id) {
                 guard let id = items.first?.id else { return }
                 // A new thing on top cancels this wait: after a sync the movements show an

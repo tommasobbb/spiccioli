@@ -45,7 +45,7 @@ struct SummaryView: View {
                         .disabled(model.isCurrentMonth)
                 }
             }
-            .refreshingBanks(movements, hasBar: true)
+            .refreshingBanks(movements)
             // The ritual takes the whole screen on the iPhone; the Mac has no full-screen cover.
             #if os(iOS)
                 .fullScreenCover(isPresented: $reviewingWeek) { weekReviewView }
