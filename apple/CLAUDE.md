@@ -101,21 +101,29 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           fetched from the server directly. App/Shared/ServerChanges hands the client
                           to the SyncEngine as its ChangesRemote. The SQLite file is
                           Application Support/Spiccioli/store.sqlite.
-                          App/DesignSystem ("B rivista", dark "A notte", "meno blu", follows the system):
-                          Palette (light/dark pairs by role: accent cobalt as a fill only for the
-                          screen's one main action, the + and the active tab; selection = ink for
-                          selected chips and `.confirm` (the "Sì" inside a card); accentText as text,
-                          attention tangerine, positive lime, onBright on full lime/tangerine,
-                          category pastels only in badges and charts), Radius/Spacing/shadows, Typography (Bricolage Grotesque + DM Sans,
-                          App/Resources/Fonts, listed in Info.plist), components (card, buttons,
-                          Chip, Pill, CategoryBadge, MoneyText `.plain`/`.flow`, HeroAmount,
-                          PillSegmented, MovementRowContent, Banner: offline/success/attention/
-                          calm, Toast: a `ToastCenter` in the environment, shown by
-                          `.toastOverlay` on the root and on full screen covers; it also plays the
-                          haptics), the mascot Spicciolo. DesignGallery
-                          (Debug only, from sign-in and Tu) shows them all. Screens use these,
-                          never raw colours or fonts. Category looks (pastel + symbol by default
-                          key): App/Categories/CategoryLooks.swift.
+                          App/DesignSystem ("Due piani", dark "A notte", follows the system):
+                          FloorScreen = a screen on two floors: the upper one (`Floor`: .month cobalt,
+                          .category its colour, .plain) says what the screen is about, one sheet
+                          slides over it with the details, no cards; title and buttons in the
+                          system's bar, which keeps the floor's colour once covered. Screens not
+                          redone yet still use `.card()` (flat) and `HeroCard`.
+                          Motion: `zoomStack` + `zoomSource`/`zoomDestination` (a page opens from its
+                          row; plain push on the Mac), `.buttonStyle(.row)`, HeroAmount rolls its digits.
+                          Palette (light/dark pairs by role: accent cobalt = my month and the
+                          screen's one main action; selection = ink for selected chips and `.confirm`
+                          (the "Sì" inside a card); accentText as text, attention tangerine = waits
+                          for me (CoinCount), positive lime = good news, onBright on full
+                          lime/tangerine; CategoryPastel = the categories' tones, same in light and
+                          dark under ink symbols, neutral grey = no category), Radius/Spacing,
+                          Typography (Bricolage Grotesque + DM Sans, App/Resources/Fonts, listed in
+                          Info.plist), components (buttons, Chip, Pill, CategoryBadge, MoneyText
+                          `.plain`/`.flow`, PillSegmented, MovementRowContent, Banner:
+                          offline/success/attention/calm, Toast: a `ToastCenter` in the environment,
+                          shown by `.toastOverlay` on the root and on full screen covers; it also
+                          plays the haptics), the mascot Spicciolo (welcome, empty states, week
+                          closed). DesignGallery (Debug only, from sign-in and Tu) shows them all.
+                          Screens use these, never raw colours or fonts. Category looks (tone +
+                          symbol by default key): App/Categories/CategoryLooks.swift.
                           Amounts become text only through `Money.shown` (App/Shared/MoneyFormat), so
                           "Nascondi importi" (AmountPrivacy, the eye in Home and Tu, ⇧⌘H on the Mac)
                           hides them all; fields where one is typed stay readable.

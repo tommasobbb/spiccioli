@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The icon of an action or a place to go: its symbol on a pastel of its own, so a list of
+/// The icon of an action or a place to go: its symbol on a tone of its own, so a list of
 /// actions is a little colourful without being blue (grey for "Esci", "Elimina" and the like).
 struct ActionIcon: View {
     let systemImage: String
@@ -10,9 +10,9 @@ struct ActionIcon: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(tint?.symbol ?? Palette.ink)
+            .foregroundStyle(tint == nil ? Palette.ink : Palette.onBright)
             .frame(width: 38, height: 38)
-            .background(tint?.badge ?? Palette.fill, in: .rect(cornerRadius: 12))
+            .background(tint?.color ?? Palette.fill, in: .rect(cornerRadius: 12))
     }
 }
 

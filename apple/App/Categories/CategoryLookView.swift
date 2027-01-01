@@ -59,7 +59,7 @@ struct CategoryLookView: View {
                         model.setLook(id, symbol: category.symbol, color: pastel.name)
                     } label: {
                         Circle()
-                            .fill(pastel.badge)
+                            .fill(pastel.color)
                             .frame(width: 32, height: 32)
                             .padding(4)
                             .overlay {
@@ -94,13 +94,12 @@ struct CategoryLookView: View {
                     } label: {
                         CategoryBadge(
                             look: CategoryLook(
-                                tint: look.badge, symbol: symbol, symbolColor: look.symbolColor)
+                                tint: look.color, symbol: symbol, symbolColor: look.symbolColor)
                         )
                         .padding(3)
                         .overlay {
                             if isChosen {
-                                RoundedRectangle(cornerRadius: Radius.badge + 3)
-                                    .strokeBorder(Palette.ink, lineWidth: 2)
+                                Circle().strokeBorder(Palette.ink, lineWidth: 2)
                             }
                         }
                     }

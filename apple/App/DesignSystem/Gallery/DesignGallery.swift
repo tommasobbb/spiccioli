@@ -10,12 +10,15 @@
         @State private var direction = "Uscita"
         @State private var filter = "Tutti"
         @State private var typed = AmountInput(Decimal(string: "12.5")!)
+        @State private var showsFloors = false
         @Environment(ToastCenter.self) private var toasts
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.large) {
                     header
+                    Button("Apri una schermata a due piani") { showsFloors = true }
+                        .buttonStyle(.primary(.regular, fullWidth: true))
                     colours
                     typography
                     buttons
@@ -36,13 +39,16 @@
             .navigationTitle("Design system")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                .fullScreenCover(isPresented: $showsFloors) { FloorGallery() }
+            #else
+                .sheet(isPresented: $showsFloors) { FloorGallery() }
             #endif
         }
 
         private var header: some View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text("B rivista · chiaro e A notte").typeStyle(.label)
+                    Text("Due piani · chiaro e A notte").typeStyle(.label)
                     Text("spiccioli").typeStyle(.title)
                 }
                 Spacer()
@@ -72,8 +78,8 @@
                 }
                 HStack(spacing: 6) {
                     ForEach(CategoryPastel.allCases, id: \.self) { pastel in
-                        Circle().fill(pastel.color).frame(width: 26, height: 26)
-                            .overlay { Circle().fill(pastel.badge).padding(6) }
+                        Circle().fill(pastel.floor).frame(width: 34, height: 34)
+                            .overlay { Circle().fill(pastel.color).padding(5) }
                     }
                     Text("categorie").typeStyle(.caption)
                 }

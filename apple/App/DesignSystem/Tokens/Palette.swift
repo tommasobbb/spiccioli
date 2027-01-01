@@ -6,10 +6,10 @@ import SwiftUI
     import UIKit
 #endif
 
-/// The app's colours, named by what they mean, not by their tint ("B rivista", 2026-11-27; the
-/// dark "A notte", 2026-12-02; "meno blu", 2026-12-05). One colour, one meaning, the same in light
-/// and dark. Mostly neutrals: cobalt only for the screen's one main action, the + and the active
-/// tab; colour comes from the categories. Never red or green for amounts.
+/// The app's colours, named by what they mean, not by their tint ("Due piani", 2027-01-01; the
+/// dark "A notte", 2026-12-02). One colour, one meaning, the same in light and dark: cobalt is my
+/// month and the screen's one main action; tangerine waits for me; lime is good news; the other
+/// colours are the categories'. Never red or green for amounts.
 /// Each pair keeps WCAG contrast: 4.5 for text, 3 for what is not text.
 enum Palette {
     /// Cobalt as a fill, under white: the screen's one main action ("Conferma tutti", "Sì, è
@@ -22,13 +22,15 @@ enum Palette {
     static let accentCalendar = Color(light: 0x2F4BFF, dark: 0x6A7EFF)
     /// Cobalt-soft: quiet chips and charts' resting bars.
     static let accentSoft = Color(light: 0xD6DDFF, dark: 0x25307A)
-    /// The fill of the few cobalt cards (the week's summary, a featured event): a slight diagonal
+    /// Cobalt as a large surface: the month's floor and the few cobalt cards. A slight diagonal
     /// gradient of the accent, the same in both themes.
     static var accentGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: 0x3D58FF), Color(hex: 0x2340F0)],
+            colors: [accentTop, Color(hex: 0x2340F0)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+    /// Where `accentGradient` starts.
+    static let accentTop = Color(hex: 0x3D58FF)
     /// The top corner of a hero card (`CardFill.tinted`): a breath of cobalt fading to the surface.
     static let heroTint = Color(light: 0xE2E7FF, dark: 0x232D63)
     static var heroGradient: LinearGradient {
@@ -77,6 +79,15 @@ enum Palette {
     static let ink = Color(light: 0x111111, dark: 0xF3F5FC)
     /// Secondary text.
     static let muted = Color(light: 0x5E6574, dark: 0x9AA3BD)
+    /// No category: a transfer, a movement still to classify. Under ink, like the categories' tones.
+    static let neutral = Color(hex: 0xC9CEDB)
+    /// `neutral` as an upper floor.
+    static let neutralFloor = Color(light: 0xC9CEDB, dark: 0x2A3146)
+
+    /// The yes of a list row (✓ in the Inbox), and its symbol: a faint lime.
+    static let positiveSoft = Color(light: 0xE9F9B8, dark: 0x33420F)
+    static let onPositiveSoft = Color(light: 0x111111, dark: 0xD4F26B)
+
     /// Ghost buttons, chips, the segmented control's track.
     static let fill = Color(
         light: 0x111111, lightOpacity: 0.06, dark: 0xFFFFFF, darkOpacity: 0.09)
@@ -86,53 +97,40 @@ enum Palette {
 
     /// Shadows stay dark in both themes (ink turns light).
     static let shadow = Color(light: 0x111111, dark: 0x000000)
-    /// The soft shadow under cards: none on dark, where it would not show.
-    static let cardShadow = Color(light: 0x111111, dark: 0x000000, darkOpacity: 0)
-    /// The blue glow under primary buttons: none on dark, where it would look like neon.
-    static let glow = Color(light: 0x2F4BFF, dark: 0x2F4BFF, darkOpacity: 0)
 }
 
-/// The category pastels: only in the small category badge and in charts, never as a card
-/// background.
+/// The categories' colours: full, soft tones under ink symbols, the same in light and dark. In
+/// badges, charts, the mosaic, and on the upper floor of a category's page.
+/// On white they are too light to be told apart by colour alone: a tone always comes with its
+/// symbol or its name.
+/// The case names are older than the tones ("cobalt" is now a sky blue): they are synced
+/// (`name`), so they stay.
 enum CategoryPastel: CaseIterable {
     case cobalt, peach, lime, butter, mint, lilac, rose
 
-    /// In charts: the pastel itself, in both themes.
     var color: Color {
         switch self {
-        case .cobalt: Color(hex: 0xD6DDFF)
-        case .peach: Color(hex: 0xFFD9BD)
-        case .lime: Color(hex: 0xE9F9B8)
-        case .butter: Color(hex: 0xFFEFA8)
-        case .mint: Color(hex: 0xCFF3E6)
-        case .lilac: Color(hex: 0xE7DCFF)
-        case .rose: Color(hex: 0xFFD3CC)
+        case .cobalt: Color(hex: 0x8FC3FF)
+        case .peach: Color(hex: 0xFF9C96)
+        case .lime: Color(hex: 0x8ADBA4)
+        case .butter: Color(hex: 0xFFD24A)
+        case .mint: Color(hex: 0x7FDCD0)
+        case .lilac: Color(hex: 0xBBA2FF)
+        case .rose: Color(hex: 0xFF9EC2)
         }
     }
 
-    /// Behind a badge's symbol: the pastel, or a deep shade of the same tint on dark.
-    var badge: Color {
+    /// As an upper floor, under `Palette.ink`: the tone itself, or a deep shade of it on dark,
+    /// where a full screen of it would dazzle.
+    var floor: Color {
         switch self {
-        case .cobalt: Color(light: 0xD6DDFF, dark: 0x2A356F)
-        case .peach: Color(light: 0xFFD9BD, dark: 0x4A2E1A)
-        case .lime: Color(light: 0xE9F9B8, dark: 0x33420F)
-        case .butter: Color(light: 0xFFEFA8, dark: 0x453A10)
-        case .mint: Color(light: 0xCFF3E6, dark: 0x14413A)
-        case .lilac: Color(light: 0xE7DCFF, dark: 0x3A2B63)
-        case .rose: Color(light: 0xFFD3CC, dark: 0x4C2622)
-        }
-    }
-
-    /// A badge's symbol or letter: ink, or the bright pastel on dark.
-    var symbol: Color {
-        switch self {
-        case .cobalt: Color(light: 0x111111, dark: 0xB9C4FF)
-        case .peach: Color(light: 0x111111, dark: 0xFFC79B)
-        case .lime: Color(light: 0x111111, dark: 0xD4F26B)
-        case .butter: Color(light: 0x111111, dark: 0xFFE27A)
-        case .mint: Color(light: 0x111111, dark: 0x9FE8D2)
-        case .lilac: Color(light: 0x111111, dark: 0xD2BFFF)
-        case .rose: Color(light: 0x111111, dark: 0xFFB9AE)
+        case .cobalt: Color(light: 0x8FC3FF, dark: 0x16324F)
+        case .peach: Color(light: 0xFF9C96, dark: 0x5A2431)
+        case .lime: Color(light: 0x8ADBA4, dark: 0x14402A)
+        case .butter: Color(light: 0xFFD24A, dark: 0x43340B)
+        case .mint: Color(light: 0x7FDCD0, dark: 0x0F3F3C)
+        case .lilac: Color(light: 0xBBA2FF, dark: 0x32245C)
+        case .rose: Color(light: 0xFF9EC2, dark: 0x4B1F33)
         }
     }
 }

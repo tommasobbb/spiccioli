@@ -41,13 +41,15 @@ struct MoneyText: View {
     }
 }
 
-/// The big number of a hero card: whole units large, the rest (",50 €") half size, digits that
-/// line up. Shows the amount as given: pass the magnitude when the sign is said elsewhere.
+/// The big number of a screen: whole units large, the rest (",50 €") half size, digits that line
+/// up. When it changes (another month) only the digits that differ roll. Shows the amount as
+/// given: pass the magnitude when the sign is said elsewhere.
 struct HeroAmount: View {
     let money: Money
     var size: CGFloat = 58
     /// "+30,00 €" / "−68,40 €": money that moved, sign always shown.
     var signed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let (whole, rest) = Self.parts(of: money, signed: signed)
@@ -58,6 +60,10 @@ struct HeroAmount: View {
         Text("\(Text(whole).font(big).tracking(tracking))\(Text(rest).font(small))")
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+            .contentTransition(
+                .numericText(value: NSDecimalNumber(decimal: money.amount).doubleValue)
+            )
+            .animation(reduceMotion ? nil : .snappy, value: money)
             .accessibilityLabel(
                 AmountPrivacy.shared.isHidden ? AmountPrivacy.spokenMask : money.shown())
     }

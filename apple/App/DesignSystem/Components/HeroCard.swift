@@ -30,7 +30,6 @@ struct HeroCard<Top: View, Bottom: View, Seam: View>: View {
                 .foregroundStyle(Palette.ink)
         }
         .background(Palette.surface, in: .rect(cornerRadius: Radius.card))
-        .softShadow()
     }
 }
 

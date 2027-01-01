@@ -14,13 +14,13 @@ extension CategoriesModel {
     /// What a movement's badge shows: its category, or what it is when it has none.
     func look(of splits: [Split]) -> CategoryLook {
         guard let split = splits.first else { return .unclassified }
-        if splits.count > 1 { return CategoryLook(.cobalt, "arrow.triangle.branch") }
+        if splits.count > 1 { return CategoryLook(neutral: "arrow.triangle.branch") }
         if let look = look(of: split.categoryID) { return look }
         switch split.kind {
         case .transfer: return .transfer
         case .refund: return CategoryLook(.lime, "arrow.uturn.backward")
         case .income: return CategoryLook(.lime, "arrow.down")
-        case .expense: return CategoryLook(.cobalt, "tag")
+        case .expense: return CategoryLook(neutral: "tag")
         case nil: return .unclassified
         }
     }
@@ -121,12 +121,12 @@ extension CategoryPastel {
     /// For VoiceOver.
     var spokenName: String {
         switch self {
-        case .cobalt: "Blu"
-        case .peach: "Pesca"
-        case .lime: "Lime"
+        case .cobalt: "Celeste"
+        case .peach: "Corallo"
+        case .lime: "Verde"
         case .butter: "Giallo"
-        case .mint: "Menta"
-        case .lilac: "Lilla"
+        case .mint: "Acqua"
+        case .lilac: "Viola"
         case .rose: "Rosa"
         }
     }

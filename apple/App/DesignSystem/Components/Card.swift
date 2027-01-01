@@ -13,8 +13,8 @@ enum CardFill {
 }
 
 extension View {
-    /// A card: radius 22, soft shadow, no border.
-    /// `pop` swaps the shadow for the neo-brutal accent (2 pt ink border, 4 pt offset ink shadow):
+    /// A card: radius 22, flat, no border. Screens on two floors have none (`FloorScreen`).
+    /// `pop` adds the neo-brutal accent (2 pt ink border, 4 pt offset ink shadow):
     /// only the "Chiudi la settimana" card uses it.
     func card(
         _ fill: CardFill = .surface, pop: Bool = false, padding: CGFloat = Spacing.regular
@@ -47,7 +47,7 @@ private struct CardModifier: ViewModifier {
         if pop {
             filled.pop(shape)
         } else {
-            filled.softShadow()
+            filled
         }
     }
 
