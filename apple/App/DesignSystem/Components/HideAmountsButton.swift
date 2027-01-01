@@ -13,16 +13,3 @@ struct HideAmountsBarButton: View {
         }
     }
 }
-
-/// The eye on a page, muted.
-struct HideAmountsButton: View {
-    var body: some View {
-        HideAmountsBarButton()
-            .labelStyle(.iconOnly)
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Palette.muted)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-            .buttonStyle(.plain)
-    }
-}

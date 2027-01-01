@@ -339,7 +339,10 @@ struct WeekReviewView: View {
                 HeroAmount(money: summary.totalExpenses, size: 52)
                     .padding(.top, 6)
                 if let note = summary.voucherExpenses.vouchersNote {
-                    HeroLabel(note).padding(.top, 2)
+                    Text(note)
+                        .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
+                        .opacity(0.78)
+                        .padding(.top, 2)
                 }
                 HStack(spacing: 6) {
                     if let change = model.change(of: spending), change.amount != 0 {
