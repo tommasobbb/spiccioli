@@ -33,6 +33,8 @@ func syncMessage(for error: any Error) -> String {
 
 /// Syncs this device. Nil when it went fine and nothing was dropped; otherwise a note to show.
 /// Right after an edit, pass `reportingUnreachable: false`: offline the edit simply waits.
+/// A refused code is no note either: the app is already back to the sign-in screen, which says
+/// so, and a note kept by a model would still be there after a new code is pasted.
 @MainActor
 func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> String? {
     do {
@@ -42,12 +44,15 @@ func syncNote(_ engine: SyncEngine, reportingUnreachable: Bool = true) async -> 
         return nil
     } catch APIError.cancelled {
         return nil
+    } catch let error as APIError where error.isUnauthorized {
+        return nil
     } catch {
         return syncMessage(for: error)
     }
 }
 
-/// Syncs this device: the problems it met, none when it went fine and nothing was dropped.
+/// Syncs this device: the problems it met, none when it went fine and nothing was dropped, nor
+/// when the server refused the code (the sign-in screen says it, see `syncNote`).
 @MainActor
 func syncProblems(_ engine: SyncEngine) async -> [SyncProblem] {
     do {
@@ -56,6 +61,8 @@ func syncProblems(_ engine: SyncEngine) async -> [SyncProblem] {
     } catch APIError.unreachable {
         return [.offline]
     } catch APIError.cancelled {
+        return []
+    } catch let error as APIError where error.isUnauthorized {
         return []
     } catch {
         return [.other(syncMessage(for: error))]
