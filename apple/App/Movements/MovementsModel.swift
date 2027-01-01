@@ -214,6 +214,8 @@ final class MovementsModel {
             }
         } catch APIError.cancelled {
             return .silent
+        } catch let error where error.isUnauthorized {
+            return .silent  // back to the sign-in screen, which says why
         } catch {
             problems.append(syncProblem(for: error))
         }
