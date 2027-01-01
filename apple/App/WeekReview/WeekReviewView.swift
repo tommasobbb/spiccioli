@@ -337,13 +337,17 @@ struct WeekReviewView: View {
                     .font(AppFont.text(13, weight: .bold, relativeTo: .subheadline))
                     .opacity(0.85)
                 HeroAmount(money: summary.totalExpenses, size: 52)
-                    .padding(.top, 6).padding(.bottom, 10)
+                    .padding(.top, 6)
+                if let note = summary.voucherExpenses.vouchersNote {
+                    HeroLabel(note).padding(.top, 2)
+                }
                 HStack(spacing: 6) {
                     if let change = model.change(of: spending), change.amount != 0 {
                         comparison(change)
                     }
                     if summary.isProvisional { Pill(title: "Provvisorio", tone: .plain) }
                 }
+                .padding(.top, 10)
                 MonthColumns(
                     columns: spending.days.enumerated().map { index, money in
                         MonthColumn(

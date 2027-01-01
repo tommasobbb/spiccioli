@@ -21,7 +21,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           share, not what I paid, over a month or any run of days (a split's
                           `Accrual`, 2–24 months from the 1st: a month counts its part of my share,
                           cents left over on the first months; a week and an event count it whole
-                          on its payment day; data model case 6); WeekReview
+                          on its payment day; data model case 6), and says how much of each total is
+                          meal vouchers (`mealVouchers:`, by account type; `net` is real money only);
+                          WeekReview
                           (Chiudi la settimana: the steps to close a Monday–Sunday CalendarWeek,
                           read from the rules above; ClosedWeeks = the weeks closed and "no Satispay"
                           weeks, kept on the device in UserDefaults, not synced); RecentCategories (the

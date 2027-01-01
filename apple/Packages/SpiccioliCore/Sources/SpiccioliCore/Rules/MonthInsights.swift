@@ -38,15 +38,16 @@ extension Summary {
     public static func months(
         of blocks: [MovementBlock], endingIn month: CalendarMonth, months: Int = 6,
         categories: CategoryTree, baseCurrency: String, untrackedCash: Set<UUID> = [],
-        window: TrackingWindow = .always
+        mealVouchers: Set<UUID> = [], window: TrackingWindow = .always
     ) -> [MonthTotals] {
         shownMonths(of: blocks, endingIn: month, months: months, window: window).map { month in
             let summary = spending(
                 of: blocks, in: month, categories: categories, baseCurrency: baseCurrency,
-                untrackedCash: untrackedCash, window: window)
+                untrackedCash: untrackedCash, mealVouchers: mealVouchers, window: window)
             return MonthTotals(
-                month: month, expenses: summary.totalExpenses, income: summary.totalIncome,
-                net: summary.net)
+                month: month, expenses: summary.totalExpenses,
+                voucherExpenses: summary.voucherExpenses, income: summary.totalIncome,
+                voucherIncome: summary.voucherIncome, net: summary.net)
         }
     }
 
@@ -159,8 +160,12 @@ public struct MonthDays: Hashable, Sendable {
 public struct MonthTotals: Hashable, Sendable, Identifiable {
     public let month: CalendarMonth
     public let expenses: Money
+    /// How much of `expenses` I paid with meal vouchers.
+    public let voucherExpenses: Money
     public let income: Money
-    /// Income minus spending.
+    /// How much of `income` is meal vouchers.
+    public let voucherIncome: Money
+    /// Income minus spending, in real money only (`SpendingSummary.net`).
     public let net: Money
 
     public var id: CalendarMonth { month }

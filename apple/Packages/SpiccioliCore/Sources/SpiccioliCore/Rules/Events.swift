@@ -20,7 +20,7 @@ public enum Events {
             _, split in split.eventID == event.id
         }
         // An expense where more came back than I paid lowers the event too.
-        let total = tally.spentTotal - tally.income
+        let total = tally.spentTotal.total - tally.income.total
         return EventSummary(
             event: event, total: try! Money(total, currency: baseCurrency),
             expenses: tally.expenses(baseCurrency: baseCurrency),

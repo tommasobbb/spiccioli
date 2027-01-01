@@ -23,7 +23,7 @@ final class SummaryModel {
         Summary.spending(
             of: movements.blocks, in: month, categories: categories.tree,
             baseCurrency: baseCurrency, untrackedCash: accounts.untrackedCash,
-            window: movements.window)
+            mealVouchers: accounts.mealVouchers, window: movements.window)
     }
 
     /// How much more (positive) or less (negative) I spent than the month before; nil when the
@@ -62,7 +62,8 @@ final class SummaryModel {
         return Summary.months(
             of: movements.blocks, endingIn: current.months(since: month) < count ? current : month,
             months: count, categories: categories.tree, baseCurrency: baseCurrency,
-            untrackedCash: accounts.untrackedCash, window: movements.window)
+            untrackedCash: accounts.untrackedCash, mealVouchers: accounts.mealVouchers,
+            window: movements.window)
     }
 
     /// The expenses that cost me the most this month.

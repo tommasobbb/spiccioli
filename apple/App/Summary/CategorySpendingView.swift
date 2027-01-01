@@ -57,6 +57,9 @@ struct CategorySpendingView: View {
             HStack(alignment: .bottom, spacing: Spacing.small) {
                 VStack(alignment: .leading, spacing: 6) {
                     HeroAmount(money: spent, size: 40)
+                    if let note = total?.vouchers.shortVouchersNote {
+                        Text(note).typeStyle(.caption)
+                    }
                     if let average = history.average {
                         Text("media dei mesi prima: \(Self.whole(average))")
                             .typeStyle(.caption)

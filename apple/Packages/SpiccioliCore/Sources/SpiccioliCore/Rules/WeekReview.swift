@@ -50,7 +50,8 @@ public enum WeekReview {
         if !debts.isEmpty { steps.append(.openDebts(debts)) }
         let spending = spending(
             of: blocks, in: week, categories: categories, baseCurrency: baseCurrency,
-            untrackedCash: Set(accounts.filter(\.isUntrackedCash).map(\.id)), window: window)
+            untrackedCash: Set(accounts.filter(\.isUntrackedCash).map(\.id)),
+            mealVouchers: Set(accounts.filter(\.isMealVouchers).map(\.id)), window: window)
         if !spending.summary.isEmpty { steps.append(.summary(spending)) }
         steps.append(.done)
         return steps
@@ -97,12 +98,13 @@ public enum WeekReview {
 
     private static func spending(
         of blocks: [MovementBlock], in week: CalendarWeek, categories: CategoryTree,
-        baseCurrency: String, untrackedCash: Set<UUID>, window: TrackingWindow
+        baseCurrency: String, untrackedCash: Set<UUID>, mealVouchers: Set<UUID>,
+        window: TrackingWindow
     ) -> WeekSpending {
         func spent(_ days: ClosedRange<CalendarDay>) -> SpendingSummary {
             Summary.spending(
                 of: blocks, during: days, categories: categories, baseCurrency: baseCurrency,
-                untrackedCash: untrackedCash, window: window)
+                untrackedCash: untrackedCash, mealVouchers: mealVouchers, window: window)
         }
         return WeekSpending(
             summary: spent(week.days),
