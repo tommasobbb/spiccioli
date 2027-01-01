@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A search field of our own, not `.searchable`: the system one lives in the navigation bar,
-/// which our screens hide or dress to keep the big title in the page.
+/// A search field in the page, for a screen not on `FloorScreen` yet (Banche): on one that is,
+/// the system's `.searchable` sits under the title.
 struct SearchField: View {
     let prompt: String
     @Binding var text: String
