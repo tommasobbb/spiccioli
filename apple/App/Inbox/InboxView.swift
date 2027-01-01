@@ -1,10 +1,16 @@
 import SpiccioliCore
 import SwiftUI
 
-/// The Inbox: first the questions with a yes or no (Da confermare), then the movements I have
-/// not looked at yet, each with what a rule says it is (Da vedere). ✓ confirms; the chip
-/// changes the category, and can make a rule of it ("Ricordalo").
-/// The logic is in `Inbox` (Core) and `MovementsModel`.
+/// The movement on the Inbox's upper floor, as the page that opens from it. Its own type, so
+/// only that page zooms: one opened from inside the detail (an UUID) is pushed as usual.
+struct InboxMovementRoute: Hashable {
+    let movementID: UUID
+}
+
+/// The Inbox, one thing at a time: on the upper floor a question to answer or a movement to
+/// confirm, in its category's colour; on the sheet what comes after ("Poi"). A tap on a row
+/// brings it up, "Dopo" sends the one on top to the end.
+/// The logic is in `Inbox` and `InboxQueue` (Core) and in `MovementsModel`.
 struct InboxView: View {
     let model: MovementsModel
     let categories: CategoriesModel
@@ -14,153 +20,180 @@ struct InboxView: View {
     let showMovements: () -> Void
     /// "Rinnova" on an expired bank permission opens Banche.
     let showBanks: () -> Void
+    /// My order while the Inbox is open: leaving the tab forgets it.
+    @State private var queue = InboxQueue()
+    /// The thing on top, once it has been there long enough to be read: the second tap of a
+    /// double tap on "Giusta" must not confirm the next one.
+    @State private var settledID: UUID?
     /// The movement whose category I am changing.
     @State private var picking: MovementBlock?
     @State private var confirmingAll = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
-        let inbox = model.inbox
+        let items = queue.ordered(model.waiting)
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    SyncNoticesView(
-                        notices: model.syncNotices.filter { !$0.isHeadsUp },
-                        isRefreshing: model.isRefreshing, showBanks: showBanks)
-                    if let message = model.message {
-                        Banner(problem: message)
-                    }
-                    if model.hasLoaded && model.inboxCount == 0 {
-                        empty
-                    }
-                    if !model.suggestions.isEmpty {
-                        sectionTitle(
-                            "Da confermare", count: model.suggestions.count, tone: .attention)
-                        ForEach(model.suggestions) { suggestion in
-                            SuggestionRow(suggestion: suggestion, model: model, accounts: accounts)
-                                .card()
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
-                        }
-                    }
-                    if !inbox.isEmpty {
-                        sectionTitle("Da vedere", count: inbox.count, tone: .attention)
-                        VStack(spacing: 0) {
-                            ForEach(inbox) { block in
-                                if block.id != inbox.first?.id {
-                                    Divider().overlay(Palette.hairline)
-                                }
-                                row(block)
-                            }
-                        }
-                        .card(padding: Spacing.regular)
+            FloorScreen(title: "Inbox", floor: floor(of: items.first), waiting: items.count) {
+                // Old and new overlap while one leaves and the other comes.
+                ZStack(alignment: .topLeading) {
+                    if let top = items.first {
+                        onTop(top, isAlone: items.count == 1)
+                            .allowsHitTesting(settledID == top.id)
+                            .id(top.id)
+                            .transition(
+                                .asymmetric(
+                                    insertion: .opacity,
+                                    removal: .move(edge: .leading).combined(with: .opacity)))
                     }
                 }
-                .padding(.horizontal, Spacing.screen)
-                .padding(.vertical, Spacing.small)
-                // A confirmed row or an answered question slides away.
-                .animation(.snappy, value: model.suggestions.map(\.id))
-                .animation(.snappy, value: inbox.map(\.id))
+            } sheet: {
+                sheet(items)
+            } actions: {
+                // An empty bar item would still draw its glass.
+                if !model.confirmable.isEmpty {
+                    ToolbarItem { confirmAllButton }
+                }
             }
-            .background(Palette.background)
-            .refreshingBanks(model)
-            .navigationTitle("Inbox")  // the back button's menu and the Mac's window
-            #if os(iOS)
-                // The title is in the page, as in the mockup: no bar on the root.
-                .toolbar(.hidden, for: .navigationBar)
-            #endif
-            .navigationDestination(for: UUID.self) { id in
-                MovementDetailView(
-                    model: model, categories: categories, rules: rules, accounts: accounts, id: id)
+            .scrollPosition($scroll)
+            .animation(.snappy, value: items.map(\.id))
+            .refreshingBanks(model, hasBar: true)
+            .task(id: items.first?.id) {
+                guard let id = items.first?.id else { return }
+                // A new thing on top cancels this wait: after a sync the movements show an
+                // instant before the questions, which still go first.
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                queue.keepOnTop(id)
+                settledID = id
             }
+            .navigationDestination(for: InboxMovementRoute.self) { route in
+                detail(of: route.movementID).zoomDestination(route)
+            }
+            .navigationDestination(for: UUID.self) { detail(of: $0) }
             .sheet(item: $picking) { block in
                 InboxCategorySheet(
                     block: block, model: model, categories: categories, rules: rules
                 ) { picking = nil }
             }
         }
+        .zoomStack()
+        .onDisappear { queue = InboxQueue() }
     }
 
-    /// "Inbox" with "Conferma tutti", then how many things wait. The button confirms the new
-    /// movements after asking; the ones to look at again stay: they are there so that I look.
-    private var header: some View {
+    private func detail(of id: UUID) -> some View {
+        MovementDetailView(
+            model: model, categories: categories, rules: rules, accounts: accounts, id: id)
+    }
+
+    // MARK: Upper floor
+
+    /// The colour of what is on top; grey for a question or no category.
+    private func floor(of item: InboxItem?) -> Floor {
+        switch item {
+        case .movement(let block): .category(categories.look(of: block.splits))
+        case .suggestion: .category(.unclassified)
+        case nil: .plain
+        }
+    }
+
+    /// Alone, there is nothing to put it after: no "Dopo".
+    @ViewBuilder
+    private func onTop(_ item: InboxItem, isAlone: Bool) -> some View {
+        let later = isAlone ? nil : { queue.postpone(item.id) }
+        switch item {
+        case .suggestion(let suggestion):
+            InboxTopSuggestion(
+                words: SuggestionWords(suggestion, model: model, accounts: accounts),
+                later: later,
+                no: { model.dismiss(suggestion) },
+                yes: { model.accept(suggestion) })
+        case .movement(let block):
+            InboxTopMovement(
+                block: block, categories: categories, accounts: accounts, later: later,
+                pickCategory: pickCategory(of: block), confirm: { model.confirm(block.id) })
+        }
+    }
+
+    /// Nil when no category fits: a transfer, or several parts.
+    private func pickCategory(of block: MovementBlock) -> (() -> Void)? {
+        InboxCategorySheet.categoryKind(of: block) == nil ? nil : { picking = block }
+    }
+
+    /// Confirms the new movements after asking; the ones to look at again stay: they are there
+    /// so that I look.
+    private var confirmAllButton: some View {
         let count = model.confirmable.count
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Inbox").typeStyle(.title)
-                    .overlay(alignment: .topTrailing) {
-                        Doodle.sparkle(size: 18, fill: Palette.attention).offset(x: 20, y: 2)
-                            .accessibilityHidden(true)
-                    }
-                Spacer()
-                if count > 0 {
-                    Button("Conferma tutti", systemImage: "checkmark") { confirmingAll = true }
-                        .buttonStyle(.primary(.small))
-                        .confirmationDialog(
-                            "Confermare \(count) movimenti?", isPresented: $confirmingAll,
-                            titleVisibility: .visible
-                        ) {
-                            Button("Conferma tutti (\(count))") { model.confirmAll() }
-                        } message: {
-                            Text("Quelli da rivedere restano nell'Inbox.")
-                        }
+        return Button {
+            confirmingAll = true
+        } label: {
+            Text("Conferma tutti").typeFont(.strong)
+        }
+        .confirmationDialog(
+            "Confermare \(count) movimenti?", isPresented: $confirmingAll,
+            titleVisibility: .visible
+        ) {
+            Button("Conferma tutti (\(count))") { model.confirmAll() }
+        } message: {
+            Text("Quelli da rivedere restano nell'Inbox.")
+        }
+    }
+
+    // MARK: Sheet
+
+    private func sheet(_ items: [InboxItem]) -> some View {
+        VStack(alignment: .leading, spacing: 28) {
+            SyncNoticesView(
+                notices: model.syncNotices.filter { !$0.isHeadsUp }, showBanks: showBanks)
+            if let message = model.message {
+                Banner(problem: message)
+            }
+            if !items.isEmpty {
+                next(Array(items.dropFirst()))
+            } else if model.hasLoaded {
+                EmptyState(
+                    title: "Tutto visto", text: "Quando arriva un movimento nuovo, lo trovi qui.",
+                    mood: .sleepy
+                ) {
+                    Button("Vedi i movimenti", action: showMovements).buttonStyle(.ghost(.small))
+                }
+                .padding(.top, 60)
+            }
+        }
+    }
+
+    private func next(_ items: [InboxItem]) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text("Poi").typeStyle(.section)
+            if items.isEmpty {
+                Text("Nient'altro: questa è l'ultima.").typeStyle(.caption)
+            }
+            DividedRows {
+                ForEach(items) { item in
+                    row(item).transition(.opacity)
                 }
             }
-            if model.inboxCount > 0 {
-                HStack(spacing: Spacing.small) {
-                    Spicciolo(mood: .think, size: 32).accessibilityHidden(true)
-                    Text(
-                        model.inboxCount == 1
-                            ? "Una cosa da guardare." : "\(model.inboxCount) cose da guardare."
-                    )
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.muted)
-                }
-                .padding(.top, 2)
+        }
+    }
+
+    private func row(_ item: InboxItem) -> some View {
+        Button {
+            queue.bringUp(item.id)
+            withAnimation(.snappy) { scroll.scrollTo(edge: .top) }
+        } label: {
+            switch item {
+            case .suggestion(let suggestion):
+                InboxNextSuggestion(
+                    words: SuggestionWords(suggestion, model: model, accounts: accounts))
+            case .movement(let block):
+                InboxNextMovement(block: block, categories: categories)
             }
         }
-        .padding(.top, Spacing.tight)
-    }
-
-    private func sectionTitle(_ title: String, count: Int, tone: Pill.Tone) -> some View {
-        HStack(spacing: Spacing.small) {
-            Text(title).typeStyle(.section)
-            Pill(title: "\(count)", tone: tone)
-        }
-        .padding(.top, Spacing.small)
-    }
-
-    /// Nothing to look at: a reward, not a hole.
-    private var empty: some View {
-        VStack(spacing: Spacing.medium) {
-            Spicciolo(mood: .sleepy, size: 130)
-                .overlay(alignment: .topTrailing) { Doodle.sparkle(size: 24).offset(x: 26, y: -4) }
-                .overlay(alignment: .bottomLeading) {
-                    Doodle.sparkle(size: 18, fill: Palette.attention).offset(x: -22, y: -10)
-                }
-            Text("Tutto a posto.").typeStyle(.section)
-            Text("Nessun movimento da guardare.")
-                .typeStyle(.body)
-                .foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center)
-            Button("Vedi i movimenti", action: showMovements)
-                .buttonStyle(.ghost(.small))
-                .padding(.top, Spacing.small)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 80)
-    }
-
-    private func row(_ block: MovementBlock) -> some View {
-        let canPick = InboxCategorySheet.categoryKind(of: block) != nil
-        return InboxRow(
-            block: block, model: model, categories: categories, accounts: accounts,
-            onPickCategory: canPick ? { picking = block } : nil
-        )
-        .transition(.opacity)
+        .buttonStyle(.row)
+        .accessibilityHint("Portala in alto")
         .contextMenu {
-            Button("Conferma", systemImage: "checkmark") { model.confirm(block.id) }
-            if canPick {
-                Button("Cambia categoria", systemImage: "folder") { picking = block }
+            if case .movement(let block) = item {
+                InboxMovementMenu(
+                    pickCategory: pickCategory(of: block), confirm: { model.confirm(block.id) })
             }
         }
     }

@@ -13,7 +13,9 @@ Packages/SpiccioliCore/   pure logic: value types (struct/enum), no SwiftUI, no 
                           Reconciliation (sure merges) and Suggestions (doubtful merges, transfer
                           halves, refunds of an open advance: asked, a "no" is a
                           DismissedSuggestion; a refund's pair is movement + expense split); Inbox (what is not
-                          seen yet, and what confirming it changes); Advances (my share of an
+                          seen yet, and what confirming it changes) and InboxQueue (what comes first:
+                          suggestions, then movements; "Dopo" and the one brought up, by id, only while
+                          the Inbox is open: never saved); Advances (my share of an
                           expense, rule 5: expected, refunded, settled, provisional, proposing how
                           a refund pays back several expenses; who owes me: each debtor's share,
                           written or equal, what they gave back, who probably sent a refund) and
@@ -108,14 +110,17 @@ App/                      the SwiftUI app (one multiplatform target). Organized 
                           .category its colour, .plain) says what the screen is about, one sheet
                           slides over it with the details, no cards; title and buttons in the
                           system's bar, which keeps the floor's colour once covered. Done: Home,
-                          category, cash, day and shop pages. Screens not redone yet still use
+                          category, cash, day and shop pages, Inbox (one thing at a time on the upper
+                          floor: InboxTop; the rest in "Poi": InboxNext; InboxRow is the weekly
+                          ritual's). Screens not redone yet still use
                           `.card()` (flat; on a sheet, `isOnSheet`, it is its content alone, so a
                           view can live on both) and `HeroCard`.
                           Motion: `zoomStack` + `zoomSource`/`zoomDestination` (a page opens from its
                           row; plain push on the Mac), `.buttonStyle(.row)`, HeroAmount rolls its digits.
                           Palette (light/dark pairs by role: accent cobalt = my month and the
                           screen's one main action; selection = ink for selected chips and `.confirm`
-                          (the "Sì" inside a card); accentText as text, attention tangerine = waits
+                          (the "Sì" inside a card or on a category's floor, next to the quiet
+                          `.buttonStyle(.floor)`); accentText as text, attention tangerine = waits
                           for me (CoinCount), positive lime = good news, onBright on full
                           lime/tangerine; CategoryPastel = the categories' tones, same in light and
                           dark under ink symbols, neutral grey = no category), Radius/Spacing,

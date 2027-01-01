@@ -44,17 +44,19 @@ struct ConfirmButtonStyle: ButtonStyle {
     }
 }
 
-/// Faint grey capsule with ink text: the quiet alternative ("No", "Annulla").
+/// Faint grey capsule with ink text: the quiet alternative ("No", "Annulla"). On an upper floor
+/// (`.floor`) it is a lighter patch of the floor's colour.
 struct GhostButtonStyle: ButtonStyle {
     var size = ButtonSize.regular
     var fullWidth = false
+    var fill = Palette.fill
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .capsuleButton(size: size, fullWidth: fullWidth)
             .foregroundStyle(Palette.ink)
-            .background(Palette.fill, in: .capsule)
+            .background(fill, in: .capsule)
             .pressable(configuration.isPressed, enabled: isEnabled)
     }
 }
@@ -93,8 +95,8 @@ struct DashedButtonStyle: ButtonStyle {
 
 /// A round button around a symbol. Regular: a white 42 pt circle with a small shadow and an
 /// ink symbol, a small action next to a title ("Mese prima" ‹ ›). Small: a 34 pt lime-soft
-/// circle, the yes of a list row (✓ in the Inbox: lime means it is settled). The label is the
-/// symbol; give the button a title for VoiceOver.
+/// circle, the yes of a list row (✓ in the weekly ritual: lime means it is settled). The label
+/// is the symbol; give the button a title for VoiceOver.
 struct IconButtonStyle: ButtonStyle {
     var size = ButtonSize.regular
     @Environment(\.isEnabled) private var isEnabled
@@ -146,6 +148,9 @@ extension ButtonStyle where Self == ConfirmButtonStyle {
 extension ButtonStyle where Self == GhostButtonStyle {
     /// `.buttonStyle(.ghost)`
     static var ghost: GhostButtonStyle { GhostButtonStyle() }
+
+    /// `.buttonStyle(.floor)`: the quiet alternative on a category's upper floor.
+    static var floor: GhostButtonStyle { GhostButtonStyle(fill: Palette.onFloor) }
 
     static func ghost(_ size: ButtonSize, fullWidth: Bool = false) -> GhostButtonStyle {
         GhostButtonStyle(size: size, fullWidth: fullWidth)
