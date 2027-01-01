@@ -10,12 +10,15 @@
         @State private var direction = "Uscita"
         @State private var filter = "Tutti"
         @State private var typed = AmountInput(Decimal(string: "12.5")!)
+        @State private var showsFloors = false
         @Environment(ToastCenter.self) private var toasts
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.large) {
                     header
+                    Button("Apri una schermata a due piani") { showsFloors = true }
+                        .buttonStyle(.primary(.regular, fullWidth: true))
                     colours
                     typography
                     buttons
@@ -36,6 +39,9 @@
             .navigationTitle("Design system")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                .fullScreenCover(isPresented: $showsFloors) { FloorGallery() }
+            #else
+                .sheet(isPresented: $showsFloors) { FloorGallery() }
             #endif
         }
 

@@ -26,6 +26,8 @@ enum AppFont {
 enum TypeStyle: CaseIterable {
     /// A screen's big title, 36/800.
     case title
+    /// The title in the bar of a `FloorScreen`, 28/800.
+    case floorTitle
     /// A section's title, 20/800.
     case section
     /// A card's title or a question, 18/800.
@@ -42,6 +44,7 @@ enum TypeStyle: CaseIterable {
     var font: Font {
         switch self {
         case .title: AppFont.display(36, relativeTo: .largeTitle)
+        case .floorTitle: AppFont.display(28, relativeTo: .title)
         case .section: AppFont.display(20, relativeTo: .title3)
         case .cardTitle: AppFont.display(18, relativeTo: .headline)
         case .body: AppFont.text(15)
@@ -55,6 +58,7 @@ enum TypeStyle: CaseIterable {
     var tracking: CGFloat {
         switch self {
         case .title: -1
+        case .floorTitle: -0.7
         case .section: -0.4
         case .cardTitle: -0.2
         case .label: 1
@@ -66,9 +70,14 @@ enum TypeStyle: CaseIterable {
 extension View {
     /// Sets a text's role: `Text("Movimenti").typeStyle(.title)`.
     func typeStyle(_ style: TypeStyle) -> some View {
+        typeFont(style)
+            .foregroundStyle(style == .label || style == .caption ? Palette.muted : Palette.ink)
+    }
+
+    /// The role's letters without its colour: on an upper floor the text takes the floor's.
+    func typeFont(_ style: TypeStyle) -> some View {
         font(style.font)
             .tracking(style.tracking)
             .textCase(style == .label ? .uppercase : nil)
-            .foregroundStyle(style == .label || style == .caption ? Palette.muted : Palette.ink)
     }
 }
