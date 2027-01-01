@@ -127,6 +127,9 @@ final class AccountsModel {
     /// The cash accounts whose withdrawals the summary counts as spending.
     var untrackedCash: Set<UUID> { Set(accounts.filter(\.isUntrackedCash).map(\.id)) }
 
+    /// The meal voucher accounts: the summary says how much of each total they are.
+    var mealVouchers: Set<UUID> { Set(accounts.filter(\.isMealVouchers).map(\.id)) }
+
     /// "Conta i contanti": what I counted becomes the balance; the gap a movement unless
     /// `recordDifference` is false ("correggi solo il saldo").
     func countCash(_ account: Account, counted: Decimal, recordDifference: Bool) -> Bool {

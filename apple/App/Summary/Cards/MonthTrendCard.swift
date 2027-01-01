@@ -51,6 +51,11 @@ struct IncomeAndSpendingCard: View {
                             figure("Ti restano", shown.net, dot: nil)
                         }
                     }
+                    if let note = vouchersNote(
+                        income: shown.voucherIncome, expenses: shown.voucherExpenses)
+                    {
+                        Text("\(note). Non contano in quello che ti resta.").typeStyle(.caption)
+                    }
                 }
                 if totals.count > 1 {
                     PairedColumns(

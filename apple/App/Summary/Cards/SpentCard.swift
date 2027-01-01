@@ -27,6 +27,9 @@ struct SpentCard: View {
                 }
                 HeroAmount(money: summary.totalExpenses, size: 50)
                     .padding(.top, 10)
+                if let note = summary.voucherExpenses.vouchersNote {
+                    HeroLabel(note).padding(.top, 2)
+                }
                 HStack(spacing: 6) {
                     if let change = model.changeFromPreviousMonth, change.amount != 0 {
                         comparison(change)
@@ -37,14 +40,17 @@ struct SpentCard: View {
                 .padding(.trailing, 64)  // clear of the spicciolo
             }
         } bottom: {
-            HStack(spacing: 0) {
-                floor("Entrate", summary.totalIncome)
+            HStack(alignment: .top, spacing: 0) {
+                floor(
+                    "Entrate", summary.totalIncome, note: summary.voucherIncome.shortVouchersNote)
                 Rectangle().fill(Palette.hairline).frame(width: 1)
                     .padding(.trailing, Spacing.regular)
                 if summary.net.isNegative {
-                    floor("Hai speso in più", -summary.net)
+                    floor("Hai speso in più", -summary.net, note: realMoneyNote(summary))
                 } else {
-                    floor("Ti restano", summary.net, isGood: summary.net.amount > 0)
+                    floor(
+                        "Ti restano", summary.net, isGood: summary.net.amount > 0,
+                        note: realMoneyNote(summary))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -88,8 +94,16 @@ struct SpentCard: View {
         return Pill(title: "\(sign) \(than)", tone: less ? .positive : .plain)
     }
 
+    /// What is left counts real money only: said when there are vouchers, or the numbers of the
+    /// card would not seem to add up.
+    private func realMoneyNote(_ summary: SpendingSummary) -> String? {
+        summary.hasVouchers ? "senza buoni pasto" : nil
+    }
+
     /// One half of the white floor; what is left, when there is some, sits on lime.
-    private func floor(_ title: String, _ money: Money, isGood: Bool = false) -> some View {
+    private func floor(_ title: String, _ money: Money, isGood: Bool = false, note: String? = nil)
+        -> some View
+    {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(AppFont.text(12, weight: .semibold, relativeTo: .caption))
@@ -100,6 +114,9 @@ struct SpentCard: View {
                 .foregroundStyle(isGood ? Palette.onPositiveTint : Palette.ink)
                 .padding(.horizontal, isGood ? 6 : 0)
                 .background(isGood ? Palette.positiveTint : .clear, in: .rect(cornerRadius: 7))
+            if let note {
+                Text(note).typeStyle(.caption).lineLimit(1).minimumScaleFactor(0.7)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
